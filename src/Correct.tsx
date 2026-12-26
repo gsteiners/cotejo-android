@@ -17,7 +17,7 @@ export function Correct({ citation: c, same, citations, library, onWish }: { cit
   const places = request?.of.length ?? 0;
   return (
     <section className="space-y-2" aria-label={tr`Correção`}>
-      {request ? <p className="text-sm" role="status">{places > 1 ? tr`${DONE[request.what]}, em ${places} lugares.` : `${DONE[request.what]}.`} <span className="text-muted">{tr`O Cotejo ainda vai receber.`}</span></p> : !c.resized && c.review && <p className="text-xs text-muted">{REVIEW[c.review]}</p>}
+      {request ? <p className="text-sm" role="status">{places > 1 ? tr`${DONE[request.what]}, em ${places} lugares.` : `${DONE[request.what]}.`} <span className="text-muted">{request.theirs ? tr`Foi em outro aparelho.` : tr`O Cotejo ainda vai receber.`}</span></p> : !c.resized && c.review && <p className="text-xs text-muted">{REVIEW[c.review]}</p>}
       <div className="flex flex-wrap gap-2 [&_.btn]:!py-2.5 [&_.btn]:!text-sm">
         {isOpen(c) && <button className="btn btn-primary" onClick={() => onWish({ what: 'confirm' }, false)}>{tr`Confirmar`}</button>}
         {!c.gone && <button className="btn" onClick={() => setEditing(true)}>{tr`Corrigir…`}</button>}

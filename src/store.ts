@@ -4,7 +4,7 @@ import { Edit, Move, NewEdit, hasUnder, movedChange, movedState, movesOf } from 
 import type { Koofr } from './koofr';
 import { tr } from './lang';
 import { Change, Saved, There, chosen, merge, nextChange, plan, same, settled } from './states';
-import type { Request } from './requests';
+import { Request, joined } from './requests';
 import type { Order } from './shelf';
 import type { Language } from './translate';
 import type { Theme } from './View';
@@ -38,6 +38,8 @@ export interface Shelved {
   attachment?: string;
   /** When the package was made. */
   made?: string;
+  /** The requests that Cotejo had dealt with by then, of any device. Missing if the package came before the reader kept this. */
+  answered?: string[];
   /** When Zotero was last asked about this book: in whose library, and the version it had then. `missing` is that the PDF is not there. */
   zotero?: { library: string; version: number; at: string; missing?: boolean };
 }
@@ -272,6 +274,9 @@ export const marksWith = (key: string) => together(async (changes, zotero, moves
 // --------------------------------------------------------------------------- requests to correct citations
 
 export const allRequests = () => read<Request[]>('requests', (s) => s.getAll());
+export const requestsOf = (book: string) => read<Request[]>('requests', (s) => s.getAll(ofBook(book)));
+/** Those that this device says to Cotejo; the others are said by who made them. */
+export const ours = (requests: Request[]) => requests.filter((r) => !r.theirs);
 /** Changes the requests of a book, as they are at that moment: they may be on their way to the computer. Gives them as they were left. */
 export async function changeRequests(book: string, work: (old: Request[]) => Request[]): Promise<Request[]> {
   const change = (await database()).transaction('requests', 'readwrite', { durability: 'strict' });
@@ -284,18 +289,46 @@ export async function changeRequests(book: string, work: (old: Request[]) => Req
   await end;
   return next;
 }
-/** All of them, about to leave: from now on the computer may have them, even if the answer is lost. */
+/** All of ours, about to leave: from now on the computer may have them, even if the answer is lost. */
 export async function leaving(): Promise<Request[]> {
   const change = (await database()).transaction('requests', 'readwrite', { durability: 'strict' });
   const end = ended(change);
   const store = change.objectStore('requests');
-  const all = (await got<Request[]>(store.getAll())).map((r) => ({ ...r, sent: true }));
+  const all = ours(await got<Request[]>(store.getAll())).map((r) => ({ ...r, sent: true }));
   all.forEach((r) => store.put(r));
   await end;
   return all;
 }
 /** What Cotejo has dealt with is in the package, as it was left there, and is not asked any more. */
 export const forgetAnswered = (book: string, ids: string[] = []) => changeRequests(book, (old) => old.filter((r) => !ids.includes(r.id)));
+/** What a package answered, for one that came before this was kept. */
+export const keepAnswered = (book: string, made: string | undefined, answered: string[]) => write('books', (s) => {
+  const request = s.get(book) as IDBRequest<Shelved | undefined>;
+  request.onsuccess = () => { const b = request.result; if (b && !b.answered && b.made === made) s.put({ ...b, answered }); };
+});
+/**
+ * Takes what the other devices ask, and gives the books where something changed. What is new comes only to a book of which it is known what its
+ * package answered, or what Cotejo has done already would come back; what we have is taken back wherever it is.
+ */
+export async function takeRequests(theirs: Request[]): Promise<string[]> {
+  const change = (await database()).transaction(['books', 'requests'], 'readwrite', { durability: 'strict' });
+  const end = ended(change);
+  const store = change.objectStore('requests');
+  const [books, all] = await Promise.all([got<Shelved[]>(change.objectStore('books').getAll()), got<Request[]>(store.getAll())]);
+  const answered = new Map(books.map((b) => [b.id, b.answered]));
+  const changed: string[] = [];
+  for (const book of new Set([...all, ...theirs].map((r) => r.book))) {
+    const old = all.filter((r) => r.book === book);
+    const here = new Set(old.map((r) => r.id));
+    const next = joined(old, theirs.filter((r) => r.book === book && (answered.get(book) || here.has(r.id))), answered.get(book));
+    const [gone, put] = [old.filter((r) => !next.some((n) => n.id === r.id)), next.filter((n) => !old.includes(n))];
+    gone.forEach((r) => store.delete([book, r.id]));
+    put.forEach((r) => store.put(r));
+    if (gone.length + put.length) changed.push(book);
+  }
+  await end;
+  return changed;
+}
 
 /** `reading` is the book that is open, `copied` when the last safety copy was made, `recent` the keys of the last codes used, `told` the last list of books that went to Koofr, `asked` the last requests, `device` which one of the user's devices this is, `theme` the paper that books are read on, `order` that of the books in the library, `edits` what was done to the codes and Zotero does not have, and `hideEmpty` whether the tree of the codes shows only those the book has. */
 interface Settings { reading: string; copied: string; account: Account; codebook: Codebook; edits: Edit[]; hideEmpty: boolean; recent: string[]; koofr: Koofr; told: string; asked: string; device: Device; theme: Theme; order: Order; translateInto: Language }
@@ -420,8 +453,9 @@ export async function restore(file: File): Promise<number> {
   // Only what was done: how it stood with Zotero then says nothing about now.
   await write('changes', (s) => newer.forEach(({ book, key, was, now, at }) => s.put({ book, key, was, now, at })));
   // If the user has said anything else of the citations of a book since, that is what counts.
-  const asked = new Set((await allRequests()).map((r) => r.book));
-  const requests = (copy.requests ?? []).filter((r) => !asked.has(r.book));
+  const all = await allRequests();
+  const [asked, known] = [new Set(ours(all).map((r) => r.book)), new Set(all.map((r) => r.id))]; // one that another device says is here already, as it is now
+  const requests = (copy.requests ?? []).filter((r) => !asked.has(r.book) && !known.has(r.id));
   await write('requests', (s) => requests.forEach((r) => s.put(r)));
   // The same with the codes. What Zotero already had when the copy was made is not in it.
   const edits = (await setting('edits'))?.length ? [] : copy.edits ?? [];

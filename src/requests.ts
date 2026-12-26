@@ -1,6 +1,7 @@
 // What the user says of a citation here is a request, which Cotejo carries out (`services/tablet_requests.py` there, which reads these shapes).
 // This has no page, database or network. A citation has at most two requests that count: one about the work it is of, or whether it is a citation,
 // and one about its passage. Neither depends on the other. One that was made here has a single request, which says all there is of it.
+// Those of the user's other devices are kept with ours (`theirs`), so that they are seen, changed and undone here as if they had been made here.
 import type { Range } from './text';
 import type { Citation, Note, Origin, Place } from './types';
 
@@ -28,6 +29,8 @@ export interface Request extends Wish {
   /** It may have reached the computer, so it cannot just vanish: it is `withdrawn`, and Cotejo undoes what it did. */
   sent?: boolean;
   withdrawn?: boolean;
+  /** It is of another device, which is who says it to Cotejo. Taking it back is ours to say: then it is not `theirs` any more. */
+  theirs?: boolean;
 }
 
 export const citedOf = (c: Citation): Cited => ({ author: c.cited_author_name, title: c.cited_title, year: c.cited_year, kind: c.cited_kind, key: c.cited_zotero_key ?? '', work: c.cited_work_id });
@@ -73,11 +76,20 @@ const madeHere = (requests: Request[], notes: Note[]): Said[] => requests.flatMa
   }];
 });
 
-/** The citations with the requests over them and those made here, and how many of the requests are about none of these. */
-export function withRequests(citations: Citation[], names: Map<number, Name>, requests: Request[], notes: Note[] = []): { citations: Said[]; lost: number } {
-  const made = madeHere(requests, notes);
-  const wanted = new Map(requests.filter((r) => !r.withdrawn).flatMap((r) => r.of.map((n) => [laneOf(r) + keyOf(n), r] as const)));
-  if (!wanted.size) return { citations: made.length ? [...citations, ...made] : citations, lost: 0 };
+/** Those that count, from the first to the last: two devices may have said something of the same citation, and then it is what was said last that is seen. */
+const inTurn = (requests: Request[]) => requests.filter((r) => !r.withdrawn).sort((a, b) => (a.at !== b.at ? (a.at < b.at ? -1 : 1) : a.id < b.id ? -1 : 1));
+
+/**
+ * The citations with the requests over them and those made here, and how many of the requests are about none of these: `lost` are ours, and `late`
+ * those of another device, which may have another package. `fits` says whether a passage is, in the text of this one, what its device saw.
+ */
+export function withRequests(citations: Citation[], names: Map<number, Name>, requests: Request[], notes: Note[] = [], fits: (p: Passage) => boolean = () => true): { citations: Said[]; lost: number; late: number } {
+  const all = inTurn(requests);
+  const these = all.filter((r) => !r.theirs || !r.passage || fits(r.passage));
+  const made = madeHere(these, notes);
+  const elsewhere = all.length - these.length;
+  const wanted = new Map(these.flatMap((r) => r.of.map((n) => [laneOf(r) + keyOf(n), r] as const)));
+  if (!wanted.size) return { citations: made.length ? [...citations, ...made] : citations, lost: 0, late: elsewhere };
   const found = new Set<Request>();
   const said = citations.map((as): Said => {
     const name = names.get(as.id);
@@ -95,7 +107,9 @@ export function withRequests(citations: Citation[], names: Map<number, Name>, re
     const { author, title, year, kind, key, work } = request.cited;
     return { ...c, request, review: 'corrected', cited_author_name: author, cited_title: title, cited_year: year, cited_kind: kind, cited_zotero_key: key, cited_work_id: work };
   });
-  return { citations: [...said, ...made], lost: new Set(wanted.values()).size - found.size };
+  const missing = [...new Set(wanted.values())].filter((r) => !found.has(r));
+  const late = missing.filter((r) => r.theirs).length;
+  return { citations: [...said, ...made], lost: missing.length - late, late: late + elsewhere };
 }
 
 /** Who has not been looked at, also if its passage was changed meanwhile. */
@@ -104,7 +118,19 @@ export const isOpen = (c: Said) => !c.request && !c.gone && !(c.resized ? c.resi
 export interface Before { lane: Lane; was: [Name, Wish | null][] }
 const wishOf = (r: Request | undefined): Wish | null => (r ? { what: r.what, ...(r.cited ? { cited: r.cited } : {}), ...(r.passage ? { passage: r.passage } : {}) } : null);
 /** What is wanted of some citations now, to put it back when the user undoes. */
-export const wishes = (requests: Request[], of: Name[], lane: Lane = 'work'): Before => ({ lane, was: of.map((n) => [n, wishOf(requests.find((r) => !r.withdrawn && laneOf(r) === lane && r.of.some((o) => keyOf(o) === keyOf(n))))]) });
+export const wishes = (requests: Request[], of: Name[], lane: Lane = 'work'): Before => {
+  const all = inTurn(requests);
+  return { lane, was: of.map((n) => [n, wishOf(all.findLast((r) => laneOf(r) === lane && r.of.some((o) => keyOf(o) === keyOf(n))))]) };
+};
+/** Whether something else is wanted of them now: it was said in another device, and undoing here would take it back unseen. */
+export const changedSince = (requests: Request[], { lane, was }: Before) => JSON.stringify(wishes(requests, was.map(([n]) => n), lane).was) !== JSON.stringify(was);
+/** What there is to say now of a citation that was made here. */
+export const makingOf = (requests: Request[], made: number): Making | null => {
+  const r = requests.find((o) => o.made === made && !o.withdrawn);
+  return r ? { cited: r.cited!, passage: r.passage! } : null;
+};
+/** Taken back by us, whoever had said it. */
+const takenBack = ({ theirs: _, ...r }: Request, at: string): Request => ({ ...r, withdrawn: true, at });
 
 type About = Pick<Request, 'book' | 'about'>;
 /** The requests of a book once this is what the user wants of these citations; null is nothing, as in the package. What was said of the other thing stays. */
@@ -114,8 +140,8 @@ export function wish(requests: Request[], about: About, of: Name[], want: Wish |
   for (const r of requests) {
     const left = r.of.filter((n) => !these.has(keyOf(n)));
     if (r.withdrawn || laneOf(r) !== lane || left.length === r.of.length) { next.push(r); continue; }
-    if (r.sent) next.push({ ...r, withdrawn: true, at });
-    if (left.length) { const { sent: _, ...rest } = r; next.push({ ...rest, id: newId(), of: left }); }
+    if (r.sent) next.push(takenBack(r, at));
+    if (left.length) { const { sent: _, theirs: __, ...rest } = r; next.push({ ...rest, id: newId(), of: left }); }
   }
   if (want) next.push({ ...about, id: newId(), at, ...want, of });
   return next;
@@ -123,7 +149,7 @@ export function wish(requests: Request[], about: About, of: Name[], want: Wish |
 
 /** The requests of a book once this is what there is to say of a citation made here; null is that there is none. Cotejo undoes what may have reached it, and makes the citation again. */
 export function make(requests: Request[], about: About, made: number, want: Making | null, newId: () => string, at = new Date().toISOString()): Request[] {
-  const next = requests.flatMap((r) => (r.made !== made || r.withdrawn ? [r] : r.sent ? [{ ...r, withdrawn: true, at }] : []));
+  const next = requests.flatMap((r) => (r.made !== made || r.withdrawn ? [r] : r.sent ? [takenBack(r, at)] : []));
   if (want) next.push({ ...about, id: newId(), at, what: 'create', cited: want.cited, passage: want.passage, made, of: [] });
   return next;
 }
@@ -133,6 +159,31 @@ export function backTo(requests: Request[], about: About, before: Before, newId:
   const groups = new Map<string, Before['was']>();
   for (const b of before.was) groups.set(JSON.stringify(b[1]), [...(groups.get(JSON.stringify(b[1])) ?? []), b]);
   return [...groups.values()].reduce((all, g) => wish(all, about, g.map(([n]) => n), g[0][1], newId, before.lane), requests);
+}
+
+/**
+ * The requests of a book once we know what the other devices ask. Each one is known by its `id` in all of them, and once somebody took it back it
+ * stays so, whatever the others still say; what Cotejo has `answered` is in the package. So it does not matter in which order they are heard, or how
+ * many times. One that is no longer asked there stays here: it was answered in a package that we do not have yet.
+ * A citation made by the user is one, also when two devices changed it before knowing of each other: the last word on it counts, and the others are
+ * taken back, or Cotejo would make it twice.
+ */
+export function joined(old: Request[], theirs: Request[], answered: string[] = []): Request[] {
+  const all = new Map(old.map((r) => [r.id, r]));
+  for (const r of theirs) {
+    const known = all.get(r.id);
+    if (!known) all.set(r.id, { ...r, sent: true, theirs: true });
+    else if (r.withdrawn && !known.withdrawn) all.set(r.id, { ...known, withdrawn: true, at: r.at });
+  }
+  for (const id of answered) all.delete(id);
+  const last = new Map<number, Request>();
+  for (const r of inTurn([...all.values()])) {
+    if (!r.made) continue;
+    const before = last.get(r.made);
+    if (before) all.set(before.id, takenBack({ ...before, sent: true }, r.at));
+    last.set(r.made, r);
+  }
+  return [...all.values()];
 }
 
 /** Who has to look at it: the rule is that of `doubtsOf` of Cotejo, without the opinions of its model. */

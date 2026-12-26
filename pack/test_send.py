@@ -254,6 +254,17 @@ class TestDevices(KoofrCase):
         self.assertEqual(self.apply()[:2], (0, []))
         self.assertIn("Ana Prado", self.names())
 
+    def test_what_was_done_for_one_is_undone_by_the_other_which_says_something_else(self):
+        first = self.ask("reject", "Ana Prado")
+        self.asked("pedidos-0000000f.json", 1, first)
+        self.assertEqual(self.apply()[:2], (1, []))
+        self.assertNotIn("Ana Prado", self.names())
+        # The tablet read what the phone said: it takes it back in its own file, and the phone did not hear of it yet.
+        second = self.ask("confirm", "Ana Prado")
+        self.asked("pedidos-0000000a.json", 2, {**first, "withdrawn": True}, second)
+        self.assertEqual(self.apply(), (2, [], [first["id"], second["id"]]))
+        self.assertEqual(self.cited("Ana Prado")["review"], "confirmed")
+
     def test_two_that_do_not_agree_wait_for_the_user(self):
         confirm, reject = self.ask("confirm", "Ana Prado"), self.ask("reject", "Ana Prado")
         others = {c["id"]: c["review"] for c in self.work()["citations"] if c["cited_author_name"] != "Ana Prado"}

@@ -11,8 +11,8 @@ import { Connection } from './Connection';
 import { Move, NO_CODES, applied, hasUnder, movedKey, movedState, movesOf } from './edits';
 import { Correct, Create } from './Correct';
 import { Coding, MarkCodes, Picker } from './Picker';
-import { sendSoon, startAsking } from './koofr';
-import { Before, Cited as CitedWork, Making, Name, Passage, Request, Said, Wish, backTo, citedOf, doubtful, make, namesOf, noteOf, sameCited, wish, wishes, withRequests } from './requests';
+import { exchange, sendSoon, startAsking, watchRequests } from './koofr';
+import { Before, Cited as CitedWork, Making, Name, Passage, Request, Said, Wish, backTo, changedSince, citedOf, doubtful, make, makingOf, namesOf, noteOf, sameCited, wish, wishes, withRequests } from './requests';
 import { Library, said } from './Library';
 import { Cited, CitedList, Kept, MarkList, SOME, Search, nothingAsked } from './Lists';
 import { COLORS, Kind, completed, findMark, lostFrom, newKey, newMark, onText, printedAt, rangeOfMark, statesOf, textOf, withChanges, withMoves, withZotero } from './marks';
@@ -31,7 +31,7 @@ import { readUntil } from './shelf';
 import { merge, nextChange } from './states';
 import { nowReading, startSync, syncSoon, watch } from './sync';
 import { Stuck, Zotero } from './Zotero';
-import { Change, KeptCodes, Saved, Shelved, There, addEdits, allBooks, allChanges, changeRequests, complete, fileOf, forgetAnswered, isStuck, isWaiting, keepMark, kept, keptCodes, marksWith, setSetting, setting, takeBack, updateBook } from './store';
+import { Change, KeptCodes, Saved, Shelved, There, addEdits, allBooks, allChanges, changeRequests, complete, fileOf, forgetAnswered, isStuck, isWaiting, keepMark, kept, keptCodes, marksWith, ours, requestsOf, setSetting, setting, takeBack, updateBook } from './store';
 import { PDFDocumentProxy, openPdf } from './pdf';
 
 /** `doc` is null in an EPUB, whose text comes in the package. */
@@ -113,10 +113,10 @@ const MAX_RECENT = 8;
 const MAX_PASSAGE = 6000; // characters: that of a citation in Cotejo
 /**
  * What was done, to be undone: to a highlight, to what was wanted of some citations, to one that was made here (`was` is how it was, or null if it
- * was not there), or to the codes themselves. Of this last, `back` is what does
+ * was not there), or to the codes themselves. Of the citations it also says how it was left, as another device may have changed it since. Of this last, `back` is what does
  * the contrary when Zotero already has it, and `past` the steps before it, with the codes as they were called then.
  */
-type Step = { key: string; before: Saved | null; after: Saved | null; what: string } | { of: Before } | { made: number; was: Making | null } | { edits: string[]; back: Parameters<OnEdit>[2]; past: Step[] };
+type Step = { key: string; before: Saved | null; after: Saved | null; what: string } | { of: Before; after: Before } | { made: number; was: Making | null; now: Making | null } | { edits: string[]; back: Parameters<OnEdit>[2]; past: Step[] };
 /** What the panel shows: the lists of the book, each in its tab, or something else that a button of the bar opens. What is touched goes over any of them. */
 type Side = 'lists' | 'search' | 'zotero' | 'measures' | null;
 type Tab = 'cited' | 'marks' | /** Those same highlights, by their codes: it has no tab of its own. */ 'codes' | 'outline';
@@ -142,7 +142,10 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
   const states = useMemo(() => statesOf(pages), [pages]);
   const [requests, setRequests] = useState(opened.requests);
   const names = useMemo(() => namesOf(opened.book?.citations ?? []), [opened]);
-  const { citations, lost } = useMemo(() => withRequests(opened.book?.citations ?? [], names, requests, opened.book?.notes), [opened, names, requests]);
+  const { citations, lost, late } = useMemo(() => {
+    const { citations = [], notes, contents = [] } = opened.book ?? {};
+    return withRequests(citations, names, requests, notes, (p) => textOf(contents, [p.start, p.end]) === p.text);
+  }, [opened, names, requests]);
   const book = useMemo(() => opened.book && { ...opened.book, contents: pages, citations }, [opened, pages, citations]);
   const tags = useMemo(() => [...new Set([...states.values()].flatMap((s) => s.tags))].filter(isCode).sort().join('\n'), [states]);
   const codes = useMemo(() => codesOf({ library: '', version: 0, at: '', hidden: false, ...applied(library.book ?? NO_CODES, library.edits) }, [...library.waiting, ...tags.split('\n')]), [library, tags]);
@@ -343,6 +346,11 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
     const last = past.at(-1)!;
     setTold(null);
     if ('edits' in last) { undoCodes(last); return; }
+    if ('of' in last ? changedSince(requests, last.after) : 'made' in last && JSON.stringify(makingOf(requests, last.made)) !== JSON.stringify(last.now)) {
+      setPast((past) => past.filter((s) => s !== last));
+      setNotice(tr`Isto mudou depois em outro aparelho, e não dá para desfazer aqui`);
+      return;
+    }
     if ('of' in last) {
       ask((old) => backTo(old, about, last.of, newKey)).then((done) => { if (done) setPast((past) => past.filter((s) => s !== last)); });
       return;
@@ -360,13 +368,14 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
   /** What is seen comes from what was kept. */
   const ask = async (work: (old: Request[]) => Request[]) => {
     try {
-      setRequests(await changeRequests(shelved.id, work));
+      const now = await changeRequests(shelved.id, work);
+      setRequests(now);
       setTrouble('');
       sendSoon();
-      return true;
+      return now;
     } catch (e) {
       setTrouble(tr`Não consegui guardar a correção: ${said(e)}. Tente de novo.`);
-      return false;
+      return null;
     }
   };
   /** The other citations of the same work, as the program read it, of which the user has said nothing. */
@@ -379,9 +388,10 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
   };
   /** Makes a citation, changes one that was made here, or takes it away. */
   const makeOne = async (made: number, want: Making | null) => {
-    const old = requests.find((r) => r.made === made && !r.withdrawn);
-    if (!(await ask((all) => make(all, about, made, want, newKey)))) return;
-    const step: Step = { made, was: old ? { cited: old.cited!, passage: old.passage! } : null };
+    const old = makingOf(requests, made);
+    const now = await ask((all) => make(all, about, made, want, newKey));
+    if (!now) return;
+    const step: Step = { made, was: old, now: makingOf(now, made) };
     setPast((past) => [...past, step]);
     if (!old || !want) { setTouched(null); setTold({ step, said: want ? tr`Citação criada` : tr`Citação excluída` }); }
   };
@@ -398,8 +408,9 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
     const these = [c, ...(everywhere ? alike(c) : [])];
     const of: Name[] = !want && c.request ? c.request.of : these.flatMap((o) => names.get(o.id) ?? []);
     const before = wishes(requests, of);
-    if (!(await ask((old) => wish(old, about, of, want, newKey)))) return;
-    const step: Step = { of: before };
+    const now = await ask((old) => wish(old, about, of, want, newKey));
+    if (!now) return;
+    const step: Step = { of: before, after: wishes(now, of) };
     setPast((past) => [...past, step]);
     if (want?.what === 'reject') setTold({ step, said: tr`Não é citação` });
     if (!want || !queue) return;
@@ -422,7 +433,8 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
     if (range && !passage) return;
     const want: Wish | null = passage && { what: 'resize', passage };
     const before = wishes(requests, [own], 'passage');
-    if (await ask((old) => wish(old, about, [own], want, newKey, 'passage'))) setPast((past) => [...past, { of: before }]);
+    const now = await ask((old) => wish(old, about, [own], want, newKey, 'passage'));
+    if (now) setPast((past) => [...past, { of: before, after: wishes(now, [own], 'passage') }]);
   };
   /** What has handles: the highlight that was touched or, without one, the only citation. */
   const selected = useMemo((): Selected | null => {
@@ -533,9 +545,11 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
   useEffect(() => {
     gone.current = false;
     const stop = watch((id) => { if (id === shelved.id) reload().catch(() => {}); else if (!id) loadCodes().catch(() => {}); });
+    const deaf = watchRequests((books) => { if (books.includes(shelved.id)) requestsOf(shelved.id).then((now) => { if (!gone.current) setRequests(now); }).catch(() => {}); });
     loadCodes().catch(() => {});
     nowReading(shelved.id);
-    return () => { gone.current = true; stop(); nowReading(''); };
+    exchange().catch(() => {});
+    return () => { gone.current = true; stop(); deaf(); nowReading(''); };
   }, []);
   useEffect(restHidden, []);
   const enlarge = (to: number) => setZoom(Math.min(LARGEST, Math.max(SMALLEST, to)));
@@ -628,7 +642,7 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
                       onChoose={(codes) => { Object.assign(lists.current.marks, ALL_MARKS, { codes, shown: SOME }); lists.current.scrolled.marks = 0; setTab('marks'); }} />}
                 </>
               )
-              : <CitedList here={here} title={epub ? tr`Neste trecho` : tr`Nesta página`} citations={citations} kept={lists} doubts={doubts.length} asked={requests.filter((r) => !r.withdrawn).length} lost={lost} onCheck={() => check(doubts.map((c) => c.id), 0)}
+              : <CitedList here={here} title={epub ? tr`Neste trecho` : tr`Nesta página`} citations={citations} kept={lists} doubts={doubts.length} asked={ours(requests).filter((r) => !r.withdrawn).length} lost={lost} late={late} onCheck={() => check(doubts.map((c) => c.id), 0)}
                   onChoose={(c, going) => { setTouched(ofCitation(book!, c)); if (going) visit(c.start_page || c.page_num, c.start_page ? c.start_pos : null); }} />}
             </div>
           </aside>
@@ -723,7 +737,7 @@ function Detail({ book, touched: { citations, note, mark: markKey }, changes, co
         <section>
           <p className="text-xs text-muted">{tr`Trecho`}</p>
           <p className="quote">{one.quote_passage}</p>
-          {one.resized && <p className="text-sm mt-1" role="status">{tr`Você mudou este trecho.`} <span className="text-muted">{tr`O Cotejo ainda vai receber.`}</span></p>}
+          {one.resized && <p className="text-sm mt-1" role="status">{tr`Você mudou este trecho.`} <span className="text-muted">{one.resized.theirs ? tr`Foi em outro aparelho.` : tr`O Cotejo ainda vai receber.`}</span></p>}
           {passage && !one.gone && (one.made || !!one.origins?.length) && !mark && <p className="text-xs text-muted mt-1">{tr`Arraste as alças, na página, para mudar onde ele começa e termina.`}</p>}
           <div className="flex flex-wrap gap-2 mt-2 [&_.btn]:!py-2 [&_.btn]:!text-sm">
             {passage && <button className="btn" onClick={() => onGo(...passage[0])}>{tr`Ver o trecho`}</button>}

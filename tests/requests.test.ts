@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { Listed, Making, Name, Request, Wish, backTo, doubtful, isOpen, make as made, namesOf, noteOf, searcher, wish, wishes, withRequests } from '../src/requests';
+import { Listed, Making, Name, Request, Wish, backTo, changedSince, doubtful, isOpen, joined, make as made, makingOf, namesOf, noteOf, searcher, wish, wishes, withRequests } from '../src/requests';
 import type { Citation, Note } from '../src/types';
 
 let last = 0;
@@ -104,4 +104,103 @@ test('the work is found among those of Cotejo, of this book and of Zotero', () =
   expect(found('livro nunes 1983')[0]).toEqual(['Livro 3 da luz', 'obra']);
   expect(found('lixo')).toEqual([]); // what is doubtful is not offered
   expect([found('zz'), found('xadrez')]).toEqual([[], []]);
+});
+
+/** As it is in the file that a device leaves in Koofr: only what is its own to say. */
+const leftBy = (requests: Request[]) => requests.filter((r) => !r.theirs).map((r) => ({ ...r, sent: true }));
+const time = (n: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, n)).toISOString();
+
+test('what is said in one device is seen in the other, which may change it or take it back', () => {
+  let phone = wish([], about, name(1), { what: 'reject' }, id, 'work', time(1));
+  let tablet = joined([], leftBy(phone));
+  expect([over(tablet).citations[0].gone, tablet[0].theirs, leftBy(tablet)]).toEqual([true, true, []]);
+  expect(joined(tablet, leftBy(phone))).toEqual(tablet);
+  // The tablet says something else: the phone learns that its own is no more, and what there is now.
+  phone = leftBy(phone);
+  tablet = wish(tablet, about, name(1), OTHER, id, 'work', time(2));
+  expect(leftBy(tablet).map((r) => [r.what, !!r.withdrawn])).toEqual([['reject', true], ['update', false]]);
+  phone = joined(phone, leftBy(tablet));
+  expect([over(phone).citations[0].cited_title, over(phone).citations[0].gone, phone.map((r) => [!!r.withdrawn, !!r.theirs])]).toEqual(['A terra', undefined, [[true, false], [false, true]]]);
+  // One taken back does not come back from a file that has not heard of it, and one that is not asked there any more was answered, but not here yet.
+  expect(over(joined(phone, [{ ...phone[0], withdrawn: false }])).citations[0].cited_title).toBe('A terra');
+  expect(over(joined(tablet, [])).citations[0].cited_title).toBe('A terra');
+  // What Cotejo has done is in the package, whoever still asks for it.
+  expect(joined(phone, leftBy(tablet), phone.map((r) => r.id))).toEqual([]);
+  expect(joined([], leftBy(tablet), tablet.map((r) => r.id))).toEqual([]);
+});
+
+test('of two things said of a citation in two devices, the last is seen, and undoing does not reach what came later', () => {
+  const [phone, tablet] = [wish([], about, name(1, 2), OTHER, id, 'work', time(1)), wish([], about, name(2), { what: 'reject' }, id, 'work', time(2))];
+  for (const all of [joined(phone, leftBy(tablet)), joined(tablet, leftBy(phone))]) {
+    expect(over(all).citations.map((c) => c.request?.what)).toEqual(['update', 'reject', undefined, undefined]);
+    expect(over(all)).toMatchObject({ lost: 0, late: 0 });
+    // Taking back the one that is seen takes back both, or the other would come up from under it.
+    expect(over(wish(all, about, name(2), null, id)).citations.map((c) => c.request?.what)).toEqual(['update', undefined, undefined, undefined]);
+  }
+  const after = wishes(phone, name(1, 2));
+  expect([changedSince(phone, after), changedSince(joined(phone, leftBy(tablet)), after)]).toEqual([false, true]);
+});
+
+test('a citation made in one device and changed in two at once is still one', () => {
+  const making = (title: string): Making => ({ cited: { ...OTHER.cited!, title }, passage: { start: [1, 4], end: [2, 9], text: 'Outro trecho', was: '', printed: '12' } });
+  const first = leftBy(made([], about, -5, making('A terra'), id, time(1)));
+  const phone = made(first, about, -5, making('O sal'), id, time(2));
+  const tablet = made(joined([], first), about, -5, making('O mar'), id, time(3));
+  const [a, b] = [joined(phone, leftBy(tablet)), joined(tablet, leftBy(phone))];
+  for (const all of [a, b]) {
+    expect(over(all).citations.slice(4).map((c) => c.cited_title)).toEqual(['O mar']);
+    expect(makingOf(all, -5)?.cited.title).toBe('O mar');
+    expect(leftBy(all).filter((r) => r.withdrawn).length).toBe(2); // the first, and the one that lost: any of them may say it
+  }
+  expect(over(joined(a, leftBy(made(b.map((r) => ({ ...r, sent: true })), about, -5, null, id, time(4))))).citations.length).toBe(4);
+});
+
+test('what is of another package is not put in the wrong place', () => {
+  const passage = { start: [1, 0], end: [2, 9], text: 'Outro trecho', was: 'Um trecho', printed: '12' } as Making['passage'];
+  let there = wish([], about, name(1), { what: 'resize', passage }, id);
+  there = made(there, about, -5, { cited: OTHER.cited!, passage }, id);
+  there = wish(there, about, name(2), { what: 'confirm' }, id);
+  const here = joined([], leftBy(there));
+  const citations = [ALL[0], make(2, { cited_title: 'A luz alta' })];
+  const own = namesOf(citations);
+  expect(withRequests(citations, own, here, [], () => false)).toEqual({ citations, lost: 0, late: 3 });
+  expect(withRequests(citations, own, here, [], () => true)).toMatchObject({ citations: [{ quote_passage: 'Outro trecho' }, {}, { made: -5 }], lost: 0, late: 1 });
+  expect(withRequests(citations, own, there, [], () => false).citations.length).toBe(3); // ours are where we put them
+});
+
+test('devices that hear of each other at any time end with the same', () => {
+  let seed = 7;
+  const chance = (n: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor((seed / 2147483648) * n); };
+  for (let run = 0; run < 300; run++) {
+    const devices: Request[][] = [[], [], []];
+    const files: Request[][] = [[], [], []];
+    const answered: string[][] = [[], [], []];
+    let done: string[] = [];
+    const goes = (d: number) => {
+      devices[d] = devices[d].map((r) => (r.theirs ? r : { ...r, sent: true }));
+      files[d] = leftBy(devices[d]);
+      devices[d] = joined(devices[d], files.flatMap((f, i) => (i === d ? [] : f)), answered[d]);
+      files[d] = leftBy(devices[d]);
+    };
+    for (let n = 1; n < 30; n++) {
+      const d = chance(3);
+      const what = chance(8);
+      const of = name(...[1, 2, 3, 4].filter(() => chance(2)));
+      if (what < 3 && of.length) devices[d] = wish(devices[d], about, of, [{ what: 'confirm' }, { what: 'reject' }, OTHER, null][chance(4)] as Wish | null, id, 'work', time(n));
+      else if (what === 3) devices[d] = made(devices[d], about, -1 - chance(2), chance(3) ? { cited: { ...OTHER.cited!, title: `T${n}` }, passage: { start: [1, 0], end: [1, 9], text: 'x', was: '', printed: '' } } : null, id, time(n));
+      else if (what === 4 && !chance(4)) done = [...new Set([...done, ...files.flat().map((r) => r.id)])]; // the computer deals with all there is
+      else if (what === 5) { answered[d] = done; devices[d] = devices[d].filter((r) => !done.includes(r.id)); } // a new package
+      else goes(d);
+    }
+    answered.fill(done);
+    for (let turn = 0; turn < 3; turn++) for (let d = 0; d < 3; d++) goes(d);
+    const seen = devices.map((r) => { const { citations } = over(r); return citations.map((c) => [c.id, c.request?.id, c.cited_title, !!c.gone]); });
+    expect(seen[1]).toEqual(seen[0]);
+    expect(seen[2]).toEqual(seen[0]);
+    // What the computer is asked, by all the files, is what is seen: the same request in two files counts once, and taken back in one of them is taken back.
+    const back = new Set(files.flat().filter((r) => r.withdrawn).map((r) => r.id));
+    const asked = new Set(files.flat().filter((r) => !back.has(r.id) && !done.includes(r.id)).map((r) => r.id));
+    expect([...asked].sort()).toEqual(devices[0].filter((r) => !r.withdrawn).map((r) => r.id).sort());
+    expect(seen[0].filter(([n]) => (n as number) < 0).length).toBe(new Set(devices[0].filter((r) => r.made && !r.withdrawn).map((r) => r.made)).size);
+  }
 });

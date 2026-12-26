@@ -5,14 +5,14 @@ import { useConfirm } from './Confirm';
 import { Connection } from './Connection';
 import { Downloads, Wanted, useKoofr } from './Downloads';
 import { Asked } from './Correct';
-import { Koofr, packageOf, sendSoon, there } from './koofr';
+import { Koofr, packageOf, sendSoon, there, watchRequests } from './koofr';
 import { many, mb, tr, trn, when } from './lang';
 import { Field } from './Lists';
 import { MANY, ORDERS, Order, arrange, progressOf, sizeOf } from './shelf';
 import { Settings } from './Settings';
 import { useSync } from './sync';
 import { Conflicts, Synced } from './Zotero';
-import { Shelved, allBooks, allChanges, allRequests, complete, dropFile, fileOf, forgetAnswered, idOf, isStuck, isWaiting, keepFile, kept, local, putBook, removeBook, restore, safetyCopy, setSetting, setting, updateBook } from './store';
+import { Shelved, allBooks, allChanges, allRequests, complete, dropFile, fileOf, forgetAnswered, idOf, isStuck, isWaiting, keepFile, kept, local, ours, putBook, removeBook, restore, safetyCopy, setSetting, setting, updateBook } from './store';
 
 export const said = (e: unknown) => (e instanceof DOMException && e.name === 'QuotaExceededError' ? tr`não há espaço no aparelho` : e instanceof Error ? e.message : String(e));
 
@@ -28,7 +28,7 @@ async function packOf(file: File): Promise<Pack> {
   const book = await openBook(file);
   return { file, title: book.work.title, authors: book.work.authors ?? '', year: book.work.year, pages: book.contents.length, epub: isEpub(book), pdfSize: book.file.size, attachment: book.file.attachment, made: book.made, answered: book.answered };
 }
-const aboutPack = (p: Pack) => ({ title: p.title, authors: p.authors, year: p.year, pages: p.pages, epub: p.epub, packSize: p.file.size, attachment: p.attachment, made: p.made });
+const aboutPack = (p: Pack) => ({ title: p.title, authors: p.authors, year: p.year, pages: p.pages, epub: p.epub, packSize: p.file.size, attachment: p.attachment, made: p.made, answered: p.answered ?? [] });
 const fresh = (id: string, title: string, pdfSize: number): Shelved => ({ id, title, authors: '', year: 0, pages: 0, pdfSize, packSize: 0, added: new Date().toISOString(), opened: '', place: null, zoom: 1 });
 
 /** Puts a package in its place, and gives to what was done here before what this one has and the old one did not. */
@@ -136,8 +136,10 @@ interface Pending {
   stuck: number;
   /** Corrections of citations that Cotejo has not answered. */
   asked: number;
+  /** The same, made in another device. */
+  theirs: number;
 }
-const NOTHING: Pending = { made: 0, waiting: 0, stuck: 0, asked: 0 };
+const NOTHING: Pending = { made: 0, waiting: 0, stuck: 0, asked: 0, theirs: 0 };
 interface Shelf { books: Shelved[]; pending: Map<string, Pending>; /** The corrections of all the books, also of those that left. */ asked: number; order: Order; copied: string; since: number; total: number; used: number; free: number; safe: boolean }
 
 async function look(): Promise<Shelf> {
@@ -152,16 +154,16 @@ async function look(): Promise<Shelf> {
     else if (isWaiting(c) && goes.has(c.book)) of.waiting++;
   }
   const open = requests.filter((r) => !r.withdrawn);
-  for (const r of open) { const of = pending.get(r.book); if (of) of.asked++; }
-  const done = [...changes, ...requests, ...edits.map((e) => ({ at: new Date(e.at).toISOString() }))];
-  return { books, pending, asked: open.length, order: order ?? 'opened', copied: copied ?? '', since: done.filter((c) => c.at > (copied ?? '')).length, total: done.length, used: usage, free: quota - usage, safe };
+  for (const r of open) { const of = pending.get(r.book); if (of) of[r.theirs ? 'theirs' : 'asked']++; }
+  const done = [...changes, ...ours(requests), ...edits.map((e) => ({ at: new Date(e.at).toISOString() }))];
+  return { books, pending, asked: ours(open).length, order: order ?? 'opened', copied: copied ?? '', since: done.filter((c) => c.at > (copied ?? '')).length, total: done.length, used: usage, free: quota - usage, safe };
 }
 
 /** Something of a book that waits. The sign says which way it goes. */
 const Badge = ({ name, sign, urgent, children }: { name: string; sign: string; urgent?: boolean; children: ReactNode }) =>
   <span data-badge={name} className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 text-xs leading-6 ${urgent ? 'border-[#7f2d2d] bg-[#2a1416] text-[#ffb4b4]' : 'border-line bg-raised'}`}><span aria-hidden className={urgent ? 'font-bold' : 'text-accent'}>{sign}</span>{children}</span>;
 
-function Card({ book: b, pending: { made, waiting, stuck, asked }, news, busy, onOpen, onRemove }: { book: Shelved; pending: Pending; /** Koofr has a package that is newer than the one here. */ news: boolean; busy: boolean; onOpen: () => void; onRemove: () => void }) {
+function Card({ book: b, pending: { made, waiting, stuck, asked, theirs }, news, busy, onOpen, onRemove }: { book: Shelved; pending: Pending; /** Koofr has a package that is newer than the one here. */ news: boolean; busy: boolean; onOpen: () => void; onRemove: () => void }) {
   const read = progressOf(b);
   const percent = read === null ? null : Math.round(read * 100);
   return (
@@ -174,11 +176,12 @@ function Card({ book: b, pending: { made, waiting, stuck, asked }, news, busy, o
           // Where they go to Zotero, those that did not go are said below.
           made > 0 && !waiting && !stuck && many(made, tr`destaque feito aqui`, tr`destaques feitos aqui`),
         ].filter(Boolean).join(' · ')}</span>
-        {(waiting > 0 || stuck > 0 || asked > 0 || news) && (
+        {(waiting > 0 || stuck > 0 || asked > 0 || theirs > 0 || news) && (
           <span className="flex flex-wrap gap-1.5 mt-2">
             {stuck > 0 && <Badge name="stuck" sign="!" urgent>{many(stuck, tr`conflito com o Zotero`, tr`conflitos com o Zotero`)}</Badge>}
             {waiting > 0 && <Badge name="waiting" sign="↑">{many(waiting, tr`mudança a enviar ao Zotero`, tr`mudanças a enviar ao Zotero`)}</Badge>}
             {asked > 0 && <Badge name="asked" sign="↑">{many(asked, tr`correção para o Cotejo`, tr`correções para o Cotejo`)}</Badge>}
+            {theirs > 0 && <Badge name="theirs" sign="↓">{many(theirs, tr`correção de outro aparelho`, tr`correções de outro aparelho`)}</Badge>}
             {news && <Badge name="news" sign="↓">{b.packSize ? tr`Pacote mais novo no Koofr` : tr`Pacote no Koofr`}</Badge>}
           </span>
         )}
@@ -212,6 +215,7 @@ export function Library({ problem, update, onOpen }: { problem: string; update: 
   const refresh = () => look().then(setShelf, (e) => setSaid([tr`Não consegui abrir a biblioteca: ${said(e)}. Abra o leitor pelo endereço dele, no Chrome.`]));
   const { turn } = useSync();
   useEffect(() => { refresh(); }, [turn]);
+  useEffect(() => watchRequests(() => { refresh(); }), []);
   useEffect(() => {
     const offered = (e: Event) => { e.preventDefault(); setOffer(e as Offer); };
     addEventListener('beforeinstallprompt', offered);

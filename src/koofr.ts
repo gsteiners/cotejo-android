@@ -1,8 +1,10 @@
 // The books that wait in the user's Koofr. The computer leaves them there (`pack/send.py`). All that is written from here is which books this device has,
-// and what the user said of the citations: each device in files of its own, which the computer puts together.
+// and what the user said of the citations: each device in files of its own, which the computer puts together. Each reads what the others said.
 import { useSyncExternalStore } from 'react';
 import { tr } from './lang';
-import { Shelved, allRequests, deviceHere, leaving, setSetting, setting } from './store';
+import { openBook } from './book';
+import type { Request } from './requests';
+import { Shelved, allBooks, allRequests, deviceHere, fileOf, keepAnswered, leaving, ours, setSetting, setting, takeRequests } from './store';
 
 const API = 'https://app.koofr.net'; // with that of Zotero, the only addresses the page may reach: see the CSP in index.html
 const FOLDER = '/Leitor do Stacks';
@@ -113,6 +115,7 @@ export const account = () => setting('koofr');
 
 const SOON = 3000;
 const AGAIN = 60000;
+const OFTEN = 120000; // while the reader is seen: nothing says when another device wrote something
 export interface Asking { /** `off` is without Koofr: they go in the safety copy. */ state: 'off' | 'waiting' | 'sent'; trouble: string }
 let asking: Asking = { state: 'off', trouble: '' };
 let timer = 0;
@@ -120,38 +123,79 @@ const watching = new Set<() => void>();
 const say = (state: Asking['state'], trouble = '') => { asking = { state, trouble }; watching.forEach((f) => f()); };
 export const useAsking = () => useSyncExternalStore((f) => { watching.add(f); return () => { watching.delete(f); }; }, () => asking);
 
-/** Leaves there all the requests that Cotejo has not answered, in place of the last ones. */
-export async function sendRequests(): Promise<void> {
+/** Leaves there all the requests of this device that Cotejo has not answered, in place of the last ones. False is that they did not go. */
+async function send(k: Koofr, id: string): Promise<boolean> {
+  const last = await setting('asked');
+  const now = async () => `${id} ${k.user} ${JSON.stringify(ours(await allRequests()).map((r) => [r.id, !!r.withdrawn]).sort())}`;
+  const these = await now();
+  if (last === these || (!last && these.endsWith('[]'))) { say('sent'); return true; }
+  say('waiting');
+  try {
+    await put(k, `pedidos-${id}.json`, { requests: await leaving() });
+    await setSetting('asked', these);
+    if (await now() === these) say('sent'); else sendSoon();
+    return true;
+  } catch (e) {
+    say('waiting', e instanceof Error ? e.message : String(e));
+    if (!timer) timer = window.setTimeout(() => { exchange().catch(() => {}); }, AGAIN);
+    return false;
+  }
+}
+
+interface Listed { name: string; type: string; size: number; modified?: number; hash?: string }
+/** What each of the other devices asks, as it was last read: a file that did not change is not read again. */
+const heard = new Map<string, { as: string; requests: Request[] }>();
+const KINDS: Request['what'][] = ['confirm', 'reject', 'update', 'resize', 'create'];
+const changing = new Set<(books: string[]) => void>();
+/** Says in which books something came from another device. */
+export const watchRequests = (f: (books: string[]) => void) => { changing.add(f); return () => { changing.delete(f); }; };
+
+/** Brings what the other devices ask. */
+async function receive(k: Koofr, id: string) {
+  const { files } = json(await ask(k, `/api/v2.1/mounts/${encodeURIComponent(k.mount)}/files/list?path=${encodeURIComponent(FOLDER)}`)) as { files: Listed[] };
+  const others = files.filter((f) => f.type === 'file' && f.size > 0 && /^pedidos-[0-9a-f]{8}\.json$/.test(f.name) && f.name !== `pedidos-${id}.json`);
+  for (const name of [...heard.keys()]) if (!others.some((f) => f.name === name)) heard.delete(name);
+  for (const { name, size, modified, hash } of others) {
+    const as = JSON.stringify([k.user, size, modified, hash]);
+    if (heard.get(name)?.as === as) continue;
+    try {
+      const said = json(await read(k, name)) as { format: number; requests: Request[] };
+      if (said.format === 1) heard.set(name, { as, requests: said.requests.filter((r) => r.id && r.book && Array.isArray(r.of) && KINDS.includes(r.what)) });
+    } catch (e) {
+      if (e instanceof Refused && e.again) throw e; // the others wait for the internet too
+    } // it was being written, and is read the next time
+  }
+  const theirs = [...heard.values()].flatMap((h) => h.requests);
+  const books = new Set(theirs.map((r) => r.book));
+  for (const b of await allBooks()) if (books.has(b.id) && b.packSize && !b.answered) await keepAnswered(b.id, b.made, (await openBook(await fileOf(b.id, 'stacks'))).answered ?? []).catch(() => {});
+  const changed = await takeRequests(theirs);
+  if (changed.length) changing.forEach((f) => f(changed));
+}
+
+/** Both ways: ours go first, as they may exist nowhere else. */
+export async function exchange(): Promise<void> {
   clearTimeout(timer);
   timer = 0;
   // Another window of the program may be sending too.
   await navigator.locks.request('stacks-leitor-koofr', async () => {
     const k = await account();
     if (!k) return say('off');
-    const last = await setting('asked');
     const { id } = await deviceHere();
-    const now = async () => `${id} ${k.user} ${JSON.stringify((await allRequests()).map((r) => [r.id, !!r.withdrawn]).sort())}`;
-    const these = await now();
-    if (last === these || (!last && these.endsWith('[]'))) return say('sent');
-    say('waiting');
-    try {
-      await put(k, `pedidos-${id}.json`, { requests: await leaving() });
-      await setSetting('asked', these);
-      if (await now() === these) say('sent'); else sendSoon();
-    } catch (e) {
-      say('waiting', e instanceof Error ? e.message : String(e));
-      if (!timer) timer = window.setTimeout(sendRequests, AGAIN);
-    }
+    if (!(await send(k, id))) return;
+    await receive(k, id);
+    await send(k, id); // one of ours may have been taken back
   });
 }
 /** A little after the last one, as many come in a row. */
 export function sendSoon() {
   clearTimeout(timer);
-  timer = window.setTimeout(sendRequests, SOON);
+  timer = window.setTimeout(() => { exchange().catch(() => {}); }, SOON);
   if (asking.state === 'sent') say('waiting');
 }
 export function startAsking() {
-  addEventListener('online', () => { sendRequests().catch(() => {}); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && timer) sendRequests().catch(() => {}); }); // Android may close it when it leaves
-  sendRequests().catch(() => {});
+  const now = () => { exchange().catch(() => {}); };
+  addEventListener('online', now);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden || timer) now(); }); // Android may close it when it leaves
+  setInterval(() => { if (!document.hidden) now(); }, OFTEN);
+  now();
 }

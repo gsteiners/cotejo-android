@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useOnline } from './Connection';
-import { Koofr, Waiting, account, connect, sendRequests, tell, waiting } from './koofr';
+import { Koofr, Waiting, account, connect, exchange, tell, waiting } from './koofr';
 import { mb, tr } from './lang';
 import { said } from './Library';
 import { Shelved, setSetting } from './store';
@@ -27,7 +27,7 @@ export function useKoofr(books: Shelved[] | undefined) {
     try { await what(); } catch (e) { setProblem(said(e)); }
     setAsking(false);
   };
-  const look = async (from: Koofr) => { sendRequests().catch(() => {}); setThere(await waiting(from)); };
+  const look = async (from: Koofr) => { exchange().catch(() => {}); setThere(await waiting(from)); };
   useEffect(() => { run(async () => { const known = await account(); setWho(known ?? null); if (known) await look(known); }); }, []);
   useEffect(() => { if (online && who && !there) run(() => look(who)); }, [online]); // it was opened without internet, which came back
   // Also after a book came or went. Without internet it goes another time, and `look` has already said so.
@@ -36,7 +36,7 @@ export function useKoofr(books: Shelved[] | undefined) {
     who, there, asking, problem, online,
     found: useMemo(() => newer(there ?? [], books ?? []), [there, books]),
     enter: (user: string, password: string) => run(async () => { const now = await connect(user, password); setWho(now); await look(now); }),
-    leave: () => run(async () => { await setSetting('koofr', undefined); await sendRequests(); setWho(null); setThere(null); }),
+    leave: () => run(async () => { await setSetting('koofr', undefined); await exchange(); setWho(null); setThere(null); }),
     again: () => run(async () => { await look(who!); await tell(who!, books ?? [], true); }),
   };
 }

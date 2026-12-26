@@ -4,7 +4,7 @@
 
 A reader of PDF and EPUB for Android tablets and phones, companion of [Cotejo](https://github.com/gsteiners/cotejo), a workbench for reading and citation analysis made for research in history. The computer finds the citations; the tablet shows the book with them, without internet. The interface is in **English** or **Brazilian Portuguese**.
 
-- **Citations:** marked in the text, each beside its note. You confirm or correct one, change its passage, say that it is not a citation or make a new one, and Cotejo receives that.
+- **Citations:** marked in the text, each beside its note. You confirm or correct one, change its passage, say that it is not a citation or make a new one, and Cotejo receives that. With Koofr, your other devices show it too.
 - **Highlights:** with a finger or a pen, with colours and comments. They go to your Zotero account and come from it, in Zotero's own format.
 - **Codes:** the themes you give to the highlights, in a tree, with colours and memos. They are the same as in Cotejo and in the Zotero plugin [QDA Codes](https://github.com/gsteiners/zotero-qda-codes).
 - **Search:** in the whole text of the book, and in the lists of its highlights and citations, with filters.
@@ -75,7 +75,7 @@ To send highlights to Zotero and bring those made there, make a key at [zotero.o
 ## Your data
 
 - **There is no server of this project.** The page is only the program. Your books, highlights and notes stay on the device, and the reader sends nothing to its author.
-- **It talks to two services, and only if you connect them.** Zotero gets your highlights and codes. Koofr has the books and packages that the computer sent, and gets from the device the list of books it has and what you said of the citations.
+- **It talks to two services, and only if you connect them.** Zotero gets your highlights and codes. Koofr has the books and packages that the computer sent, and gets from the device the list of books it has and what you said of the citations, which your other devices read there.
 - **The Zotero key and the Koofr password** are kept on the device. To take one back, delete it in your account of that service.
 - **Translation** downloads the translator and the languages the first time, after asking: 5 MB, and some 24 MB for each direction, or two directions between languages that are not English. After that it works without internet, and the passage does not leave the device. *Open in another app* is the exception: it gives the passage to the app you choose. The languages can be deleted in *Settings*.
 - **Safety copy:** what has not gone to Zotero or Cotejo yet exists only on the device. *Make a copy*, in the library, keeps it in a file, without the books.

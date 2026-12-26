@@ -197,7 +197,7 @@ export function MarkList({ book, codes, kept, onChoose, onCode, onCopy }: { book
 export function Cited({ c }: { c: Said }) {
   return (
     <span className={c.gone ? 'block line-through opacity-60' : 'block'}>
-      <span className="block text-xs text-muted">{[c.cited_kind !== 'work' && SOURCE_KINDS[c.cited_kind]?.label, pageLabel(c), STANCES[c.stance]?.label, !c.review && c.confidence === 'low' && tr`duvidosa`, c.gone ? tr`não é citação` : c.made ? tr`criada aqui` : (c.request || c.resized) && tr`conferida aqui`].filter(Boolean).join(' · ')}</span>
+      <span className="block text-xs text-muted">{[c.cited_kind !== 'work' && SOURCE_KINDS[c.cited_kind]?.label, pageLabel(c), STANCES[c.stance]?.label, !c.review && c.confidence === 'low' && tr`duvidosa`, c.gone ? tr`não é citação` : c.made ? (c.request?.theirs ? tr`criada em outro aparelho` : tr`criada aqui`) : (c.request || c.resized) && ((c.request ?? c.resized)!.theirs ? tr`conferida em outro aparelho` : tr`conferida aqui`)].filter(Boolean).join(' · ')}</span>
       <span className="block font-medium break-words">{c.cited_author_name || tr`Autor não identificado`}</span>
       <span className="block text-sm text-muted break-words">{c.cited_title || tr`Título não identificado`}{c.cited_year ? `, ${c.cited_year}` : ''}</span>
     </span>
@@ -205,8 +205,8 @@ export function Cited({ c }: { c: Said }) {
 }
 
 /** The citations of what is on the screen, or those of the whole book. */
-export function CitedList({ here, title, citations, kept, doubts, asked: requests, lost, onCheck, onChoose }: {
-  here: Said[]; /** What `here` is called. */ title: string; citations: Said[]; kept: RefObject<Kept>; doubts: number; asked: number; lost: number;
+export function CitedList({ here, title, citations, kept, doubts, asked: requests, lost, late, onCheck, onChoose }: {
+  here: Said[]; /** What `here` is called. */ title: string; citations: Said[]; kept: RefObject<Kept>; doubts: number; asked: number; /** How many of those are of no citation of this package, and how many of another device are. */ lost: number; late: number;
   onCheck: () => void; /** `going` is whether it may be somewhere else in the book. */ onChoose: (c: Said, going: boolean) => void;
 }) {
   const [asked, ask] = useAsked(kept, 'cited');
@@ -219,6 +219,7 @@ export function CitedList({ here, title, citations, kept, doubts, asked: request
     <>
       <Asked count={requests} copy={tr`a cópia de segurança, que se faz na biblioteca,`} />
       {lost > 0 && <p className="text-sm text-muted">{lost === 1 ? tr`Uma delas é de uma citação que mudou no Cotejo. Ele vai perguntar o que fazer.` : tr`${lost} delas são de citações que mudaram no Cotejo. Ele vai perguntar o que fazer.`}</p>}
+      {late > 0 && <p className="text-sm text-muted">{late === 1 ? tr`Uma correção feita em outro aparelho não aparece aqui: este livro está com pacotes diferentes. Atualize-o nos dois.` : tr`${late} correções feitas em outro aparelho não aparecem aqui: este livro está com pacotes diferentes. Atualize-o nos dois.`}</p>}
     </>
   );
   // One that is on, but has nothing left, stays to be turned off.

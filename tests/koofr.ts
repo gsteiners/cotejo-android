@@ -55,7 +55,11 @@ export async function start() {
       else koofr.requests = { times: koofr.requests.times + 1, all: said.requests };
       return answer(200, '{}');
     }
-    const file = files.get(name);
+    const wrote = new Map(Object.entries(koofr.written).map(([n, said]) => [n, new TextEncoder().encode(JSON.stringify(said))]));
+    if (url.pathname === '/api/v2.1/mounts/m-1/files/list' && url.searchParams.get('path') === FOLDER.slice(0, -1)) {
+      return answer(200, JSON.stringify({ files: [...files, ...wrote].map(([name, bytes]) => ({ name, type: 'file', size: bytes.length, modified: 0, hash: createHash('md5').update(bytes).digest('hex') })) }));
+    }
+    const file = files.get(name) ?? wrote.get(name);
     if (url.pathname !== '/content/api/v2.1/mounts/m-1/files/get' || !file) return answer(404, '{"error":{"code":"NotFound"}}');
     const range = /^bytes=(\d+)-(\d+)$/.exec(headers.range ?? '');
     return range ? answer(206, file.slice(Number(range[1]), Number(range[2]) + 1)) : answer(200, file);
