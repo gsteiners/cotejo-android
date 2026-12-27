@@ -10,6 +10,7 @@ import type { Order } from './shelf';
 import type { Language } from './translate';
 import type { Theme } from './View';
 import { newKey, ofZotero } from './marks';
+import { NoteThere, NotesThere, Written, arrived, meet, settledNote, writing } from './notes';
 
 export type { Change, Saved, There };
 
@@ -52,7 +53,7 @@ export interface Account { key: string; user: string; name: string; writes: bool
 
 let opening: Promise<IDBDatabase> | undefined;
 const database = () => opening ??= new Promise<IDBDatabase>((resolve, reject) => {
-  const request = indexedDB.open(NAME, 4);
+  const request = indexedDB.open(NAME, 5);
   // A new version of the program only adds here: what is there may not have been sent to Zotero yet.
   request.onupgradeneeded = ({ oldVersion }) => {
     if (oldVersion < 1) {
@@ -63,6 +64,10 @@ const database = () => opening ??= new Promise<IDBDatabase>((resolve, reject) =>
     if (oldVersion < 2) request.result.createObjectStore('zotero', { keyPath: ['book', 'key'] });
     if (oldVersion < 3) request.result.createObjectStore('requests', { keyPath: ['book', 'id'] });
     if (oldVersion < 4) request.result.createObjectStore('kept', { keyPath: ['book', 'key'] });
+    if (oldVersion < 5) {
+      request.result.createObjectStore('notes', { keyPath: 'book' });
+      request.result.createObjectStore('written', { keyPath: 'book' });
+    }
   };
   request.onsuccess = () => {
     request.result.onversionchange = () => { request.result.close(); opening = undefined; };
@@ -71,7 +76,7 @@ const database = () => opening ??= new Promise<IDBDatabase>((resolve, reject) =>
   request.onerror = () => { opening = undefined; reject(request.error); };
 });
 
-type Store = 'books' | 'changes' | 'settings' | 'zotero' | 'requests' | 'kept';
+type Store = 'books' | 'changes' | 'settings' | 'zotero' | 'requests' | 'kept' | 'notes' | 'written';
 async function read<T>(store: Store, what: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   const request = what((await database()).transaction(store).objectStore(store));
   return new Promise((resolve, reject) => { request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
@@ -386,6 +391,58 @@ export async function takeKept(theirs: KeptMark[]): Promise<string[]> {
   return changed;
 }
 
+// --------------------------------------------------------------------------- the notes of the works
+
+/** What is kept of the notes of a book: what Zotero had when it was last asked, and what was written here and it does not have, of which there is one at most. */
+export interface KeptNotes { there: NotesThere | undefined; written: Written | undefined }
+export const allWritten = () => read<Written[]>('written', (s) => s.getAll());
+/** Reads and writes both with nobody else in between, as `together`: somebody may be writing while the note is sent. `work` gives how what was written stays: null when there is nothing left of it, and undefined when nothing changes. */
+async function withNotes(book: string, work: (kept: KeptNotes, notes: IDBObjectStore) => Written | null | undefined): Promise<KeptNotes> {
+  const change = (await database()).transaction(['notes', 'written'], 'readwrite', { durability: 'strict' });
+  const end = ended(change);
+  const [notes, written] = [change.objectStore('notes'), change.objectStore('written')];
+  const [there, w] = await Promise.all([got<NotesThere | undefined>(notes.get(book)), got<Written | undefined>(written.get(book))]);
+  const next = work({ there, written: w }, notes);
+  if (next) written.put(next); else if (next === null) written.delete(book);
+  const now = await got<NotesThere | undefined>(notes.get(book));
+  await end;
+  return { there: now, written: next === undefined ? w : next ?? undefined };
+}
+export async function notesOf(book: string): Promise<KeptNotes> {
+  const at = (await database()).transaction(['notes', 'written']);
+  const [there, written] = await Promise.all([got<NotesThere | undefined>(at.objectStore('notes').get(book)), got<Written | undefined>(at.objectStore('written').get(book))]);
+  return { there, written };
+}
+/** What Zotero has, just read. `lost` is what became there of the note that is written here, when it is not among them. */
+export const keepNotes = (there: NotesThere, lost: 'missing' | 'trashed') => withNotes(there.book, ({ written: w }, notes) => {
+  notes.put(there);
+  return w && meet(w, there.all.find((n) => n.key === w.key)?.html ?? null, lost === 'trashed');
+});
+/** Keeps what was written over the note as it was: `over`. */
+export const writeNote = (book: string, over: { key: string; html: string }, html: string, problem = '') => withNotes(book, (kept) => {
+  const next = writing({ book, ...kept, over, html, key: newKey(), now: Date.now() });
+  return next && problem ? { ...next, problem } : next;
+});
+/** What the user decided about a note that could not go. */
+export const decideNote = (book: string, side: 'mine' | 'theirs') => withNotes(book, ({ written: w }) => w && settledNote(w, side, newKey));
+/** The note is about to be sent, and the answer may never come. False is that it changed since it was read. */
+export async function noteLeaves(w: Written): Promise<boolean> {
+  let same = false;
+  await withNotes(w.book, ({ written: now }) => { same = !!now && now.key === w.key && now.at === w.at && now.mine === w.mine; return same ? { ...now!, sent: w.mine } : undefined; });
+  return same;
+}
+/** Zotero has it now, as `note`. */
+export const noteArrived = (sent: Written, note: NoteThere) => withNotes(sent.book, ({ there, written: w }, notes) => {
+  if (there) notes.put({ ...there, all: [...there.all.filter((n) => n.key !== note.key), note] });
+  return w?.key === sent.key ? arrived(w, sent, note.html) : undefined;
+});
+/** Zotero refused it, and does not have it. If it changed meanwhile, it goes again as it is now. */
+export const noteRefused = (sent: Written, problem: string) => withNotes(sent.book, ({ written: w }) => {
+  if (w?.key !== sent.key) return undefined;
+  const { sent: _, ...rest } = w;
+  return rest.mine === sent.mine ? { ...rest, problem } : rest;
+});
+
 /** `reading` is the book that is open, `copied` when the last safety copy was made, `recent` the keys of the last codes used, `told` the last list of books that went to Koofr, `asked` the last requests, `device` which one of the user's devices this is, `theme` the paper that books are read on, `order` that of the books in the library, `edits` what was done to the codes and Zotero does not have, `awake` whether the screen stays on while a book is open, `share` how much of the screen the second view has, `hideEmpty` whether the tree of the codes shows only those the book has, and `remarks` whether the margin says where there are comments, which it does until the user says no. */
 interface Settings { reading: string; copied: string; account: Account; codebook: Codebook; edits: Edit[]; hideEmpty: boolean; remarks: boolean; recent: string[]; koofr: Koofr; told: string; asked: string; device: Device; theme: Theme; awake: boolean; share: number; order: Order; translateInto: Language }
 export const setting = <K extends keyof Settings>(name: K) => read<Settings[K] | undefined>('settings', (s) => s.get(name));
@@ -474,6 +531,7 @@ export const dropPiece = async (name: string) => languages().then((from) => from
 export async function removeBook(id: string) {
   await write('books', (s) => s.delete(id));
   await write('zotero', (s) => s.delete(ofBook(id)));
+  await write('notes', (s) => s.delete(id));
   const files = await folder();
   for (const kind of ['pdf', 'epub', 'stacks']) await files.removeEntry(`${id}.${kind}`).catch(() => {});
 }
@@ -488,13 +546,13 @@ export async function idOf(pdf: File): Promise<string> {
 
 // --------------------------------------------------------------------------- safety copy
 
-interface Copy { program: typeof NAME; format: 1; at: string; books: Pick<Shelved, 'id' | 'title' | 'authors' | 'year' | 'pdfSize'>[]; changes: Change[]; requests?: Request[]; kept?: KeptMark[]; edits?: Edit[] }
+interface Copy { program: typeof NAME; format: 1; at: string; books: Pick<Shelved, 'id' | 'title' | 'authors' | 'year' | 'pdfSize'>[]; changes: Change[]; requests?: Request[]; kept?: KeptMark[]; edits?: Edit[]; notes?: Written[] }
 
 /** Cotejo reads the requests of this same file, for who does not use Koofr. */
 export async function safetyCopy(): Promise<File> {
   const at = new Date().toISOString();
   const books = (await allBooks()).map(({ id, title, authors, year, pdfSize }) => ({ id, title, authors, year, pdfSize }));
-  const copy: Copy = { program: NAME, format: 1, at, books, changes: await allChanges(), requests: await leaving(), kept: (await allKept()).filter((m) => !m.theirs), edits: await setting('edits') };
+  const copy: Copy = { program: NAME, format: 1, at, books, changes: await allChanges(), requests: await leaving(), kept: (await allKept()).filter((m) => !m.theirs), edits: await setting('edits'), notes: await allWritten() };
   return new File([JSON.stringify(copy)], tr`cópia do leitor ${at.slice(0, 16).replace('T', ' ').replace(':', 'h')}.json`, { type: 'application/json' });
 }
 
@@ -519,5 +577,9 @@ export async function restore(file: File): Promise<number> {
   // The same with the codes. What Zotero already had when the copy was made is not in it.
   const edits = (await setting('edits'))?.length ? [] : copy.edits ?? [];
   if (edits.length) await setSetting('edits', edits);
-  return newer.length + requests.filter((r) => !r.withdrawn).length + marks.length + edits.length;
+  // And with the reading notes: how each stood with Zotero then is only of use to compare it with what is there now.
+  const writtenHere = new Set((await allWritten()).map((w) => w.book));
+  const notes = (copy.notes ?? []).filter((w) => !writtenHere.has(w.book));
+  await write('written', (s) => notes.forEach((w) => s.put(w)));
+  return newer.length + requests.filter((r) => !r.withdrawn).length + marks.length + edits.length + notes.length;
 }

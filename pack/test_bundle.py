@@ -19,7 +19,7 @@ from tests.test_reader import ReaderCase, saved
 
 def in_zotero(*items):
     """The library of the user stays out of the tests: this one has these works, each a key, the authors, a title and a year."""
-    library = SimpleNamespace(items={n: SimpleNamespace(key=k, creators=[(a, "author") for a in authors], title=t, year=y) for n, (k, authors, t, y) in enumerate(items)})
+    library = SimpleNamespace(by_key={}, items={n: SimpleNamespace(key=k, creators=[(a, "author") for a in authors], title=t, year=y) for n, (k, authors, t, y) in enumerate(items)})
     return mock.patch.object(bundle.zotero, "open_library", return_value=library)
 
 
@@ -55,6 +55,7 @@ class TestPackage(ReaderCase):
         # What the tablet needs to change it in Zotero, and to make others.
         self.assertEqual((mark["key"], mark["embedded"], json.loads(mark["position"])["pageIndex"]), ("TABLET01", False, 0))
         self.assertEqual(data["file"]["attachment"], "ATTACH01")
+        self.assertRegex(data["said"], r"^\(.+, (\d{4}|\[s\. d\.\])\)$")
         self.assertTrue(all(len(p["matrix"]) == 6 and p["body"][1] <= len(p["text"]) for p in data["pages"]))
         self.assertIn([data["notes"][0]["marker_start"], data["notes"][0]["marker_end"]], data["pages"][data["notes"][0]["marker_page"] - 1]["markers"])
         self.assertTrue(all(c["origins"][0]["raw"] for c in data["citations"]))

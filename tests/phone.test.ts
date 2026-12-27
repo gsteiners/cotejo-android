@@ -82,7 +82,7 @@ test('what may be done with a passage fits in two lines standing and in one lyin
     await open(to);
     await b.drag(await at(3, 0), [await at(3, 2)], { hold: 600 });
     const all = await tools();
-    expect(all.length).toBe(13);
+    expect(all.length).toBe(14);
     expect(new Set(all.map((r) => r.top)).size).toBe(lines);
     expect(Math.min(...all.map((r) => r.left))).toBeGreaterThanOrEqual(0);
     expect(Math.max(...all.map((r) => r.right))).toBeLessThanOrEqual(to.width);

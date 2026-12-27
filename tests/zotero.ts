@@ -7,6 +7,7 @@ import { add, agree, at, b, folder, inSettings, press, settled, text } from './s
 
 export const KEY = 'aTestKey0123456789abcdef';
 export const ATTACHMENT = 'ATTACH22';
+export const WORK = 'WORKAA22';
 export type Data = Record<string, any>;
 
 class Zotero {
@@ -20,14 +21,25 @@ class Zotero {
   key = KEY;
   writes = true;
   attachment = ATTACHMENT;
+  /** What the attachment is in; empty when it is alone in the library. */
+  work = WORK;
   /** Whether the attachment is an EPUB, whose highlights have another kind of place. */
   epub = false;
+  /** The real one writes notes again in its own way, with what it does not allow taken away. */
+  cleans = (html: string) => html;
   /** Does something in the middle: gives false for the answer to be lost. */
   before = async (_: string): Promise<boolean | void> => {};
   after = async (_: string): Promise<boolean | void> => {};
 
   /** A change made in the computer. */
   edit(key: string, what: Data) { this.items.set(key, { ...this.items.get(key), ...what, key, version: ++this.version }); }
+  /** A note under the work, made or changed in the computer. */
+  note(key: string, what: Data) {
+    const old = this.notes.find((n) => n.key === key);
+    const note = { itemType: 'note', parentItem: this.work, note: '', dateAdded: '2026-02-01T00:00:00Z', dateModified: '2026-02-01T00:00:00Z', tags: [], ...old, ...what, key, version: ++this.version };
+    this.notes = [...this.notes.filter((n) => n !== old), note];
+  }
+  noteOf = (key: string) => this.notes.find((n) => n.key === key);
   posts() { return this.asked.filter((a) => a.method === 'POST'); }
 
   answer(method: string, url: URL, headers: Record<string, string>, body: any): { status: number; body?: unknown; headers?: Record<string, string> } {
@@ -54,7 +66,14 @@ class Zotero {
         return list(whole([...this.items.values()].filter((d) => (asked.get('includeTrashed') === '1' || !d.deleted) && d.tags?.some((t: Data) => wanted.includes(plain(t.tag))))));
       }
       // The notes are left out, without a word, when the key does not read them.
-      if (url.pathname === '/users/77/items' && asked.get('itemType') === 'note') return list(whole(this.readsNotes ? this.notes.filter((n) => n.tags.some((t: Data) => t.tag === asked.get('tag'))) : []));
+      if (url.pathname === '/users/77/items' && asked.get('itemType') === 'note') return list(whole(this.readsNotes ? this.notes.filter((n) => !n.deleted && n.tags.some((t: Data) => t.tag === asked.get('tag'))) : []));
+      const [, one, children] = /^\/users\/77\/items\/([A-Z0-9]{8})(\/children)?$/.exec(url.pathname) ?? [];
+      const of = (item: string) => (item && asked.get('itemType') === 'note' ? list(whole(this.readsNotes ? this.notes.filter((n) => n.parentItem === item && !n.deleted) : [])) : null);
+      if (children && one !== this.attachment) return (one === this.work && of(one)) || { status: 404, body: 'Item not found' };
+      if (one && !children) {
+        const data = one === this.attachment ? { key: one, version: 1, itemType: 'attachment', ...(this.work && { parentItem: this.work }) } : this.items.get(one) ?? (this.readsNotes ? this.noteOf(one) : undefined);
+        return data ? { status: 200, headers: { 'Last-Modified-Version': String(data.version) }, body: { key: one, version: data.version, data } } : { status: 404, body: 'Item does not exist' };
+      }
       if (url.pathname !== `/users/77/items/${this.attachment}/children`) return { status: 404, body: 'Item not found' };
       return list(whole([...this.items.values()].filter((d) => (d.parentItem ?? this.attachment) === this.attachment && (asked.get('includeTrashed') === '1' || !d.deleted))));
     }
@@ -68,6 +87,8 @@ class Zotero {
       if (old && old.version > sent.version) return fail(412, `Item has been modified since specified version (expected ${sent.version}, found ${old.version})`);
       if (!old && sent.version > 0) return fail(404, "Item doesn't exist");
       if (!old && sent.itemType !== 'note' && (sent.itemType !== 'annotation' || sent.parentItem !== this.attachment)) return fail(400, 'Annotation must have a parent item');
+      if (sent.itemType === 'note' && sent.parentItem && sent.parentItem !== this.work) return fail(409, `Parent item ${sent.parentItem} not found`);
+      if (sent.note?.length > 250000) return fail(413, 'Note is too long');
       const kind = sent.annotationType ?? old?.annotationType;
       if ('annotationText' in sent && !['highlight', 'underline'].includes(kind)) return fail(400, "Field 'annotationText' can only be set for highlight and underline annotations");
       if (kind === 'image' && this.epub) return fail(400, 'Image annotations are only for PDFs');
@@ -75,11 +96,12 @@ class Zotero {
       if (sent.annotationColor && !/^#[0-9a-f]{6}$/.test(sent.annotationColor)) return fail(400, 'annotationColor must be a hex color');
       if (sent.tags?.some((t: Data) => !t.tag || [...t.tag].length > 255)) return fail(413, 'Tag too long');
       if ('deleted' in sent && ![0, 1, true, false].includes(sent.deleted)) return fail(400, "'deleted' must be a boolean");
-      const data = { ...old, ...sent };
+      const data = { ...(!old && sent.itemType === 'note' && { dateAdded: '2026-12-24T00:00:00Z' }), ...old, ...sent };
+      if ('note' in sent) data.note = this.cleans(sent.note);
       if (data.deleted) data.deleted = true; else delete data.deleted;
       if (old && JSON.stringify({ ...data, version: 0 }) === JSON.stringify({ ...old, version: 0 })) { report.unchanged[n] = sent.key; return; }
       data.version = ++this.version;
-      if (data.itemType === 'note') this.notes = [...this.notes.filter((o) => o !== note), { dateAdded: '2026-12-24T00:00:00Z', ...data }];
+      if (data.itemType === 'note') this.notes = [...this.notes.filter((o) => o !== note), data];
       else this.items.set(sent.key, data);
       report.successful[n] = { key: sent.key, version: data.version, data };
     });

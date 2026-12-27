@@ -1,11 +1,13 @@
-// The highlights and the codes between the tablet and zotero.org. Nobody asked for it and nothing leaves the tablet until the user gives a key, and then lets it send.
+// The highlights, the codes and the notes between the tablet and zotero.org. Nobody asked for it and nothing leaves the tablet until the user gives a key, and then lets it send.
 import { useSyncExternalStore } from 'react';
 import { Codebook, NOTE_TAG, isCode, readNotes } from './codes';
 import { Edit, Move, applied, movedTag, newNote, retagged, revivals, revive, saysTheSame, writeNote } from './edits';
 import { tr } from './lang';
 import { newKey } from './marks';
+import { wrapped } from './noteHtml';
+import { NoteThere, NotesThere, PAUSE, TAG, Written, isNoteWaiting, isReading } from './notes';
 import { Annotation, bodyOf, thereOf } from './states';
-import { Account, Shelved, addEdits, allBooks, allChanges, compare, isWaiting, keepCodebook, keepThere, kept, keptCodes, moveIs, noteGoes, refuse, setSetting, setting, settle, trying, updateBook } from './store';
+import { Account, Shelved, addEdits, allBooks, allChanges, allWritten, compare, isWaiting, keepCodebook, keepNotes, keepThere, kept, keptCodes, moveIs, noteArrived, noteGoes, noteLeaves, noteRefused, notesOf, refuse, setSetting, setting, settle, trying, updateBook } from './store';
 
 const API = 'https://api.zotero.org'; // with that of Koofr, the only addresses the page may reach: see the CSP in index.html
 const BATCH = 50; // the most Zotero takes at a time
@@ -210,6 +212,71 @@ async function syncCodebook(account: Account, seen: number, again: boolean, send
   }
 }
 
+// --------------------------------------------------------------------------- the notes of the works
+
+interface ZoteroNote { key: string; version: number; itemType?: string; parentItem?: string; note?: string; dateAdded?: string; dateModified?: string; tags?: { tag: string; type?: number }[]; deleted?: boolean | number }
+const noteThere = (d: ZoteroNote): NoteThere => ({ key: d.key, html: d.note ?? '', version: d.version, added: d.dateAdded ?? '', modified: d.dateModified ?? '', tags: d.tags ?? [] });
+async function itemOf(account: Account, key: string): Promise<ZoteroNote | null> {
+  const answer = await ask(account.key, `/users/${account.user}/items/${key}`);
+  return answer.ok ? (await answer.json() as { data: ZoteroNote }).data : null;
+}
+
+/** All the notes under the work of a book, as they are now, and what became of the one that is written here, if it is not among them. */
+async function notesUnder(account: Account, book: Shelved, last: NotesThere | undefined, w: Written | undefined, seen: number): Promise<[now: NotesThere, lost: 'missing' | 'trashed']> {
+  type Found = { data: ZoteroNote };
+  const under = async (item: string) => { const found = item ? await all<Found>(account, `items/${item}/children?itemType=note&sort=dateAdded&direction=asc`) : 'missing'; return typeof found === 'string' ? null : found; };
+  let item = last?.item ?? '';
+  let found = await under(item);
+  // Its work may be another one now, as when the user joins two in Zotero.
+  if (!found?.found.length) {
+    const now = (await itemOf(account, book.attachment!))?.parentItem ?? '';
+    if (now !== item) found = await under(item = now);
+  }
+  const notes = (found?.found ?? []).map((n) => noteThere(n.data));
+  let lost: 'missing' | 'trashed' = 'missing';
+  if (w && !notes.some((n) => n.key === w.key) && (w.base !== null || w.sent !== undefined)) {
+    // To say that it was deleted, it has to be certain that it is not only hidden.
+    if (!(await (await ask(account.key, '/keys/current')).json() as Key).access?.user?.notes) throw new NotNow(tr`Esta chave não lê as notas do Zotero. O que você escreveu espera aqui.`);
+    const one = await itemOf(account, w.key);
+    if (one && !one.deleted) notes.push(noteThere(one)); // it was put under another work
+    else if (one) lost = 'trashed';
+  }
+  return [{ book: book.id, library: `users/${account.user}`, version: Math.max(found?.version ?? 0, seen), at: new Date().toISOString(), item, all: notes }, lost];
+}
+
+/**
+ * The notes of the work of a book, and the reading note that was written here. `seen` is the version of the library that the book gave: if the notes are
+ * not older, there is nothing to ask. `now` is not to wait until the user stops writing.
+ */
+async function syncNotes(account: Account, book: Shelved, seen: number, now: boolean) {
+  const library = `users/${account.user}`;
+  for (let round = 0; round < 5; round++) {
+    let { there, written: w } = await notesOf(book.id);
+    const last = there?.library === library ? there : undefined;
+    const left = w && isNoteWaiting(w) && account.sending && account.writes ? w.at + PAUSE - Date.now() : Infinity;
+    const goes = left <= 0 || (now && left < Infinity);
+    if (!goes && left < Infinity) noteSoon(left);
+    if (round || !last || last.version < seen || goes) {
+      ({ there, written: w } = await keepNotes(...await notesUnder(account, book, last, w, seen)));
+      tell(book.id);
+    }
+    if (!goes || !w || !isNoteWaiting(w)) return;
+    if (!there!.item) { await noteRefused(w, tr`O PDF deste livro não está dentro de uma obra no Zotero, e não há onde guardar a nota.`); return tell(book.id); }
+    if (!(await noteLeaves(w))) continue; // somebody wrote at this very moment
+    const known = there!.all.find((n) => n.key === w.key);
+    const tags = known ? (isReading(known) ? undefined : [...known.tags, { tag: TAG }]) : [{ tag: TAG }];
+    const body = { key: w.key, version: known?.version ?? 0, ...(known ? {} : { itemType: 'note', parentItem: there!.item }), note: wrapped(w.mine), ...(tags && { tags }) };
+    const answer = await ask(account.key, `/users/${account.user}/items`, { body: [body] });
+    if (!answer.ok) throw new NotNow(tr`O Zotero recusou a nota (${answer.status}). O que você escreveu espera aqui.`);
+    const report = await answer.json() as Report;
+    const failed = report.failed?.[0];
+    if (failed?.code === 412 || failed?.code === 404) continue; // it changed there at this very moment
+    if (failed) await noteRefused(w, String(failed.message ?? tr`O Zotero não disse por quê.`).slice(0, 300));
+    else await noteArrived(w, report.successful?.[0] ? noteThere(report.successful[0].data) : { ...known!, html: w.mine });
+    return tell(book.id);
+  }
+}
+
 // --------------------------------------------------------------------------- when
 
 export interface Status { busy: boolean; /** Why the last time did not work. */ trouble: string; /** Raised each time something kept changed. */ turn: number }
@@ -223,16 +290,18 @@ export const useSync = () => useSyncExternalStore(watch, () => status);
 
 let reading = ''; // the book that is open
 let timer = 0;
+let noteTimer = 0; // apart, as a note waits longer than the highlights
 let turn: Promise<unknown> = Promise.resolve();
 
 /** Asks and sends, one book at a time: all of them, or the one that is open and those with something to send. */
 export function sync(whole = false): Promise<void> {
   clearTimeout(timer);
-  timer = 0;
+  clearTimeout(noteTimer);
+  timer = noteTimer = 0;
   const work = async () => {
     const account = await setting('account');
     if (!account) return;
-    const waiting = new Set((await allChanges()).filter(isWaiting).map((c) => c.book));
+    const waiting = new Set([...(await allChanges()).filter(isWaiting), ...(await allWritten()).filter(isNoteWaiting)].map((c) => c.book));
     const books = (await allBooks()).filter((b) => b.attachment && (whole || b.id === reading || waiting.has(b.id)));
     const { book: codes, edits } = await keptCodes();
     const sends = account.sending && account.writes;
@@ -243,8 +312,14 @@ export function sync(whole = false): Promise<void> {
       let seen = 0;
       // Without having read the note, or without being able to, it is not known what the codes have.
       if (sends && edits.some((e) => e.what === 'move') && !(await syncCodebook(account, 0, true, false))?.hidden) await sendMoves(account);
-      for (const book of books) seen = Math.max(seen, await syncBook(account, book));
-      await syncCodebook(account, seen, whole, sends);
+      const versions = new Map<Shelved, number>();
+      for (const book of books) {
+        versions.set(book, await syncBook(account, book));
+        seen = Math.max(seen, versions.get(book)!);
+      }
+      // Without being able to read them, it is not known which notes there are, and nothing is written over them.
+      if ((await syncCodebook(account, seen, whole, sends))?.hidden) return say({ busy: false, trouble });
+      for (const [book, version] of versions) if (version) await syncNotes(account, book, version, whole || document.hidden);
     } catch (e) {
       trouble = e instanceof NotNow ? e.message : tr`Não consegui sincronizar: ${e instanceof Error ? e.message : String(e)}`;
       if (!timer) timer = window.setTimeout(sync, AGAIN);
@@ -258,10 +333,12 @@ export function sync(whole = false): Promise<void> {
 }
 /** A little after the last change, so that a comment does not go letter by letter. */
 export const syncSoon = (after = SOON) => { clearTimeout(timer); timer = window.setTimeout(sync, after); };
+/** When nobody has written in a note for a while. */
+export const noteSoon = (after = PAUSE) => { clearTimeout(noteTimer); noteTimer = window.setTimeout(sync, after); };
 export const nowReading = (book: string) => { reading = book; if (book) syncSoon(); };
 
 export function startSync() {
   addEventListener('online', () => { sync().catch(() => {}); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden || timer) sync().catch(() => {}); }); // Android may close it when it leaves
+  document.addEventListener('visibilitychange', () => { if (!document.hidden || timer || noteTimer) sync().catch(() => {}); }); // Android may close it when it leaves
   sync().catch(() => {});
 }

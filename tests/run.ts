@@ -1,12 +1,16 @@
 // Some test files at once, each with its own browser: one after the other they would take three times as long, and all of them together wait for each other until they give up.
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
+import { cpus } from 'node:os';
 
 const runs = readdirSync(import.meta.dir).filter((f) => f.endsWith('.test.ts')).map((f): [string, string[]] => [f, ['bun', 'test', `./tests/${f}`]]);
 // What makes the packages, and takes them to Koofr, runs with the Python of Cotejo, where it is.
 const cotejo = `${process.env.COTEJO_DIR ?? `${import.meta.dir}/../../cotejo`}/backend`;
 if (existsSync(cotejo)) for (const f of ['pack/test_bundle.py', 'pack/test_koofr.py', 'pack/test_looks.py', 'pack/test_pictures.py', 'pack/test_send.py']) runs.push([f, ['uv', 'run', '--frozen', '--project', cotejo, 'python', f]]);
 else console.log('Without Cotejo here, the test of the packages was left out.');
-const AT_ONCE = 4;
+// The longest first, as they are about as long as their files, or the end would wait for one of them alone. More than six leave no room for other work in the same computer, and then some give up waiting.
+const lengthOf = ([f]: [string, string[]]) => statSync(`${import.meta.dir}/../${f.endsWith('.py') ? f : `tests/${f}`}`).size;
+runs.sort((a, b) => lengthOf(b) - lengthOf(a));
+const AT_ONCE = Number(process.env.AT_ONCE) || Math.min(6, Math.max(4, cpus().length >> 1));
 const codes: number[] = [];
 async function run([f, command]: [string, string[]]) {
   const child = Bun.spawn(command, { cwd: `${import.meta.dir}/..`, stdout: 'pipe', stderr: 'pipe' });

@@ -26,7 +26,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import cotejo  # noqa: F401, first: it is what lets `app` be found
 from app import db
-from app.services import reviewing, zotero
+from app.services import abnt, reviewing, zotero
 from app.services.documents import resolve_document
 from app.services.epub import page_of_cfi
 from app.services.highlights import place_on
@@ -133,6 +133,8 @@ def bundle(conn: sqlite3.Connection, work_id: int) -> Dict[str, Any]:
         "made": f"{datetime.now(timezone.utc):%Y-%m-%dT%H:%M:%SZ}",
         "reading": doc["readings"],
         "work": dict(work),
+        # How the work is cited, to go with a passage to the reading note: `(Hale, 1990)`, where the reader puts the page.
+        "said": abnt.citation(abnt.records(conn, [work_id])[work_id]),
         "file": {"size": doc["size"], "attachment": doc["zotero_key"]},
         "outline": [{"level": level, "title": title, "page_num": page, **({"offset": rest[0]} if epub and rest else {})} for level, title, page, *rest in json.loads(doc["outline_json"])],
         "pages": [

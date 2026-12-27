@@ -8,7 +8,7 @@ const STAYS = 5000; // ms
  * What was just done, at the foot of the pages, with what most often comes next, for some seconds. Whoever shows it takes it away when something
  * else is done, so its undoing is always of what it says.
  */
-export function Toast({ said, onCodes, onComment, onUndo, onGone }: { said: string; /** Only for a highlight that was just made. */ onCodes?: () => void; onComment?: () => void; onUndo: () => void; onGone: () => void }) {
+export function Toast({ said, onCodes, onComment, onNote, onUndo, onGone }: { said: string; /** Only for a highlight that was just made. */ onCodes?: () => void; onComment?: () => void; /** Only for what went to the reading note. */ onNote?: () => void; onUndo: () => void; onGone: () => void }) {
   const timer = useRef(0);
   const palm = useRef(false);
   const stay = () => {
@@ -23,6 +23,7 @@ export function Toast({ said, onCodes, onComment, onUndo, onGone }: { said: stri
       <p className="min-w-0 truncate mr-1.5 text-sm" role="status">{said}</p>
       {onCodes && <button className="btn" onClick={onCodes}>{tr`Códigos`}</button>}
       {onComment && <button className="btn" onClick={onComment}>{tr`Comentar`}</button>}
+      {onNote && <button className="btn" onClick={onNote}>{tr`Ver a nota`}</button>}
       <button className="btn" onClick={onUndo}>{tr`Desfazer`}</button>
     </div>
   );

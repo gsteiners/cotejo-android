@@ -79,6 +79,24 @@
   .paper-text .my-picture { margin: 0 auto 0.9em; }
   .paper-text .inline-picture { display: inline-block; vertical-align: text-bottom; margin-inline: 0.2em; }
   .paper-text .printed::before { content: 'p. ' attr(data-label); font: 0.65em system-ui, sans-serif; color: var(--pale); border: 1px solid var(--frame); border-radius: 3px; padding: 0 0.3em; margin-inline: 0.3em; }
+  /* A note of Zotero, and the one that is written here, as in Cotejo. */
+  .note { @apply space-y-2.5 leading-relaxed break-words; }
+  .note h1 { @apply text-lg font-semibold leading-snug; }
+  .note h2 { @apply text-base font-semibold; }
+  .note :is(h3, h4, h5, h6) { @apply font-semibold; }
+  .note blockquote { font-family: Georgia, serif; @apply border-l-2 border-line pl-3 space-y-2; }
+  .note :is(ul, ol) { @apply pl-5; }
+  .note ul { @apply list-disc; }
+  .note ol { @apply list-decimal; }
+  .note hr { @apply border-line; }
+  .note a { @apply text-accent hover:underline cursor-pointer; }
+  .note p:empty { min-height: 1lh; }
+  .note pre { @apply overflow-x-auto text-xs; }
+  .note table { @apply block overflow-x-auto text-xs; }
+  .note :is(td, th) { @apply border border-line px-2 py-1 align-top text-left; }
+  .ProseMirror { white-space: pre-wrap; font-variant-ligatures: none; @apply flex-1 outline-none; }
+  .ProseMirror li { position: relative; }
+  .ProseMirror-selectednode { outline: 2px solid var(--color-accent); }
   .prose { @apply space-y-2 leading-relaxed; }
   .prose :is(h1, h2, h3) { @apply font-semibold; }
   .prose ul { @apply list-disc pl-5; }

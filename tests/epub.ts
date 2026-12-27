@@ -171,3 +171,5 @@ export async function begin() {
   await library();
   leave();
 }
+/** To the chapter of the notes, by the outline: the tab of the notes of the work has the same name. */
+export const toNotes = async () => { await b.run(`[...document.querySelectorAll('aside .row')].find((e) => e.innerText === 'Notas').click()`); };

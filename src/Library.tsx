@@ -10,11 +10,12 @@ import { Asked } from './Correct';
 import { Koofr, packageOf, sendSoon, there, watchRequests } from './koofr';
 import { many, mb, number, tr, trn, when } from './lang';
 import { Field } from './Lists';
+import { isNoteStuck } from './notes';
 import { MANY, ORDERS, Order, arrange, progressOf, sizeOf } from './shelf';
 import { Settings } from './Settings';
 import { useSync } from './sync';
 import { Conflicts, Synced } from './Zotero';
-import { Shelved, allBooks, allChanges, allKept, allRequests, allThere, complete, dropFile, fileOf, forgetAnswered, forgetKept, idOf, isStuck, isToSend, keepFile, kept, local, ours, putBook, removeBook, restore, safetyCopy, setSetting, setting, updateBook } from './store';
+import { Shelved, allBooks, allChanges, allKept, allRequests, allThere, allWritten, complete, dropFile, fileOf, forgetAnswered, forgetKept, idOf, isStuck, isToSend, keepFile, kept, local, ours, putBook, removeBook, restore, safetyCopy, setSetting, setting, updateBook } from './store';
 
 export const said = (e: unknown) => (e instanceof DOMException && e.name === 'QuotaExceededError' ? tr`não há espaço no aparelho` : e instanceof Error ? e.message : String(e));
 
@@ -58,7 +59,7 @@ async function add(files: File[], say: (text: string) => void): Promise<string[]
       else if (start[0] === 0x7b) {
         restored += await restore(file);
         sendSoon();
-        problems.push(restored ? tr`Cópia de segurança: ${many(restored, tr`destaque, código ou correção recuperado`, tr`destaques, códigos e correções recuperados`)}.` : tr`O que há nesta cópia já estava aqui.`);
+        problems.push(restored ? tr`Cópia de segurança: ${many(restored, tr`destaque, código, correção ou nota recuperado`, tr`destaques, códigos, correções e notas recuperados`)}.` : tr`O que há nesta cópia já estava aqui.`);
       } else problems.push(tr`“${file.name}” não é um PDF, um EPUB nem um pacote do Cotejo.`);
     } catch (e) {
       problems.push(tr`Não consegui ler “${file.name}”: ${said(e)}`);
@@ -133,7 +134,7 @@ async function download(from: Koofr, wanted: Wanted[], say: (text: string) => vo
 interface Pending {
   /** Highlights made here that Zotero does not have, whether or not they may go there. */
   made: number;
-  /** All the changes to highlights that go to Zotero, the next time or when the user lets them; without an account that takes them, none. */
+  /** All the changes to highlights and to the reading note that go to Zotero, the next time or when the user lets them; without an account that takes them, none. */
   waiting: number;
   /** Those that did not go, and wait for the user to choose. */
   stuck: number;
@@ -148,7 +149,7 @@ const NOTHING: Pending = { made: 0, waiting: 0, stuck: 0, asked: 0, theirs: 0, t
 interface Shelf { books: Shelved[]; pending: Map<string, Pending>; /** The corrections of all the books, also of those that left. */ asked: number; order: Order; copied: string; since: number; total: number; used: number; free: number; safe: boolean }
 
 async function look(): Promise<Shelf> {
-  const [books, changes, requests, kept, account, order, copied, edits = [], { usage = 0, quota = 0 }, safe] = await Promise.all([allBooks(), allChanges(), allRequests(), allKept(), setting('account'), setting('order'), setting('copied'), setting('edits'), navigator.storage.estimate(), navigator.storage.persisted()]);
+  const [books, changes, requests, kept, written, account, order, copied, edits = [], { usage = 0, quota = 0 }, safe] = await Promise.all([allBooks(), allChanges(), allRequests(), allKept(), allWritten(), setting('account'), setting('order'), setting('copied'), setting('edits'), navigator.storage.estimate(), navigator.storage.persisted()]);
   const pending = new Map(books.map((b) => [b.id, { ...NOTHING }]));
   const goes = new Set(books.filter((b) => b.attachment && account?.writes).map((b) => b.id));
   for (const c of changes) {
@@ -157,6 +158,10 @@ async function look(): Promise<Shelf> {
     if (c.now && !c.was) of.made++;
     if (isStuck(c)) of.stuck++;
     else if (isToSend(c) && goes.has(c.book)) of.waiting++;
+  }
+  for (const w of written) {
+    const of = pending.get(w.book);
+    if (of && isNoteStuck(w)) of.stuck++; else if (of && goes.has(w.book)) of.waiting++;
   }
   const open = requests.filter((r) => !r.withdrawn);
   for (const r of open) { const of = pending.get(r.book); if (of) of[r.theirs ? 'theirs' : 'asked']++; }
@@ -170,7 +175,7 @@ async function look(): Promise<Shelf> {
       pending.get(b.id)!.todo = countToReview(b.review!, kept.filter((m) => m.book === b.id), (key) => (whole && !now.has(key) ? null : now.get(key)));
     }
   }
-  const done = [...changes, ...ours(requests), ...kept.filter((m) => !m.theirs), ...edits.map((e) => ({ at: new Date(e.at).toISOString() }))];
+  const done = [...changes, ...ours(requests), ...kept.filter((m) => !m.theirs), ...[...edits, ...written].map((e) => ({ at: new Date(e.at).toISOString() }))];
   return { books, pending, asked: ours(open).length, order: order ?? 'opened', copied: copied ?? '', since: done.filter((c) => c.at > (copied ?? '')).length, total: done.length, used: usage, free: quota - usage, safe };
 }
 

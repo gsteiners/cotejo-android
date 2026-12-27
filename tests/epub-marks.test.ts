@@ -1,6 +1,6 @@
 import { beforeEach, expect, test } from 'bun:test';
 import { wait } from './browser';
-import { NAME, begin, covers, find, leave, pull, read, ready, red, selector, where } from './epub';
+import { NAME, begin, covers, find, leave, pull, read, ready, red, selector, where, toNotes } from './epub';
 import { add, b, bar, chosen, copied, fine, handle, press, quote, text } from './setup';
 import { ATTACHMENT, connectTo, open, panel, syncNow, zotero } from './zotero';
 
@@ -96,7 +96,7 @@ test('a chapter without addresses says that it takes no highlight, and an EPUB a
   expect(await text()).toContain('só abre com o pacote do Cotejo');
   await read();
   await press('Sumário');
-  await press('Notas');
+  await toNotes();
   await wait(400);
   await b.drag(await where(3, 'Livro da luz'), [await where(3, 'Editora', true)], { hold: 600 });
   await press('Destacar em vermelho');
@@ -137,7 +137,7 @@ test('the passage of a citation is changed, and a highlight gets a code', async 
 test('a passage becomes a citation, also where no highlight can be made', async () => {
   await read();
   await press('Sumário');
-  await press('Notas');
+  await toNotes();
   await wait(400);
   await b.drag(await where(3, 'Livro da luz'), [await where(3, 'Editora', true)], { hold: 600 });
   const said = await copied();

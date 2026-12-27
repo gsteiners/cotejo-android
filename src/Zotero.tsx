@@ -3,8 +3,9 @@ import { useConfirm } from './Confirm';
 import { useOnline } from './Connection';
 import { many, number, tr, trn, when } from './lang';
 import { said } from './Library';
+import { Written, isNoteStuck, isNoteWaiting } from './notes';
 import { UNITS, merge } from './states';
-import { Account, Change, Saved, Shelved, allBooks, allChanges, decide, isStuck, isToSend, keptCodes, setSetting, setting } from './store';
+import { Account, Change, Saved, Shelved, allBooks, allChanges, allWritten, decide, isStuck, isToSend, keptCodes, setSetting, setting } from './store';
 import { connect, sync, syncSoon, tell, useSync } from './sync';
 
 const settle = async (c: Change, what: Parameters<typeof decide>[1]) => { await decide(c, what); tell(c.book); syncSoon(); };
@@ -64,16 +65,16 @@ export function Stuck({ change: c, title }: { change: Change; title?: string }) 
   );
 }
 
-interface Kept { account: Account | undefined; changes: Change[]; books: Shelved[]; /** The key does not read the note with the colours and memos of the codes. */ hidden: boolean; /** How many changes to the codes themselves wait to be sent. */ edits: number }
+interface Kept { account: Account | undefined; changes: Change[]; /** The reading notes that Zotero does not have as they are here. */ written: Written[]; books: Shelved[]; /** The key does not read the note with the colours and memos of the codes. */ hidden: boolean; /** How many changes to the codes themselves wait to be sent. */ edits: number }
 
 /** What is kept of every book or, with `book`, of that one, each time that it changes. */
 function useKept(book: string | undefined, onProblem: (problem: string) => void): [kept: Kept | null, load: () => Promise<void>] {
   const { turn } = useSync();
   const [kept, setKept] = useState<Kept | null>(null);
   const load = async () => {
-    const [account, changes, books, codebook] = await Promise.all([setting('account'), allChanges(), allBooks(), keptCodes()]);
+    const [account, changes, written, books, codebook] = await Promise.all([setting('account'), allChanges(), allWritten(), allBooks(), keptCodes()]);
     const mine = (id: string) => !book || id === book;
-    setKept({ account, changes: changes.filter((c) => mine(c.book)), books: books.filter((b) => mine(b.id)), hidden: !!codebook.book?.hidden, edits: codebook.edits.length });
+    setKept({ account, changes: changes.filter((c) => mine(c.book)), written: written.filter((w) => mine(w.book)), books: books.filter((b) => mine(b.id)), hidden: !!codebook.book?.hidden, edits: codebook.edits.length });
   };
   useEffect(() => { load().catch((e) => onProblem(said(e))); }, [turn]);
   return [kept, load];
@@ -83,8 +84,14 @@ function useKept(book: string | undefined, onProblem: (problem: string) => void)
 export function Conflicts({ book }: { book?: string }) {
   const [kept] = useKept(book, () => {});
   const stuck = kept?.changes.filter(isStuck) ?? [];
-  if (!stuck.length) return null;
-  const all = stuck.map((c) => <Stuck key={`${c.book}/${c.key}`} change={c} title={book ? undefined : kept!.books.find((b) => b.id === c.book)?.title ?? tr`Livro que não está mais aqui`} />);
+  const notes = kept?.written.filter(isNoteStuck) ?? [];
+  if (!stuck.length && !notes.length) return null;
+  const titleOf = (id: string) => (book ? undefined : kept!.books.find((b) => b.id === id)?.title ?? tr`Livro que não está mais aqui`);
+  const all = [
+    ...stuck.map((c) => <Stuck key={`${c.book}/${c.key}`} change={c} title={titleOf(c.book)} />),
+    // The two texts are long, and are read and chosen where the note is.
+    ...notes.map((w) => <section key={w.book} className="space-y-2 text-sm" data-stuck>{!book && <p className="text-xs text-muted break-words">{titleOf(w.book)}</p>}<p>{w.problem ? tr`A nota de leitura não foi ao Zotero. Veja por quê na aba Notas, no painel do livro.` : tr`A nota de leitura mudou aqui e fora daqui. Escolha com qual versão ficar na aba Notas, no painel do livro.`}</p></section>),
+  ];
   return book ? all : <section className="card p-3 space-y-4" aria-label={tr`Conflitos com o Zotero`}><h2 className="title">{tr`Conflitos com o Zotero`}</h2>{all}</section>;
 }
 
@@ -95,8 +102,8 @@ function Syncing({ book, children }: { book?: string; children?: ReactNode }) {
   const [problem, setProblem] = useState('');
   const [kept] = useKept(book, setProblem);
   if (!kept?.account) return null;
-  const { changes, books, hidden, edits } = kept;
-  const waiting = changes.filter(isToSend);
+  const { changes, written, books, hidden, edits } = kept;
+  const waiting = [...changes.filter(isToSend), ...written.filter(isNoteWaiting)];
   const old = books.filter((b) => b.packSize > 0 && b.attachment === undefined);
   const outside = books.filter((b) => b.attachment === '');
   const missing = books.filter((b) => b.attachment && b.zotero?.missing);
@@ -136,7 +143,7 @@ export function Zotero({ book }: { book?: string }) {
   const [problem, setProblem] = useState('');
   const [kept, load] = useKept(book, setProblem);
   if (!kept) return null;
-  const { account, changes, edits } = kept;
+  const { account, changes, written, edits } = kept;
 
   const run = async (what: () => Promise<unknown>) => {
     setBusy(true);
@@ -144,12 +151,12 @@ export function Zotero({ book }: { book?: string }) {
     try { await what(); tell(''); await load(); } catch (e) { setProblem(said(e)); }
     setBusy(false);
   };
-  const waiting = changes.filter(isToSend);
+  const waiting = [...changes.filter(isToSend), ...written.filter(isNoteWaiting)];
   const send = async (sending: boolean) => {
     if (sending && !(await confirm({
       title: tr`Enviar ao Zotero?`, yes: tr`Enviar`,
       said: [
-        tr`O que você destacar aqui é gravado na biblioteca de “${account!.name}”.`,
+        tr`O que você destacar aqui, e a nota de leitura, são gravados na biblioteca de “${account!.name}”.`,
         ...(waiting.length ? [waiting.length === 1 ? tr`Há 1 mudança esperando.` : tr`Há ${number(waiting.length)} mudanças esperando.`] : []),
         ...(edits ? [edits === 1 ? tr`Há 1 mudança nos códigos, que vale para toda a biblioteca, e não só para os livros daqui.` : tr`Há ${number(edits)} mudanças nos códigos, que valem para toda a biblioteca, e não só para os livros daqui.`] : []),
       ],

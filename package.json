@@ -17,6 +17,13 @@
   "dependencies": {
     "fzstd": "0.1.1",
     "pdfjs-dist": "^6.5.438",
+    "prosemirror-commands": "^1.7.3",
+    "prosemirror-history": "^1.5.3",
+    "prosemirror-keymap": "^1.2.3",
+    "prosemirror-model": "^1.26.0",
+    "prosemirror-schema-list": "^1.6.1",
+    "prosemirror-state": "^1.4.4",
+    "prosemirror-view": "^1.45.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

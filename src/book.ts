@@ -47,6 +47,8 @@ interface Bundle {
   /** The works of Cotejo and of Zotero, to say which one is cited, and the requests of the tablet that Cotejo has dealt with. Not in the first packages of `FORMAT` 2. */
   library?: Listed[];
   answered?: string[];
+  /** How the work is cited in the text, by ABNT and without the page: `(Hale, 1990)`. Not in the packages of before the reading notes. */
+  said?: string;
   /** Which highlights are old, and which of them stay as they are: see `Packed`. */
   old?: Packed['old'];
   kept?: Packed['kept'];
