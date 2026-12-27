@@ -26,7 +26,7 @@ export async function at(line: number, index: number, num = 1, partX = 0.5, part
 }
 export async function press(name: string) {
   const p = await b.run<Point | null>(`(() => {
-    const el = [...document.querySelectorAll('button')].find((e) => (e.getAttribute('aria-label') ?? e.innerText).startsWith(${JSON.stringify(name)}));
+    const el = [...document.querySelectorAll('button')].find((e) => e.getClientRects().length && !e.closest('[inert]') && (e.getAttribute('aria-label') ?? e.innerText).startsWith(${JSON.stringify(name)}));
     if (!el) return null;
     el.scrollIntoView({ block: 'nearest' });
     const r = el.getBoundingClientRect();
@@ -85,7 +85,7 @@ export async function slide(to: number) {
   await wait(400);
 }
 export const along = () => b.run<string>('document.querySelector("[data-along]").innerText');
-export const quote = () => b.run<string>('document.querySelector("aside .quote")?.innerText ?? ""');
+export const quote = () => b.run<string>('[...document.querySelectorAll("aside .quote")].find((e) => e.getClientRects().length)?.innerText ?? ""');
 /** What the bar copies: `browser.ts` keeps it in the page, so that the clipboard of the computer is left alone. */
 export async function copied() {
   await press('Copiar');
@@ -121,7 +121,8 @@ export async function add(...names: string[]) {
 }
 /** Waits for the first page and for everything to settle: a finger that comes while the pages move only stops them. */
 export async function settled() {
-  await b.until('a page', () => b.run('!!document.querySelector("[data-page] canvas")'));
+  // With other browsers at work, what is kept in the disk may take more than ten seconds to be read.
+  await b.until('a page', () => b.run('!!document.querySelector("[data-page] canvas")'), 25000);
   await wait(300);
 }
 export const library = () => b.until('the library', () => b.run('!!document.querySelector("input[type=file]")'));

@@ -59,7 +59,27 @@ export interface Book extends Omit<Bundle, 'pages' | 'citations'> {
 export const isEpub = (book: Pick<Bundle, 'format'> | null) => book?.format === 3;
 
 /** What was touched: a note or some citations and, if there is one there, a highlight, by its key as it may change. */
-export interface Touched { citations: Said[]; note: Note | null; mark: string | null; /** The passage of a citation that is being made, and then there is nothing else. */ making?: Range }
+export interface Touched {
+  citations: Said[];
+  /** The one that was touched, or the only one that the citations come from. */
+  note: Note | null;
+  mark: string | null;
+  /** With a highlight and something else in the same place, only one of them is dealt with at a time: this says that it is not the highlight. */
+  under?: boolean;
+  /** The passage of a citation that is being made, and then there is nothing else. */
+  making?: Range;
+}
+/** A highlight and something else are in the same place. */
+export const hasBoth = (t: Touched) => t.mark !== null && (!!t.note || t.citations.length > 0);
+/** The highlight that is being dealt with, if it is one. */
+export const markIn = (t: Touched | null) => (t && !(t.under && hasBoth(t)) ? t.mark : null);
+
+/** What a tap opens, by what was open. The highlight comes first, unless what was touched is the number of a note; touching there again brings what is under it, and then the highlight again. */
+export function turned(before: Touched | null, t: Touched): Touched {
+  if (!hasBoth(t) || !before || before.mark !== t.mark) return t;
+  const same = t.note?.id === before.note?.id && t.citations.length === before.citations.length && t.citations.every((c, i) => c.id === before.citations[i].id);
+  return { ...t, under: !(markIn(before) === null && same) };
+}
 
 export async function openBook(file: Blob): Promise<Book> {
   let data: Bundle;
@@ -87,6 +107,9 @@ export async function openBook(file: Blob): Promise<Book> {
   };
 }
 
+/** The note that all of these citations come from, if it is one. */
+export const noteFor = (book: Book, citations: Said[]) => (citations.length && citations.every((c) => c.note_id === citations[0].note_id) && book.notes.find((n) => n.id === citations[0].note_id)) || null;
+
 /** What a finger touched. `reach` is how far, in points, it may be from the number of a note, which is much smaller than a finger. */
 export function touch(book: Book, page: Page, x: number, y: number, reach: number): Touched | null {
   let near = null as Note | null;
@@ -100,9 +123,9 @@ export function touch(book: Book, page: Page, x: number, y: number, reach: numbe
   }
   const word = wordAt(page, x, y, 6);
   const mark = (highlightsAt(page, word?.[0] ?? null, [x, y]) as Mark[])[0]?.key ?? null;
-  const what = near ? { note: near } : word && whatIsAt(page, word[0], book.citations.filter((c) => !c.gone));
-  if (what && 'note' in what && what.note) return { note: what.note, citations: book.citations.filter((c) => c.note_id === what.note!.id), mark };
-  if (what && 'citations' in what && what.citations) return { note: null, citations: what.citations, mark };
+  const what = near ? { note: near, called: best < reach / 3 } : word && whatIsAt(page, word[0], book.citations.filter((c) => !c.gone));
+  if (what && 'note' in what && what.note) return { note: what.note, citations: book.citations.filter((c) => c.note_id === what.note!.id), mark, under: what.called };
+  if (what && 'citations' in what && what.citations) return { note: noteFor(book, what.citations), citations: what.citations, mark };
   return mark === null ? null : { note: null, citations: [], mark };
 }
 

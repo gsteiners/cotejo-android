@@ -95,6 +95,8 @@ test('the work cited is chosen from those of the computer, in one place or in al
   fine();
 });
 
+/** What was changed is shown once it is kept, which may take longer than the gesture. */
+const quoted = (what: string) => b.until(`the passage “${what}”`, async () => (await quote()) === what);
 /** Takes a handle to the end of a word, or to its beginning. `by` is the word that it is at. */
 async function pull(edge: 'start' | 'end', line: number, index: number, num = 1, by: [line: number, index: number] = edge === 'end' ? [4, 2] : [4, 0]) {
   const from = await handle(edge);
@@ -112,7 +114,7 @@ test('the passage of a citation has handles, and changes apart from the work', a
   expect(await quote()).toBe('Here a sentence');
   await b.shot('passage-handles');
   await pull('end', 5, 2);
-  expect(await quote()).toBe('Here a sentence has the number of its note. Line 5 is');
+  await quoted('Here a sentence has the number of its note. Line 5 is');
   expect(await chosen()).toBe(0);
   await has('Você mudou este trecho.');
   await b.shot('passage-moved');
@@ -123,7 +125,7 @@ test('the passage of a citation has handles, and changes apart from the work', a
   await has('Você confirmou esta citação');
   expect(await quote()).toContain('Line 5 is');
   await pull('start', 3, 6);
-  expect(await quote()).toBe('split between lines. Here a sentence has the number of its note. Line 5 is');
+  await quoted('split between lines. Here a sentence has the number of its note. Line 5 is');
   await press('Desfazer a última');
   await b.until('the passage before', async () => (await quote()).startsWith('Here a sentence has'));
   await press('Desfazer a última');
@@ -146,12 +148,13 @@ test('a highlight over a citation keeps the handles, until the passage is asked 
   await open({}, undefined, [[1, 4, 0, 1]]);
   await b.tap(await at(4, 1));
   await has('Seu destaque');
+  expect(await panel()).not.toContain('A Cited Work');
+  await press('Citação');
   await has('A Cited Work');
-  await press('Ajustar o trecho');
-  await b.until('the citation alone', async () => !(await panel()).includes('Seu destaque'));
+  expect(await panel()).not.toContain('Seu destaque');
   await wait(400);
   await pull('end', 4, 4);
-  expect(await quote()).toBe('Here a sentence has the');
+  await quoted('Here a sentence has the');
   // What is no citation has nothing to adjust.
   await press('Não é citação');
   await has('Você disse que não é citação');
@@ -225,7 +228,7 @@ test('a passage becomes a citation, which changes and goes away like the others'
   await b.tap(await at(9, 2));
   await wait(500);
   await pull('end', 5, 2);
-  expect(await quote()).toBe('Here a sentence has the number of its note. Line 5 is');
+  await quoted('Here a sentence has the number of its note. Line 5 is');
   expect(await field('titulo')).toBe('A terra e a luz');
   await b.shot('creating-form');
   await press('Salvar');

@@ -2,7 +2,7 @@ import { FormEvent, useMemo, useState } from 'react';
 import { useAsking } from './koofr';
 import { many, tr } from './lang';
 import { Cited, Listed, Option, Said, Wish, citedOf, isOpen, sameCited, searcher } from './requests';
-import { Note, SOURCE_KINDS } from './types';
+import { Note, SOURCE_KINDS, noteLabel } from './types';
 
 const SOURCES: Record<Option['source'], string> = { acervo: tr`no acervo`, obra: tr`já citada nesta obra`, zotero: tr`no seu Zotero` };
 const REVIEW = { '': '', confirmed: tr`Confirmada no Cotejo.`, corrected: tr`Corrigida no Cotejo.`, created: tr`Criada por você no Cotejo.` };
@@ -38,7 +38,7 @@ export function Create({ text, note, citations, library, onCancel, onSave }: { /
         <p className="quote break-words line-clamp-4">{text}</p>
         <p className="text-xs text-muted mt-1">{tr`Arraste as alças, na página, para mudar onde o trecho começa e termina.`}</p>
       </div>
-      {note && <p className="text-sm leading-relaxed whitespace-pre-line break-words"><span className="block text-xs text-muted">{tr`Nota ${note.number}`}</span>{note.text}</p>}
+      {note && <p className="text-sm leading-relaxed whitespace-pre-line break-words"><span className="block text-xs text-muted">{noteLabel(note)}</span>{note.text}</p>}
       <Form name={tr`Obra citada no trecho`} first={NOTHING} same={0} citations={citations} library={library} onCancel={onCancel} onSave={onSave} />
     </section>
   );

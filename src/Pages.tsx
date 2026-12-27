@@ -15,11 +15,21 @@ export const EMPTY = 30; // pixels without a word around, three times fewer up a
 /** With `top`, the place goes to the top of the screen, as a title does, and not a third of the way down. */
 export type Target = { page: number; offset: number | null; top?: boolean };
 type Size = Book['sizes'][number];
+/** The zoom that makes the column at a place as wide as what is seen of the pages, `wide`. Without a place, the text of the page is taken as its column. */
+export function snug(content: Page | undefined, size: number, offset: number | null, wide: number) {
+  const words = content?.words ?? [];
+  const word = offset == null ? null : words.find((w) => w[1] > offset);
+  if (!words.length) return 1;
+  const [from, to] = (word && columnAt(content!, word[2], (word[3] + word[5]) / 2)) || [Math.min(...words.map((w) => w[2])), Math.max(...words.map((w) => w[4]))];
+  return fitting(wide, (to - from) / size);
+}
+const WIDEST = 1100;
+const fitting = (wide: number, part: number) => Math.min(LARGEST, Math.max(SMALLEST, (wide - 2 * MARGIN) / (Math.max(200, Math.min(wide - 16, WIDEST)) * part)));
 /** What goes over the pages and scrolls with them. */
 export type Over = (box: RefObject<HTMLDivElement | null>, gesture: RefObject<Gesture | null>, geometry: Geometry) => ReactNode;
 
 /** The pages of a PDF, one under the other. */
-export function Pages({ doc, book, sizes, zoom, target, touched, found, start, onPlace, onZoom, onSize, onPage, onTouch, onTwice, second, room, onDrawn, over }: {
+export function Pages({ doc, book, sizes, zoom, target, touched, found, start, onPlace, onZoom, onSize, onPage, onTouch, onTwice, second, room, onDrawn, over, line: given, lead }: {
   doc: PDFDocumentProxy;
   book: Book | null;
   sizes: Size[];
@@ -43,9 +53,14 @@ export function Pages({ doc, book, sizes, zoom, target, touched, found, start, o
   room: number;
   onDrawn: (page: number, ms: number) => void;
   over: Over;
+  /** Where the pages wait to be drawn, when another view of the same PDF has it too. */
+  line?: Line;
+  /** How many pixels are over what was gone to; without it, a third of the screen. */
+  lead?: number;
 }) {
   const [view, setView] = useState({ width: 0, height: 0 });
-  const [line] = useState(() => new Line());
+  const [own] = useState(() => new Line());
+  const line = given ?? own;
   const widthAt = (wide: number, zoom: number) => Math.max(200, Math.min((room || wide) - 16, 1100) * zoom);
   const width = widthAt(view.width, zoom);
   const { tops, total } = useMemo(() => {
@@ -57,7 +72,7 @@ export function Pages({ doc, book, sizes, zoom, target, touched, found, start, o
   const topOf = () => {
     const { page, offset } = target!;
     const word = offset == null ? null : book?.contents[page - 1].words.find((w) => w[1] > offset);
-    return tops[page - 1] + (word ? word[3] * scaleOf(page - 1) - view.height / 3 : -GAP);
+    return tops[page - 1] + (word ? word[3] * scaleOf(page - 1) - (lead ?? view.height / 3) : -GAP);
   };
   const acrossOf = (): [number, number] | null => {
     const { page, offset } = target!;

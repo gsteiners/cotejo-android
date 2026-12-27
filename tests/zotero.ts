@@ -128,7 +128,7 @@ export const connectTo = (sending = true) => inSettings(async () => {
   await b.send('Input.insertText', { text: zotero.key });
   await press('Conectar');
   await b.until('the account', async () => (await text()).includes('leitora de teste'));
-  if (sending) { await b.run('document.querySelector("input[type=checkbox]").click()'); await agree(); }
+  if (sending) { await b.run('document.querySelector("[aria-label=Zotero] input[type=checkbox]").click()'); await agree(); }
   await still();
 });
 /** Until there is nothing going on with Zotero. */

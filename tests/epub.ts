@@ -60,8 +60,9 @@ export interface Marked { key: string; text: string; cfi: string; sort: string; 
 /** Printed pages begin at every tenth paragraph: 11 to 14 in the first chapter, and 21 and 22 in the second. The last chapter, of the notes, has no addresses.
  * With `pictures`: a map before the third paragraph, a sign inside the fifth, five maps after the notes, and a page more, with only a map.
  * Without `printed`, the book has none of those pages.
+ * With `unnumbered`: the notes have no numbers, in the text or in themselves, and only the passages of their citations are known.
  * With `look`: how the first chapter looks, with a heading, an item of a list, a link to the second chapter, and an empty line inside a paragraph. */
-export function epubPack(size: number, { marks = [], title = 'An Invented EPUB', made = '2026-01-01T00:00:00Z', pictures = false, look = false, printed = true }: { marks?: Marked[]; title?: string; made?: string; pictures?: boolean; look?: boolean; printed?: boolean } = {}): Uint8Array {
+export function epubPack(size: number, { marks = [], title = 'An Invented EPUB', made = '2026-01-01T00:00:00Z', pictures = false, look = false, printed = true, unnumbered = false }: { marks?: Marked[]; title?: string; made?: string; pictures?: boolean; look?: boolean; printed?: boolean; unnumbered?: boolean } = {}): Uint8Array {
   const notes: any[] = [];
   const pages = TITLES.map((title, i) => {
     const num = i + 1;
@@ -124,6 +125,7 @@ export function epubPack(size: number, { marks = [], title = 'An Invented EPUB',
       origins: [{ page: n.marker_page, pos: n.marker_start, note: n.number, raw: n.text }],
     };
   });
+  if (unnumbered) for (const n of notes) Object.assign(n, { number: '?', marker_page: 0, marker_start: 0, marker_end: 0 });
   return gzipSync(new TextEncoder().encode(JSON.stringify({
     format: 3, made, reading: 1, work: { title, authors: 'Nobody', year: 2000 }, file: { size, attachment: ATTACHMENT }, outline: TITLES.map((title, i) => ({ level: 1, title, page_num: i + 1, offset: 0 })), pages, notes, citations, library: [], answered: [],
   })));

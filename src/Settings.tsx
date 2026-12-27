@@ -1,8 +1,10 @@
 import { FormEvent, useEffect, useState } from 'react';
+import { canStayAwake } from './awake';
 import { useConfirm } from './Confirm';
 import type { InKoofr } from './Downloads';
 import { Interface, LANG, keepLanguage, mb, tr, trn } from './lang';
 import { said } from './Library';
+import { setSetting, setting } from './store';
 import { forget, taken } from './translator';
 import { Box } from './View';
 import { Zotero } from './Zotero';
@@ -24,10 +26,29 @@ export function Settings({ koofr, busy, onChanged, onClose }: { koofr: InKoofr; 
           <option value="en" lang="en">English</option>
         </select>
       </label>
+      <Awake />
       <Account koofr={koofr} busy={busy} />
       <div className="border-t border-line pt-4"><Zotero /></div>
       <Languages busy={busy} onChanged={onChanged} />
     </Box>
+  );
+}
+
+/** Whether the screen turns off by itself while a book is open. */
+function Awake() {
+  const [on, setOn] = useState<boolean | null>(null);
+  const [problem, setProblem] = useState('');
+  useEffect(() => { setting('awake').then((on) => setOn(!!on), (e) => setProblem(said(e))); }, []);
+  const change = (to: boolean) => { setOn(to); setProblem(''); setSetting('awake', to).catch((e) => { setOn(!to); setProblem(said(e)); }); };
+  const can = canStayAwake();
+  return (
+    <section className="border-t border-line pt-4 text-sm" aria-label={tr`Tela`}>
+      <h2 className="title mb-1">{tr`Tela`}</h2>
+      <label className="flex items-center gap-3 min-h-11"><input type="checkbox" className="w-5 h-5 shrink-0" disabled={!can || on === null} checked={can && !!on} onChange={(e) => change(e.target.checked)} />
+        <span>{tr`Manter a tela ligada enquanto um livro está aberto`}</span></label>
+      <p className="text-xs text-muted">{can ? tr`Gasta mais bateria. Com a economia de bateria ligada, o Android pode desligar a tela mesmo assim.` : tr`Este navegador não permite manter a tela ligada.`}</p>
+      {problem && <p className="error" role="alert">{problem}</p>}
+    </section>
   );
 }
 

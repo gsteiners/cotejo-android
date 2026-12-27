@@ -19,11 +19,11 @@ test('a highlight made here goes to where Zotero would put it, only after the us
   await syncNow();
   expect(await text()).toContain('1 mudança espera o envio');
   expect(zotero.posts()).toEqual([]);
-  await b.run('document.querySelector("input[type=checkbox]").click()');
+  await b.run('document.querySelector("[aria-label=Zotero] input[type=checkbox]").click()');
   await agree(false);
-  expect(await b.run('document.querySelector("input[type=checkbox]").checked')).toBe(false);
+  expect(await b.run('document.querySelector("[aria-label=Zotero] input[type=checkbox]").checked')).toBe(false);
   expect(zotero.posts()).toEqual([]);
-  await b.run('document.querySelector("input[type=checkbox]").click()');
+  await b.run('document.querySelector("[aria-label=Zotero] input[type=checkbox]").click()');
   const said = await agree();
   expect(said).toContain('“leitora de teste”');
   expect(said).toContain('Há 1 mudança esperando.');

@@ -12,6 +12,15 @@ export type Point = [x: number, y: number];
 export const passageOf = (c: Citation): Range | null => (c.start_page ? [[c.start_page, c.start_pos], [c.end_page, c.end_pos]] : null);
 export const markerOf = (n: Note): Range | null => (n.marker_page ? [[n.marker_page, n.marker_start], [n.marker_page, n.marker_end]] : null);
 export const beginningOf = (n: Note): Place => [n.start_page, n.start_pos];
+/**
+ * Where the text is that a note is about: the number that calls it or, in a book whose notes have none, the passage that Cotejo worked out for one
+ * of its citations. Null if neither was found.
+ */
+export function calledFrom(n: Note, citations: (Citation & { gone?: boolean })[]): { at: Place; guessed: boolean } | null {
+  if (n.marker_page) return { at: [n.marker_page, n.marker_start], guessed: false };
+  const c = citations.find((c) => c.note_id === n.id && c.start_page && !c.gone);
+  return c ? { at: [c.start_page, c.start_pos], guessed: true } : null;
+}
 
 /** The part of a range that is on one page, or null. */
 export function onPage(range: Range | null, page: PageContent): [number, number] | null {
@@ -62,14 +71,14 @@ export function highlightsAt(page: PageContent, offset: number | null, point?: P
     .sort((a, b) => long(a) - long(b));
 }
 
-/** What is at a place: the note called from it, the note written on it, or the citations it supports. */
+/** What is at a place: the note called from it (`called`), the note written on it, or the citations it supports. */
 export function whatIsAt(page: PageContent, offset: number, citations: Citation[]) {
   const inside = (range: Range | null) => {
     const part = onPage(range, page);
     return !!part && part[0] <= offset && offset < part[1];
   };
   const called = page.notes.find((n) => inside(markerOf(n)));
-  if (called) return { note: called, to: beginningOf(called) };
+  if (called) return { note: called, called: true, to: beginningOf(called) };
   const written = page.notes.find((n) => n.parts.some(inside));
   if (written) return { note: written, to: markerOf(written)?.[0] ?? null };
   const here = citations.filter((c) => inside(passageOf(c)));

@@ -83,7 +83,7 @@ export function Search({ book, finder, kept, current, onGo }: { book: Book; find
     const page = book.contents[hit.page - 1];
     const [before, found, after] = around(page, hit);
     const note = noteAt(page, hit.start);
-    return { hit, before, found, after, label: labelAt(book, hit.page, hit.start) + (note ? ` · ${tr`nota ${note}`}` : '') };
+    return { hit, before, found, after, label: labelAt(book, hit.page, hit.start) + (note ? ` · ${note === '?' ? tr`nota sem número` : tr`nota ${note}`}` : '') };
   }), [hits]);
   return (
     <section aria-label={tr`Buscar no livro`} data-said={said}>

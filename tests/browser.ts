@@ -20,7 +20,7 @@ export async function launch() {
       if (Date.now() > end) throw new Error(`Waited too long for ${what}`);
     }
   };
-  const port = await until('the browser', () => { try { return readFileSync(join(folder, 'DevToolsActivePort'), 'utf8').split('\n')[0]; } catch { return ''; } });
+  const port = await until('the browser', () => { try { return readFileSync(join(folder, 'DevToolsActivePort'), 'utf8').split('\n')[0]; } catch { return ''; } }, 25000); // it is slow to open with others at work
   const target = await until('a page', async () => ((await (await fetch(`http://127.0.0.1:${port}/json`)).json()) as { type: string; webSocketDebuggerUrl: string }[]).find((t) => t.type === 'page'));
   const socket = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((r) => socket.addEventListener('open', r));

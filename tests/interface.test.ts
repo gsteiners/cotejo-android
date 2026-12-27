@@ -83,7 +83,7 @@ test('in English nothing is left in Portuguese, from the library to the accounts
   await press('Connect');
   await has('leitora de teste');
   await has('Synchronise now');
-  await b.run('document.querySelector("input[type=checkbox]").click()');
+  await b.run('document.querySelector("[aria-label=Zotero] input[type=checkbox]").click()');
   await b.until('the question', () => b.run('!!document.querySelector("dialog [data-yes]")'));
   await noPortuguese('question');
   expect(await agree()).toContain('Send to Zotero?');

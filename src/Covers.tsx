@@ -1,4 +1,4 @@
-import type { Book, Page, Touched } from './book';
+import { Book, Page, Touched, markIn } from './book';
 import { boxesIn } from './marks';
 import { COLOURS, Range, boxesOf, markerOf, onPage, passageOf } from './text';
 
@@ -6,11 +6,12 @@ import { COLOURS, Range, boxesOf, markerOf, onPage, passageOf } from './text';
 const faint = (opacity: number) => ({ opacity: `calc(${opacity} * var(--strength))` });
 
 /** What is over a page, or over the stretch of one whose words `content` has: highlights, citations and notes, and the words `found` by the search. */
-export function Covers({ content, book, scale, touched, found }: { content: Page; book: Book; scale: number; touched: Touched | null; found: Range | null }) {
+export function Covers({ content, book, scale, touched: all, found }: { content: Page; book: Book; scale: number; touched: Touched | null; found: Range | null }) {
   const cover = (range: Range | null, style: object, id: string) => {
     const part = onPage(range, content);
     return part ? boxesOf(content, part).map((b, i) => <Cover key={id + i} box={b} scale={scale} style={style} />) : null;
   };
+  const touched = markIn(all) === null ? all : null; // a highlight that is being dealt with has its own outline
   const chosen = new Set(touched?.citations.map((c) => c.id));
   // In an EPUB a highlight has no boxes of its own, as the lines are not always the same.
   const boxes = (h: Page['highlights'][number]) => h.boxes ?? (h.start == null ? [] : boxesIn(content, [[content.page_num, h.start], [content.page_num, h.end!]]));

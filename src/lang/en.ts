@@ -1,6 +1,20 @@
 /** The texts of the interface in English, by the Portuguese in which they are written: see `index.ts`. What Cotejo has too is said as there. */
 export const EN: Record<string, string> = {
 
+  // Division.tsx
+  'Segunda vista': 'Second view',
+  'Capítulo na segunda vista': 'Chapter in the second view',
+  'Início': 'Beginning',
+  'Ver no texto': 'See in the text',
+  'Citação': 'Citation',
+  'Mudar o tamanho das vistas': 'Change the size of the views',
+
+  // Settings.tsx: the screen
+  'Tela': 'Screen',
+  'Manter a tela ligada enquanto um livro está aberto': 'Keep the screen on while a book is open',
+  'Gasta mais bateria. Com a economia de bateria ligada, o Android pode desligar a tela mesmo assim.': 'It uses more battery. With battery saver on, Android may turn the screen off all the same.',
+  'Este navegador não permite manter a tela ligada.': 'This browser does not allow the screen to be kept on.',
+
   // book.ts
   'Não consegui abrir o pacote. Copie-o de novo para o aparelho e adicione-o outra vez.': 'I could not open the package. Copy it to the device again, and add it once more.',
   'Este pacote é de outra versão. Atualize o leitor ou gere o pacote de novo no computador.': 'This package is from another version. Update the reader, or make the package again on the computer.',
@@ -129,6 +143,7 @@ export const EN: Record<string, string> = {
   'Nova citação': 'New citation',
   'Arraste as alças, na página, para mudar onde o trecho começa e termina.': 'Drag the handles, on the page, to change where the passage begins and ends.',
   'Nota {0}': 'Note {0}',
+  'Nota sem número': 'Note without a number',
   'Obra citada no trecho': 'Work cited in the passage',
   'Procurar a obra citada': 'Search for the cited work',
   'Autor, título ou ano': 'Author, title or year',
@@ -298,6 +313,7 @@ export const EN: Record<string, string> = {
   // Lists.tsx
   'Mostrar mais {0}': 'Show {0} more',
   'nota {0}': 'note {0}',
+  'nota sem número': 'note without a number',
   'Buscar no livro': 'Search the book',
   'Só palavras inteiras': 'Whole words only',
   'Escreva pelo menos duas letras.': 'Write at least two letters.',
@@ -391,6 +407,8 @@ export const EN: Record<string, string> = {
   'Painel': 'Panel',
   'para escolher': 'to choose',
   'Aparência': 'Appearance',
+  'Dividir a tela': 'Split the screen',
+  'Fechar a divisão': 'Close the split',
   'Mostrar a barra': 'Show the bar',
   'Listas do livro': 'Lists of the book',
   '← Busca': '← Search',
@@ -416,11 +434,15 @@ export const EN: Record<string, string> = {
   'Nenhuma citação reconhecida nesta nota.': 'No citation recognised in this note.',
   'Ver a chamada': 'See the call',
   'Ver a nota': 'See the note',
+  'O que há neste lugar': 'What is in this place',
+  '← Segunda vista': '← Second view',
+  'Nota': 'Note',
+  'Esta nota não tem chamada no texto. O Cotejo deduziu o trecho pelo que ela diz e pela ordem das notas.': 'This note has no call in the text. Cotejo worked out the passage from what the note says and from the order of the notes.',
+  'Não se sabe a que lugar do texto esta nota se refere: a chamada dela não foi encontrada.': 'It is not known which place in the text this note is about: its call was not found.',
   'Trecho': 'Passage',
   'Você mudou este trecho.': 'You changed this passage.',
   'Arraste as alças, na página, para mudar onde ele começa e termina.': 'Drag the handles, on the page, to change where it begins and ends.',
   'Ver o trecho': 'See the passage',
-  'Ajustar o trecho': 'Adjust the passage',
   'Voltar ao trecho de antes': 'Restore the earlier passage',
   'A mesma obra, mais uma vez': 'The same work, once more',
   'A mesma obra, mais {0} vezes': 'The same work, {0} more times',

@@ -27,6 +27,9 @@ export const STANCES: Record<string, { label: string; color: string }> = {
 export const pageLabel = (p: { page_num: number; printed_page?: string }) =>
   !p.printed_page ? tr`p. ${p.page_num} do PDF` : p.printed_page.includes('§') ? p.printed_page : `p. ${p.printed_page}`;
 
+/** Some books, mostly EPUBs, print their notes without numbers; and that of a scanned one may not be readable. */
+export const noteLabel = (n: Pick<Note, 'number'>) => (n.number === '?' ? tr`Nota sem número` : tr`Nota ${n.number}`);
+
 export interface Citation {
   id: number;
   cited_work_id: number | null;

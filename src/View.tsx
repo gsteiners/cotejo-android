@@ -22,7 +22,7 @@ export function Box({ name, className, first, onClose, children }: { name: strin
 }
 
 /** What of the reading is seldom changed: the paper, the size, hiding the bar, and what the program measured. */
-export function View({ epub, theme, zoom, onTheme, onZoom, onFocus, onMeasures, onClose }: { epub: boolean; theme: Theme; zoom: number; onTheme: (theme: Theme) => void; onZoom: (zoom: number) => void; onFocus: () => void; onMeasures: () => void; onClose: () => void }) {
+export function View({ epub, theme, zoom, onTheme, onZoom, onFocus, onDivide, divided, onMeasures, onClose }: { epub: boolean; /** Missing where there is nothing to divide. */ onDivide?: () => void; divided: boolean; theme: Theme; zoom: number; onTheme: (theme: Theme) => void; onZoom: (zoom: number) => void; onFocus: () => void; onMeasures: () => void; onClose: () => void }) {
   return (
     <Box name={tr`Aparência`} className="left-auto right-2 w-[340px] backdrop:bg-transparent" onClose={onClose}>
       <div role="group" aria-label={tr`Fundo da página`}>
@@ -42,8 +42,9 @@ export function View({ epub, theme, zoom, onTheme, onZoom, onFocus, onMeasures, 
           <Reset epub={epub} zoom={zoom} onZoom={onZoom} />
         </div>
       </div>
-      <div className="flex gap-2">
-        <button className="btn flex-1" onClick={onFocus}>{tr`Ocultar a barra`}</button>
+      <div className="flex flex-wrap gap-2">
+        {onDivide && <button className="btn grow" onClick={onDivide}>{divided ? tr`Fechar a divisão` : tr`Dividir a tela`}</button>}
+        <button className="btn grow" onClick={onFocus}>{tr`Ocultar a barra`}</button>
         <button className="btn" onClick={onMeasures}>{tr`Medidas`}</button>
       </div>
       <p className="text-xs text-muted">{tr`Um toque numa parte da página sem texto também oculta e mostra a barra.`}</p>

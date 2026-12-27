@@ -1,10 +1,11 @@
-import { ComponentProps, RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { CSSProperties, ComponentProps, RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import { LANG, LOCALE, mb, tr } from './lang';
-import { pageLabel } from './types';
-import { Range, beginningOf, citedKey, passageOf, wordAt } from './text';
-import { Book, Mark, Page, Touched, isEpub, linkAt, openBook, touch } from './book';
+import { Note, noteLabel, pageLabel } from './types';
+import { Range, beginningOf, calledFrom, citedKey, passageOf, wordAt } from './text';
+import { useAwake } from './awake';
+import { Book, Mark, Page, Touched, hasBoth, isEpub, linkAt, markIn, openBook, touch, turned } from './book';
 import { Catalogue, CodeBox, MarkViews, OnEdit, Opened as OpenedCode, reveal } from './Catalogue';
 import { codesOf, isCode, keyOf, withCode, withoutCode } from './codes';
 import { Connection } from './Connection';
@@ -17,8 +18,10 @@ import { Library, said } from './Library';
 import { Cited, CitedList, Kept, MarkList, SOME, Search, nothingAsked } from './Lists';
 import { COLORS, Kind, completed, findMark, lostFrom, newKey, newMark, onText, printedAt, rangeOfMark, statesOf, textOf, withChanges, withMoves, withZotero } from './marks';
 import { Chapters } from './Chapters';
+import { Beside, Divider, Division, EDGE } from './Division';
+import { Line } from './line';
 import { Counting, Goto } from './Goto';
-import { EMPTY, Over, Pages, Target } from './Pages';
+import { EMPTY, Over, Pages, Target, snug } from './Pages';
 import { usePhone } from './phone';
 import { Selected, Selection } from './Selection';
 import { Toast } from './Toast';
@@ -35,7 +38,7 @@ import { Change, KeptCodes, Saved, Shelved, There, addEdits, allBooks, allChange
 import { PDFDocumentProxy, openPdf } from './pdf';
 
 /** `doc` is null in an EPUB, whose text comes in the package. */
-interface Opened { file: File; doc: PDFDocumentProxy | null; count: number; book: Book | null; changes: Change[]; there: There[]; requests: Request[]; library: KeptCodes; shelved: Shelved; theme: Theme; hideEmpty: boolean; warning: string; bytesRead: () => number; ms: number }
+interface Opened { file: File; doc: PDFDocumentProxy | null; count: number; book: Book | null; changes: Change[]; there: There[]; requests: Request[]; library: KeptCodes; shelved: Shelved; theme: Theme; hideEmpty: boolean; awake: boolean; share: number; warning: string; bytesRead: () => number; ms: number }
 
 /** The clipboard proper may be refused. */
 async function copy(text: string) {
@@ -70,7 +73,7 @@ async function openShelved(shelved: Shelved): Promise<Opened> {
     book && book.file.size !== file.size && (doc ? tr`O PDF não é igual ao que o Cotejo leu. As marcas podem estar fora do lugar.` : tr`O EPUB não é igual ao que o Cotejo leu. Os destaques podem sair do lugar no Zotero.`),
     lost > 0 && (lost === 1 ? tr`Você mudou um destaque que não está mais neste pacote. O que você fez continua guardado, mas não aparece.` : tr`Você mudou ${lost} destaques que não estão mais neste pacote. O que você fez continua guardado, mas não aparece.`),
   ].filter(Boolean).join(' ');
-  return { file, doc, count: doc?.numPages ?? book!.contents.length, book, changes, there, requests, library: await keptCodes(), shelved, theme: (await setting('theme')) ?? 'white', hideEmpty: !!(await setting('hideEmpty')), bytesRead, warning, ms: performance.now() - start };
+  return { file, doc, count: doc?.numPages ?? book!.contents.length, book, changes, there, requests, library: await keptCodes(), shelved, theme: (await setting('theme')) ?? 'white', hideEmpty: !!(await setting('hideEmpty')), awake: !!(await setting('awake')), share: (await setting('share')) ?? 0.5, bytesRead, warning, ms: performance.now() - start };
 }
 
 function App() {
@@ -127,6 +130,7 @@ const NEAR = 1500; // characters: about a screen of an EPUB
 
 function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
   const { doc, count, shelved } = opened;
+  useAwake(opened.awake);
   const epub = isEpub(opened.book);
   /** The codes of the library as Zotero had them, what was done to them here, the last ones used, and those that wait to be sent, in any book. */
   const [library, setLibrary] = useState<KeptCodes & { recent: string[]; waiting: string[] }>({ ...opened.library, recent: [], waiting: [] });
@@ -225,6 +229,38 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
     left.current = true;
     setTarget({ page: to, offset });
   };
+  /** The second view, when the screen is divided. It has the place of the panel, which goes over it when it is asked for. */
+  const [beside, setBeside] = useState<Beside | null>(null);
+  const [share, setShare] = useState(opened.share);
+  const [line] = useState(() => new Line());
+  /** How things were before the screen was divided. */
+  const whole = useRef<{ side: Side; zoom: number; own: number } | null>(null);
+  /** Shows something in the second view, dividing the screen if it is not divided yet; then `at` is what must still be seen in the first one. */
+  const divide = (to: Beside, at: Target | null) => {
+    setBeside(to);
+    setTouched(null);
+    setQueue(null);
+    setBox(null);
+    if (beside) return;
+    let own = zoom;
+    // Half of a phone that lies down is too narrow for a whole page: its column takes it.
+    if (doc && phone && innerWidth > innerHeight) {
+      const { page: on, offset } = at ?? { page, offset: null };
+      setZoom(own = snug(pages[on - 1], sizes[on - 1].width, offset, innerWidth * (1 - share) - EDGE));
+    }
+    whole.current = { side, zoom, own };
+    setSide(null);
+    if (at) requestAnimationFrame(() => requestAnimationFrame(() => setTarget({ ...at }))); // when the pages have the size they will have
+  };
+  const unite = () => {
+    const { side, zoom: was, own } = whole.current!;
+    whole.current = null;
+    setBeside(null);
+    setBox(null);
+    setSide(side);
+    if (zoom === own) setZoom(was);
+  };
+  const noteBeside = (n: Note) => divide({ note: n, target: { page: n.start_page, offset: n.start_pos, top: true } }, targetOf(calledFrom(n, citations)?.at));
   const panel = touched ? 'detail' : alone ? null : side;
   const show = (which: Side) => { setSide(side === which ? null : which); setTouched(null); setQueue(null); };
   const showSearch = () => { lists.current.fresh = true; show('search'); };
@@ -242,7 +278,7 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
   const moved = useRef<{ from: [number, number]; to: [number, number] } | null>(null);
   useLayoutEffect(() => {
     const el = body.current!.querySelector('[data-scroll]')!;
-    if (panel === 'detail' && phone) {
+    if (panel === 'detail' && phone && !beside) {
       const at = tapped.current ?? el.querySelector('[data-selected]')?.getBoundingClientRect();
       const { left, top, width, height } = el.getBoundingClientRect();
       const from: [number, number] = [el.scrollLeft, el.scrollTop];
@@ -260,7 +296,7 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
   // Each list comes back as far down as it was.
   const list = useRef<HTMLDivElement>(null);
   const listed = panel === 'lists' ? tab : panel;
-  useLayoutEffect(() => { if (list.current && listed) list.current.scrollTop = lists.current.scrolled[listed] ?? 0; }, [listed]);
+  useLayoutEffect(() => { if (list.current && listed) list.current.scrollTop = lists.current.scrolled[listed] ?? 0; }, [listed, panel === 'detail' && markIn(touched)]);
   const here = useMemo(() => {
     const [from, to] = stretch ?? [0, Infinity];
     const before = ([a, x]: [number, number], [b, y]: [number, number]) => a < b || (a === b && x < y);
@@ -440,9 +476,10 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
   const selected = useMemo((): Selected | null => {
     if (!touched) return null;
     if (touched.making) return { mark: null, range: touched.making, making: true };
-    if (touched.mark) {
-      const range = findMark(pages, touched.mark)?.embedded ? null : rangeOfMark(pages, touched.mark);
-      return range && { mark: touched.mark, range };
+    const key = markIn(touched);
+    if (key) {
+      const range = findMark(pages, key)?.embedded ? null : rangeOfMark(pages, key);
+      return range && { mark: key, range };
     }
     const [c, other] = touched.citations;
     const range = c && !other && !c.gone && (c.made || names.has(c.id)) ? passageOf(c) : null;
@@ -480,10 +517,20 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
     setTab(had.current.tab);
     return !alone && !!had.current.side;
   };
+  /** The note that is seen in the second view is marked in the text too: its number or, if it has none, the passage it is about. */
+  const painted = useMemo((): Touched | null => {
+    const note = beside?.note;
+    if (touched || !note) return touched;
+    const about = note.marker_page ? undefined : citations.find((c) => c.note_id === note.id && c.start_page && !c.gone);
+    return { citations: about ? [about] : [], note, mark: null };
+  }, [touched, beside?.note, citations]);
   const touchedAt = (content: Page | null, x: number, y: number, scale: number) => {
     if (touched?.making) return; // a slip of the finger must not lose what was written
     had.current = { side, tab };
-    const t = content && touch(book!, content, x, y, 18 / scale);
+    const found = content && touch(book!, content, x, y, 18 / scale);
+    const t = found && turned(touched, found);
+    // With the screen divided, what comes from a note goes to it there. A highlight is still opened, over it.
+    if (beside && t?.note && markIn(t) === null) return noteBeside(t.note);
     const to = content && !t ? linkAt(content, x, y) : null;
     if (to) go(...to, true);
     // Where there is nothing at all. If something was touched before, this only lets go of it.
@@ -491,7 +538,7 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
     setTouched(t);
     setQueue(null);
     writing.current = '';
-    if (!t || alone || side === 'search' || (phone && !side)) return;
+    if (!t || alone || side === 'search' || ((phone || beside) && !side)) return;
     setSide('lists');
     if (tab === 'outline') setTab('cited');
   };
@@ -567,7 +614,7 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
     clearTimeout(reading.current.timer);
     Object.assign(reading.current, what, { timer: setTimeout(keepPlace, 600) });
   };
-  useEffect(() => { later({ zoom }); }, [zoom]);
+  useEffect(() => { later({ zoom: whole.current?.own === zoom ? whole.current.zoom : zoom }); }, [zoom]);
   useEffect(() => {
     const leave = () => { if (document.hidden) keepPlace(); };
     document.addEventListener('visibilitychange', leave);
@@ -593,12 +640,12 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
       </header>}
       {opened.warning && <p className="error !my-0 !rounded-none">{opened.warning}</p>}
       {trouble && <p className="error !my-0 !rounded-none" role="alert">{trouble}</p>}
-      <div ref={body} className="relative flex-1 min-h-0 flex landscape:flex-row portrait:flex-col">
+      <div ref={body} data-divided={beside ? '' : undefined} className="relative flex-1 min-h-0 flex landscape:flex-row portrait:flex-col">
         {/* Apart from the panel, so that what is at the foot of the pages is never over it, nor under it. */}
         <div className="relative flex-1 min-w-0 min-h-0 flex" onClickCapture={(e) => { tapped.current = { x: e.clientX, y: e.clientY }; }}>
-          {!doc ? <Chapters room={phone} second={second} file={opened.file} book={book!} zoom={zoom} target={target} touched={touched} found={side === 'search' ? found : null} start={shelved.place} onPlace={(place) => later({ place })} onZoom={setZoom} onPlaceSeen={(page, from, to) => { setPage(page); setStretch([from, to]); }} onPrinted={setPrinted}
+          {!doc ? <Chapters room={beside ? 0 : phone} second={second} file={opened.file} book={book!} zoom={zoom} target={target} touched={painted} found={side === 'search' ? found : null} start={shelved.place} onPlace={(place) => later({ place })} onZoom={setZoom} onPlaceSeen={(page, from, to) => { setPage(page); setStretch([from, to]); }} onPrinted={setPrinted}
             onDrawn={(n, ms) => { drawn.current.push({ page: n, ms }); }} onTouch={touchedAt} over={over} />
-          : <Pages room={phone} second={second} onTwice={twice} doc={doc} book={book} sizes={sizes} zoom={zoom} target={target} touched={touched} found={side === 'search' ? found : null} start={shelved.place} onPlace={(place) => later({ place })} onZoom={setZoom} onPage={setPage}
+          : <Pages line={line} room={beside ? 0 : phone} second={second} onTwice={twice} doc={doc} book={book} sizes={sizes} zoom={zoom} target={target} touched={painted} found={side === 'search' ? found : null} start={shelved.place} onPlace={(place) => later({ place })} onZoom={setZoom} onPage={setPage}
             onSize={(n, s) => setSizes((all) => (all[n - 1].width === s.width && all[n - 1].height === s.height ? all : all.with(n - 1, { ...s, label: '' })))}
             onDrawn={(n, ms) => { drawn.current.push({ page: n, ms }); }}
             onTouch={touchedAt} over={over} />}
@@ -610,24 +657,29 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
               onCodes={toast.made ? () => { setTold(null); setPicking(toast.made!); } : undefined} onComment={toast.made ? () => comment(toast.made!) : undefined} />}
           </div>
         </div>
-        {panel && (
+        {beside && !panel && <Divider share={share} onShare={(to) => { setShare(to); setSetting('share', to).catch(() => {}); }} />}
+        {(panel || beside) && (
           // On a screen that stands, the search is at the top, as the keyboard covers the bottom.
           <aside onClickCapture={(e) => { if (second.current?.(e) != null) e.stopPropagation(); /* the second of two taps, on what the first one opened */ }}
-            className={`landscape:w-[360px] small:landscape:w-[46%] landscape:border-l portrait:h-[38%] small:portrait:h-1/2 ${panel === 'search' ? 'portrait:-order-1 portrait:border-b' : 'portrait:border-t'} border-line bg-card shrink-0 flex flex-col`}>
+            style={beside ? { '--share': `${share * 100}%` } as CSSProperties : undefined}
+            className={`${beside ? 'relative landscape:w-(--share) portrait:h-(--share)' : 'landscape:w-[360px] small:landscape:w-[46%] portrait:h-[38%] small:portrait:h-1/2'} landscape:border-l ${panel === 'search' ? 'portrait:-order-1 portrait:border-b' : 'portrait:border-t'} border-line bg-card shrink-0 flex flex-col`}>
+            {beside && <Division file={opened.file} doc={doc} book={book!} sizes={sizes} line={line} beside={beside} covered={!!panel} onBeside={setBeside} onClose={unite} onText={(page, offset) => go(page, offset)}
+              onCited={(note) => { tapped.current = null; setTouched({ citations: citations.filter((c) => c.note_id === note.id && !c.gone), note, mark: null }); }} />}
             {panel === 'lists' && (
-              <div className="flex gap-1 p-2 border-b border-line shrink-0" role="group" aria-label={tr`Listas do livro`}>
+              <div className="relative z-10 bg-card flex gap-1 p-2 border-b border-line shrink-0" role="group" aria-label={tr`Listas do livro`}>
                 {TABS.filter(([t]) => t !== 'outline' || book!.outline.length).map(([t, name]) => <button key={t} className={`tab flex-1 min-h-10 text-sm ${(tab === 'codes' ? 'marks' : tab) === t ? 'bg-raised !text-white' : ''}`} aria-pressed={(tab === 'codes' ? 'marks' : tab) === t} onClick={() => setTab(t)}>{name}</button>)}
               </div>
             )}
-            <div key={listed} ref={list} className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4" onScroll={(e) => { if (panel !== 'detail') lists.current.scrolled[listed!] = e.currentTarget.scrollTop; }}>
+            {panel && <div key={listed} ref={list} className="relative z-10 bg-card flex-1 min-h-0 overflow-y-auto overscroll-contain p-4" onScroll={(e) => { if (panel !== 'detail') lists.current.scrolled[listed!] = e.currentTarget.scrollTop; }}>
               {touched?.making ? <Create text={textOf(pages, touched.making)} note={noteOf(book!.notes, touched.making)} citations={citations} library={book!.library ?? NONE} onCancel={() => setTouched(null)}
                   onSave={(cited: CitedWork) => { const passage = passageAt(touched.making!); if (passage) makeOne(-Date.now(), { cited, passage }); }} />
               : touched ? <Detail book={book!} touched={touched} changes={changes} coding={coding} writing={writing}
                   onMark={(key, what) => { change(key, what && { ...states.get(key)!, ...what }, what?.comment === undefined ? 'change' : 'comment'); if (what?.color) setColor(what.color); }}
                   same={touched.citations.length === 1 ? alike(touched.citations[0]).length : 0} onWish={say} onResize={resize}
                   queue={queue && { ...queue, of: queue.ids.length, onStep: (by) => check(queue.ids, queue.at + by) }}
-                  onGo={go} onChoose={(c) => { setTouched(ofCitation(book!, c)); setQueue(null); }}
-                  close={alone || !side ? tr`Fechar` : side === 'search' ? tr`← Busca` : tab === 'marks' ? tr`← Destaques` : tab === 'codes' ? tr`← Códigos` : lists.current.cited.everywhere ? tr`← Citações do livro` : tr`← Citações da página`} onClose={() => { setTouched(null); setQueue(null); }} />
+                  onGo={go} onChoose={(c, here) => { setTouched({ ...ofCitation(book!, c), ...(here && { mark: touched.mark, under: true }) }); setQueue(null); }}
+                  onTurn={(under) => setTouched({ ...touched, under })} onNote={noteBeside} divided={!!beside}
+                  close={beside && !side ? tr`← Segunda vista` : alone || !side ? tr`Fechar` : side === 'search' ? tr`← Busca` : tab === 'marks' ? tr`← Destaques` : tab === 'codes' ? tr`← Códigos` : lists.current.cited.everywhere ? tr`← Citações do livro` : tr`← Citações da página`} onClose={() => { setTouched(null); setQueue(null); }} />
               : panel === 'search' ? <Search book={book!} finder={search} kept={lists} current={found} onGo={(range) => { setFound(range); visit(...range[0]); }} />
               : panel === 'zotero' ? <Zotero book={shelved.id} />
               : panel === 'measures' ? <Measures opened={opened} drawn={drawn.current} onClose={() => setSide(null)} />
@@ -644,7 +696,7 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
               )
               : <CitedList here={here} title={epub ? tr`Neste trecho` : tr`Nesta página`} citations={citations} kept={lists} doubts={doubts.length} asked={ours(requests).filter((r) => !r.withdrawn).length} lost={lost} late={late} onCheck={() => check(doubts.map((c) => c.id), 0)}
                   onChoose={(c, going) => { setTouched(ofCitation(book!, c)); if (going) visit(c.start_page || c.page_num, c.start_page ? c.start_pos : null); }} />}
-            </div>
+            </div>}
           </aside>
         )}
       </div>
@@ -653,12 +705,14 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
         uses={async (key) => new Set([...(await marksWith(key)), ...[...states].filter(([, s]) => hasUnder(s.tags, key)).map(([k]) => `${shelved.id}/${k}`)]).size}
         onEdit={editCodes} />}
       {box === 'view' && <View epub={epub} theme={theme} zoom={zoom} onTheme={(t) => { setTheme(t); setSetting('theme', t).catch(() => {}); }} onZoom={enlarge} onClose={() => setBox(null)}
+        divided={!!beside} onDivide={book ? () => (beside ? unite() : divide({ note: null, target: spot() }, null)) : undefined}
         onFocus={() => { setBox(null); turnAlone(); setNotice(tr`A barra volta com um toque fora do texto`); }} onMeasures={() => { setBox(null); show('measures'); }} />}
       {box === 'goto' && <Goto book={book} epub={epub} count={count} from={spot()} counting={counting} zoom={zoom} onCounting={setCounting} onGo={look} onZoom={enlarge} onClose={() => setBox(null)} />}
     </div>
   );
 }
 
+const targetOf = (at: [page: number, offset: number] | undefined): Target | null => (at ? { page: at[0], offset: at[1] } : null);
 const ofCitation = (book: Book, c: Said): Touched => ({ citations: [c], note: book.notes.find((n) => n.id === c.note_id) ?? null, mark: null });
 
 type MarkChange = Partial<Pick<Mark, 'kind' | 'color' | 'comment'>> | null;
@@ -700,16 +754,29 @@ function MarkForm({ mark, stuck, coding, writing, onChange }: { mark: Mark; stuc
 }
 
 const NONE: never[] = [];
-function Detail({ book, touched: { citations, note, mark: markKey }, changes, coding, writing, same: alike, queue, onWish, onResize, onMark, onGo, onChoose, close, onClose }: { /** What the button that lets go of it says. */ close: string; same: number; queue: { at: number; of: number; onStep: (by: number) => void } | null; onWish: (c: Said, want: Wish | null, everywhere: boolean) => void; onResize: (c: Said, range: null) => void; book: Book; touched: Touched; changes: Map<string, Change>; coding: Coding; /** The highlight whose comment takes the focus. */ writing: RefObject<string>; onMark: (key: string, change: MarkChange) => void; onGo: (page: number, offset: number | null) => void; onChoose: (c: Said) => void; onClose: () => void }) {
+function Detail({ book, touched, changes, coding, writing, same: alike, queue, onWish, onResize, onMark, onGo, onChoose, onTurn, onNote, divided, close, onClose }: { /** To the highlight, or to what is under it. */ onTurn: (under: boolean) => void; /** Shows the note in the second view. */ onNote: (note: Note) => void; divided: boolean; /** What the button that lets go of it says. */ close: string; same: number; queue: { at: number; of: number; onStep: (by: number) => void } | null; onWish: (c: Said, want: Wish | null, everywhere: boolean) => void; onResize: (c: Said, range: null) => void; book: Book; touched: Touched; changes: Map<string, Change>; coding: Coding; /** The highlight whose comment takes the focus. */ writing: RefObject<string>; onMark: (key: string, change: MarkChange) => void; onGo: (page: number, offset: number | null) => void; onChoose: (c: Said, /** It is one of those that were touched. */ here: boolean) => void; onClose: () => void }) {
+  const { citations, note, mark: markKey } = touched;
+  const [both, marked] = [hasBoth(touched), markIn(touched) !== null];
   const mark = markKey === null ? null : findMark(book.contents, markKey);
   const change = markKey === null ? undefined : changes.get(markKey);
   const one = citations.length === 1 ? citations[0] : null;
   const same = one ? book.citations.filter((c) => c.id !== one.id && !c.gone && citedKey(c) === citedKey(one)) : [];
   const passage = one && passageOf(one);
+  const from = note && calledFrom(note, citations);
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2 [&_.btn]:!py-2 [&_.btn]:!text-sm">
-        <button className="btn" onClick={onClose}>{close}</button>
+      <div className={`flex items-center gap-2 [&_.btn]:!py-2 [&_.btn]:!text-sm ${both ? 'sticky -top-4 z-10 -mx-4 -mt-4 px-4 py-2 bg-card border-b border-line' : ''}`}>
+        <button className={`btn ${both ? 'min-w-10 min-h-10' : ''}`} aria-label={close} onClick={onClose}>{!both ? close : close.startsWith('←') ? '←' : '✕'}</button>
+        {both && (
+          <div className="flex-1 min-w-0 flex gap-1" role="group" aria-label={tr`O que há neste lugar`}>
+            {[false, true].map((under) => (
+              <button key={String(under)} className={`tab flex-1 min-w-0 min-h-10 !px-2 text-sm flex items-center justify-center gap-2 border border-line ${under === marked ? '' : 'bg-raised !text-white !border-accent'}`} aria-pressed={under !== marked} onClick={() => onTurn(under)}>
+                <span aria-hidden className={`w-3 shrink-0 ${under ? 'border-b-2 border-[#338ced]' : 'h-3 rounded-full'}`} style={under ? undefined : { background: mark?.color }} />
+                <span className="truncate">{!under ? tr`Destaque` : !citations.length ? tr`Nota` : citations.length === 1 ? tr`Citação` : tr`${citations.length} citações`}</span>
+              </button>
+            ))}
+          </div>
+        )}
         {queue && (
           <>
             <span className="flex-1 text-center text-xs text-muted tabular-nums" data-queue>{tr`${queue.at + 1} de ${queue.of}`}</span>
@@ -718,18 +785,24 @@ function Detail({ book, touched: { citations, note, mark: markKey }, changes, co
           </>
         )}
       </div>
-      {mark && <MarkForm key={mark.key} mark={mark} stuck={change && isStuck(change) ? change : undefined} coding={coding} writing={writing} onChange={(what) => onMark(mark.key, what)} />}
-      {markKey !== null && !mark && <p className="text-sm text-muted">{tr`Destaque excluído.`}</p>}
-      {citations.map((c) => <button key={c.id} className="row block w-full text-left" disabled={!!one} onClick={() => onChoose(c)}><Cited c={c} /></button>)}
+      {/* What is not seen stays as it is, also what was being written in it. */}
+      {markKey !== null && <div hidden={!marked}>
+        {mark ? <MarkForm key={mark.key} mark={mark} stuck={change && isStuck(change) ? change : undefined} coding={coding} writing={writing} onChange={(what) => onMark(mark.key, what)} />
+          : <p className="text-sm text-muted">{tr`Destaque excluído.`}</p>}
+      </div>}
+      <div className="space-y-4" hidden={marked}>
+      {citations.map((c) => <button key={c.id} className="row block w-full text-left" disabled={!!one} onClick={() => onChoose(c, true)}><Cited c={c} /></button>)}
       {one && <Correct key={one.id} citation={one} same={alike} citations={book.citations} library={book.library ?? NONE} onWish={(want, everywhere) => onWish(one, want, everywhere)} />}
       {note && (
         <section>
-          <p className="text-xs text-muted">{tr`Nota ${note.number}`}</p>
+          <p className="text-xs text-muted">{noteLabel(note)}</p>
           <p className="text-sm leading-relaxed whitespace-pre-line break-words">{note.text}</p>
           {!citations.length && <p className="text-xs text-muted mt-1">{tr`Nenhuma citação reconhecida nesta nota.`}</p>}
-          <div className="flex gap-2 mt-2">
-            {note.marker_page > 0 && <button className="btn !py-2 !text-sm" onClick={() => onGo(note.marker_page, note.marker_start)}>{tr`Ver a chamada`}</button>}
-            <button className="btn !py-2 !text-sm" onClick={() => onGo(...beginningOf(note))}>{tr`Ver a nota`}</button>
+          {(!from || from.guessed) && <p className="text-xs text-muted mt-1">{from ? tr`Esta nota não tem chamada no texto. O Cotejo deduziu o trecho pelo que ela diz e pela ordem das notas.` : tr`Não se sabe a que lugar do texto esta nota se refere: a chamada dela não foi encontrada.`}</p>}
+          <div className="flex flex-wrap gap-2 mt-2 [&_.btn]:!py-2 [&_.btn]:!text-sm">
+            {from && <button className="btn" onClick={() => onGo(...from.at)}>{from.guessed ? tr`Ver o trecho` : tr`Ver a chamada`}</button>}
+            <button className="btn" onClick={() => (divided ? onNote(note) : onGo(...beginningOf(note)))}>{tr`Ver a nota`}</button>
+            {!divided && <button className="btn" onClick={() => onNote(note)}>{tr`Dividir a tela`}</button>}
           </div>
         </section>
       )}
@@ -738,10 +811,9 @@ function Detail({ book, touched: { citations, note, mark: markKey }, changes, co
           <p className="text-xs text-muted">{tr`Trecho`}</p>
           <p className="quote">{one.quote_passage}</p>
           {one.resized && <p className="text-sm mt-1" role="status">{tr`Você mudou este trecho.`} <span className="text-muted">{one.resized.theirs ? tr`Foi em outro aparelho.` : tr`O Cotejo ainda vai receber.`}</span></p>}
-          {passage && !one.gone && (one.made || !!one.origins?.length) && !mark && <p className="text-xs text-muted mt-1">{tr`Arraste as alças, na página, para mudar onde ele começa e termina.`}</p>}
+          {passage && !one.gone && (one.made || !!one.origins?.length) && <p className="text-xs text-muted mt-1">{tr`Arraste as alças, na página, para mudar onde ele começa e termina.`}</p>}
           <div className="flex flex-wrap gap-2 mt-2 [&_.btn]:!py-2 [&_.btn]:!text-sm">
-            {passage && <button className="btn" onClick={() => onGo(...passage[0])}>{tr`Ver o trecho`}</button>}
-            {passage && !one.gone && (one.made || !!one.origins?.length) && mark && <button className="btn" onClick={() => { onChoose(one); onGo(...passage[0]); }}>{tr`Ajustar o trecho`}</button>}
+            {passage && !from?.guessed && <button className="btn" onClick={() => onGo(...passage[0])}>{tr`Ver o trecho`}</button>}
             {one.resized && <button className="btn" onClick={() => onResize(one, null)}>{tr`Voltar ao trecho de antes`}</button>}
           </div>
         </section>
@@ -750,10 +822,11 @@ function Detail({ book, touched: { citations, note, mark: markKey }, changes, co
         <section>
           <p className="text-xs text-muted mb-1">{same.length === 1 ? tr`A mesma obra, mais uma vez` : tr`A mesma obra, mais ${same.length} vezes`}</p>
           <div className="flex flex-wrap gap-2">
-            {same.slice(0, 40).map((c) => <button key={c.id} className="btn !py-2 !text-sm" onClick={() => { onChoose(c); onGo(c.start_page || c.page_num, c.start_page ? c.start_pos : null); }}>{pageLabel(c)}</button>)}
+            {same.slice(0, 40).map((c) => <button key={c.id} className="btn !py-2 !text-sm" onClick={() => { onChoose(c, false); onGo(c.start_page || c.page_num, c.start_page ? c.start_pos : null); }}>{pageLabel(c)}</button>)}
           </div>
         </section>
       )}
+      </div>
     </div>
   );
 }
