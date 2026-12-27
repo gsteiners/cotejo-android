@@ -12,7 +12,7 @@ from pathlib import Path
 import cotejo  # noqa: F401, first: it is what lets the others be found
 from tests import corpus, files  # before `app`, as it says where the database is
 from app import db
-from app.services import tablet_requests
+from app.services import highlights, reviewing, tablet_requests
 
 import koofr
 import send
@@ -273,6 +273,21 @@ class TestDevices(KoofrCase):
         self.assertEqual(self.apply(), (1, [(reject["id"], "choose")], [confirm["id"]]))
         self.assertEqual(self.cited("Ana Prado")["review"], "confirmed")
         self.assertEqual({c["id"]: c["review"] for c in self.work()["citations"] if c["cited_author_name"] != "Ana Prado"}, others)
+
+    def test_what_is_said_of_the_old_highlights_goes_with_the_rest(self):
+        def kept(name, minute, **said):
+            marks = [{"book": "x", "key": key, "kept": what, "at": f"2026-03-01T{at}:00.000Z"} for key, (what, at) in said.items()]
+            Fake.files[name] = json.dumps({"format": 1, "at": f"2026-03-01T10:{minute:02}:00Z", "requests": [], "kept": marks}).encode()
+
+        self.asked("pedidos-0000000c.json", 1)  # of a reader that does not know of them
+        self.assertNotIn("kept", self.look()["requests"])
+        kept("pedidos-0000000a.json", 2, OLDMARK1=(True, "10:00"), OLDMARK2=(True, "12:00"))
+        kept("pedidos-0000000f.json", 3, OLDMARK1=(False, "11:00"), OLDMARK2=(False, "11:00"))
+        said = tablet_requests.understood(self.look()["requests"])
+        self.assertEqual({k["key"]: k["kept"] for k in said["kept"]}, {"OLDMARK1": False, "OLDMARK2": True})
+        with db.db_session() as conn:
+            highlights.review_as_said(conn, said["kept"])
+            self.assertEqual([reviewing.get(conn, f"OLDMARK{n}")[1] for n in (1, 2)], [0, 1])
 
     def test_two_that_agree_are_done_once(self):
         both = [self.ask("confirm", "Ana Prado"), self.ask("confirm", "Ana Prado")]

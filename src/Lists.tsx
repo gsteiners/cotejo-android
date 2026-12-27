@@ -1,6 +1,7 @@
 import { ReactNode, RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import type { Book } from './book';
 import { Code, allCodes, isCode, isEssential, keyOf, pathOf } from './codes';
+import { useConfirm } from './Confirm';
 import { Asked } from './Correct';
 import { many, number as n, tr } from './lang';
 import { CropPicture } from './CropPicture';
@@ -113,15 +114,16 @@ export function Search({ book, finder, kept, current, onGo }: { book: Book; find
 const SEVERAL = '//'; // in the list to choose from: no code has this key
 const KINDS: Record<string, string> = { underline: tr`sublinhado`, note: tr`nota na página`, text: tr`texto na página`, image: tr`recorte`, ink: tr`desenho` };
 
-export function MarkList({ book, crops, codes, coding, kept, onChoose, onCode, onCopy }: { book: Book; /** None in an EPUB. */ crops: Crops | null; codes: Code[]; /** To put codes on those that are chosen. */ coding: Coding; kept: RefObject<Kept>; onChoose: (key: string, page: number, offset: number | null, box?: Crop['box']) => void; /** Opens a code, to be changed; undefined when they cannot be. */ onCode?: (key: string) => void; onCopy: (text: string) => void }) {
+export function MarkList({ book, crops, codes, coding, kept, onChoose, onCode, onCopy, onReview, onEssential, onKeep, onDelete }: { /** Goes over these, one after the other. */ onReview: (keys: string[]) => void; onEssential: (keys: string[], on: boolean) => void; /** The old ones stay as they are. */ onKeep: (keys: string[]) => void; onDelete: (keys: string[]) => void; book: Book; /** None in an EPUB. */ crops: Crops | null; codes: Code[]; /** To put codes on those that are chosen. */ coding: Coding; kept: RefObject<Kept>; onChoose: (key: string, page: number, offset: number | null, box?: Crop['box']) => void; /** Opens a code, to be changed; undefined when they cannot be. */ onCode?: (key: string) => void; onCopy: (text: string) => void }) {
   const [asked, ask] = useAsked(kept, 'marks');
-  const all = useMemo(() => marksOf(book.contents), [book.contents]);
+  const all = useMemo(() => marksOf(book.contents, book.review), [book.contents, book.review]);
   const colors = useMemo(() => { const own = new Set(all.map((l) => l.mark.color)); return [...COLORS.filter(([c]) => own.delete(c)), ...[...own].map((c): [string, string] => [c, tr`cor ${c}`])]; }, [all]);
   const essential = useMemo(() => all.filter((l) => isEssential(l.mark.tags)).length, [all]);
+  const [todo, fresh] = useMemo(() => [all.filter((l) => l.standing === 'todo'), all.filter((l) => l.standing === 'new')], [all]);
   const chosen = useMemo(() => codes.filter((c) => asked.codes.includes(c.key)), [codes, asked.codes]);
   const used = useMemo(() => allCodes([...all.flatMap((l) => l.mark.tags.filter(isCode)), ...chosen.map((c) => c.tag)]), [all, chosen]); // also one that came from the tree and nothing here has
   // What nothing has any more is not asked, as the list no longer shows it to be turned off.
-  const filter: MarkFilter = { said: asked.said, commented: asked.commented, essential: asked.essential, colors: asked.colors.filter((c) => colors.some(([o]) => o === c)), codes: asked.codes.filter((c) => c === NO_CODE || used.some((t) => keyOf(t) === c)) };
+  const filter: MarkFilter = { said: asked.said, commented: asked.commented, essential: asked.essential, standing: asked.standing, colors: asked.colors.filter((c) => colors.some(([o]) => o === c)), codes: asked.codes.filter((c) => c === NO_CODE || used.some((t) => keyOf(t) === c)) };
   const found = useMemo(() => filterMarks(all, filter), [all, JSON.stringify(filter)]);
   const [one] = filter.codes.length === 1 ? chosen : [];
   const { picking } = asked;
@@ -133,6 +135,17 @@ export function MarkList({ book, crops, codes, coding, kept, onChoose, onCode, o
   const away = picking ? picked.length - here.filter((key) => among.has(key)).length : 0;
   const whole = here.length > 0 && picked.length - away === here.length;
   const pick = (picked: string[], picking = true) => ask({ picked, picking, shown: asked.shown });
+  const [question, confirm] = useConfirm();
+  /** Does something to those that are chosen, which are then let go of. */
+  const act = (what: (keys: string[]) => void, keys = picked) => { what(keys); pick([]); };
+  const starred = picked.length > 0 && picked.every((key) => isEssential(free.get(key)!));
+  const stay = picking ? todo.flatMap(({ mark }) => (among.has(mark.key) ? mark.key : [])) : [];
+  const removeAll = async () => {
+    const [n, coded] = [picked.length, picked.filter((key) => free.get(key)!.some(isCode)).length];
+    if (await confirm({ title: n === 1 ? tr`Excluir o destaque selecionado?` : tr`Excluir os ${n} destaques selecionados?`, said: [...(coded ? [many(coded, tr`deles tem código.`, tr`deles têm códigos.`)] : []), tr`Eles saem também do Zotero, no próximo envio. Dá para desfazer de uma vez.`], yes: tr`Excluir`, danger: true })) act(onDelete);
+  };
+  /** Those to go over among what the list shows or, if there is none there, all of the book. */
+  const queue = found.some((l) => l.standing === 'todo') ? found.filter((l) => l.standing === 'todo') : todo;
   /** The highlights whose codes are being chosen: a code may take them out of the list, as with *Sem código*, but not from here. */
   const [coded, setCoded] = useState<{ keys: string[]; changed: boolean } | null>(null);
   if (!all.length && !chosen.length) return <p className="text-sm text-muted">{tr`Este livro ainda não tem destaques. Segure o dedo sobre uma palavra, ou risque com a caneta, para escolher um trecho.`}</p>;
@@ -159,7 +172,10 @@ export function MarkList({ book, crops, codes, coding, kept, onChoose, onCode, o
         <Chip on={filter.commented} onClick={() => ask({ commented: !filter.commented })}>{tr`Com comentário`}</Chip>
         {/* When it is on and none is left, it stays to be turned off. */}
         {(essential > 0 || filter.essential) && <Chip on={filter.essential} onClick={() => ask({ essential: !filter.essential })}><span className="inline-flex items-center gap-1.5"><Star full={filter.essential} />{tr`Só essenciais`} · {n(essential)}</span></Chip>}
+        {(todo.length > 0 || filter.standing === 'todo') && <Chip on={filter.standing === 'todo'} onClick={() => ask({ standing: filter.standing === 'todo' ? '' : 'todo' })}>{tr`A rever`} · {n(todo.length)}</Chip>}
+        {((book.review?.old.size && fresh.length > 0) || filter.standing === 'new') && <Chip on={filter.standing === 'new'} onClick={() => ask({ standing: filter.standing === 'new' ? '' : 'new' })}>{tr`Novos`} · {n(fresh.length)}</Chip>}
       </div>
+      {todo.length > 0 && !picking && <button className="btn btn-primary !text-sm min-h-11 w-full mt-3" onClick={() => onReview(queue.map((l) => l.mark.key))}>{queue.length === todo.length ? tr`Rever um a um` : tr`Rever um a um estes ${queue.length}`}</button>}
       {filter.codes.length > 1 && (
         <ul className="flex flex-wrap gap-2 mt-3" aria-label={tr`Com qualquer destes códigos`}>
           {filter.codes.map((key) => {
@@ -193,15 +209,21 @@ export function MarkList({ book, crops, codes, coding, kept, onChoose, onCode, o
           <p className="grow text-sm" data-picked-marks={picked.length} aria-live="polite">{!picked.length ? tr`Toque nos destaques` : many(picked.length, tr`selecionado`, tr`selecionados`)}{away > 0 && <span className="text-muted"> · {tr`${n(away)} fora desta lista`}</span>}</p>
           <div className="flex grow justify-end gap-2">
             {(here.length > 0 || picked.length > 0) && <button className="btn" onClick={() => pick(whole || !here.length ? [] : [...new Set([...picked, ...here])])}>{whole || !here.length ? tr`Nenhum` : tr`Todos`}</button>}
-            <button className="btn btn-primary" disabled={!picked.length} onClick={() => setCoded({ keys: picked, changed: false })}>{tr`Códigos…`}</button>
             <button className="btn" aria-label={tr`Terminar a seleção`} onClick={() => pick([], false)}>✕</button>
+          </div>
+          <div className={`w-full grid gap-2 ${todo.length ? 'grid-cols-2' : 'grid-cols-3'}`}>
+            <button className="btn btn-primary" disabled={!picked.length} onClick={() => setCoded({ keys: picked, changed: false })}>{tr`Códigos…`}</button>
+            <button className="btn inline-flex items-center justify-center gap-1.5" aria-pressed={starred} disabled={!picked.length} onClick={() => act((keys) => onEssential(keys, !starred))}><Star full={starred} />{tr`Essencial`}</button>
+            {todo.length > 0 && <button className="btn" disabled={!stay.length} onClick={() => act(onKeep, stay)}>{tr`Manter assim`}{stay.length > 0 && stay.length < picked.length && ` · ${n(stay.length)}`}</button>}
+            <button className="btn btn-danger" disabled={!picked.length} onClick={removeAll}>{tr`Excluir`}</button>
           </div>
         </div>
       )}
+      {question}
       {/* Once they have a code they are let go of, so that the next ones may be chosen. */}
       {coded && <Picker marks={coded.keys.flatMap((key) => (free.has(key) ? { key, tags: free.get(key)! } : []))} coding={{ ...coding, onCode: (keys, tag, on) => { setCoded({ ...coded, changed: true }); coding.onCode(keys, tag, on); } }}
         onClose={() => { setCoded(null); if (coded.changed) pick([]); }} />}
-      {found.slice(0, asked.shown).map(({ mark, page, offset }) => {
+      {found.slice(0, asked.shown).map(({ mark, page, offset, standing }) => {
         const own = [...new Map(mark.tags.filter(isCode).map((t) => [keyOf(t), t])).values()];
         const box = isCrop(mark) ? mark.boxes?.[0] : undefined;
         const on = picking && among.has(mark.key);
@@ -210,7 +232,7 @@ export function MarkList({ book, crops, codes, coding, kept, onChoose, onCode, o
             onClick={() => (picking ? pick(on ? picked.filter((k) => k !== mark.key) : [...picked, mark.key]) : onChoose(mark.key, page, offset, box))}>
             {picking && <span aria-hidden className={`mt-0.5 w-5 h-5 shrink-0 rounded border text-sm leading-[18px] text-center ${on ? 'bg-accent border-accent text-page' : 'border-muted'}`}>{on && '✓'}</span>}
             <span className="block flex-1 min-w-0 border-l-4 pl-3 space-y-1" style={{ borderColor: mark.color }}>
-              <span className="block text-xs text-muted">{[isEssential(mark.tags) && tr`★ essencial`, labelAt(book, page, offset ?? 0), KINDS[mark.kind], mark.embedded && tr`dentro do PDF`].filter(Boolean).join(' · ')}</span>
+              <span className="block text-xs text-muted">{[isEssential(mark.tags) && tr`★ essencial`, labelAt(book, page, offset ?? 0), KINDS[mark.kind], mark.embedded && tr`dentro do PDF`, standing === 'todo' && tr`a rever`].filter(Boolean).join(' · ')}</span>
               {mark.text && <span className="quote break-words line-clamp-4">{mark.text}</span>}
               {box && crops && <CropPicture key={`${page}|${box}`} crops={crops} crop={{ page, box }} tall="6rem" />}
               {mark.comment.trim() && <span className="text-sm text-muted whitespace-pre-line break-words line-clamp-3">{mark.comment.trim()}</span>}

@@ -10,7 +10,7 @@ from unittest import mock
 import cotejo  # noqa: F401, first: it is what lets the others be found
 from tests import corpus, files  # before `app`, as it says where the database is
 from app import db
-from app.services import epub_address
+from app.services import epub_address, reviewing
 
 import bundle
 from tests.test_citations import footnoted
@@ -79,6 +79,25 @@ class TestPackage(ReaderCase):
             conn.execute("ALTER TABLE away RENAME TO tablet_requests")
             self.assertEqual((data["answered"], [w for w in data["library"] if not w[4]]), ([], []))
             self.assertTrue(data["library"])
+
+    def test_it_says_which_highlights_are_old_only_when_the_day_was_chosen(self):
+        with db.db_session() as conn:
+            for key, tags, comment, embedded, day in (
+                ("OLDMARK2", "[]", "", 0, "2026-01-01"), ("OLDMARK1", '["cod: luz"]', "", 0, "2026-01-01"), ("INSIDE01", "[]", "", 1, "2026-01-01"), ("NEWMARK1", "[]", "", 0, "2026-12-20"),
+            ):
+                conn.execute(
+                    "INSERT INTO highlights (document_id, zotero_key, kind, text, color, comment, page_num, sort_index, position_json, tags_json, embedded) VALUES (?, ?, 'highlight', 'x', '#ffd400', ?, 1, '0', '{}', ?, ?)",
+                    (self.doc, key, comment, tags, embedded),
+                )
+                conn.execute("INSERT INTO highlight_reviews (zotero_key, added_at) VALUES (?, ?)", (key, f"{day} 10:00:00"))
+            self.assertFalse({"old", "kept"} & set(bundle.bundle(conn, self.id)))
+            reviewing.set_since(conn, "2026-12-01")
+            data = bundle.bundle(conn, self.id)
+            self.assertEqual((data["old"], data["kept"]), (["OLDMARK1", "OLDMARK2"], []))
+            reviewing.put(conn, "OLDMARK2", 0, 1, "2026-12-21T10:00:00.000Z")
+            reviewing.put(conn, "OLDMARK1", 0, 0, "2026-12-21T11:00:00.000Z")
+            data = bundle.bundle(conn, self.id)
+            self.assertEqual((data["old"], data["kept"]), (["OLDMARK1", "OLDMARK2"], [["OLDMARK1", 0, "2026-12-21T11:00:00.000Z"], ["OLDMARK2", 1, "2026-12-21T10:00:00.000Z"]]))
 
     def test_what_cannot_be_packed_is_explained(self):
         with db.db_session() as conn, self.assertRaisesRegex(ValueError, "não tem arquivo"):

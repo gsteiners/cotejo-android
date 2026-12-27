@@ -3,6 +3,7 @@ import type { Codebook } from './codes';
 import { Edit, Move, NewEdit, hasUnder, movedChange, movedState, movesOf } from './edits';
 import type { Koofr } from './koofr';
 import { tr } from './lang';
+import { KeptMark, Packed, joinedKept, keeping } from './old';
 import { Change, Saved, There, chosen, compared, isNothing, isUndone, merge, nextChange, settled } from './states';
 import { Request, joined } from './requests';
 import type { Order } from './shelf';
@@ -40,6 +41,8 @@ export interface Shelved {
   made?: string;
   /** The requests that Cotejo had dealt with by then, of any device. Missing if the package came before the reader kept this. */
   answered?: string[];
+  /** What the package has of the old highlights, and which of those had something done to them that says that they were gone over. Missing if it does not tell them apart, or came before the reader kept this. */
+  review?: Packed & { over: string[] };
   /** When Zotero was last asked about this book: in whose library, and the version it had then. `missing` is that the PDF is not there. */
   zotero?: { library: string; version: number; at: string; missing?: boolean };
 }
@@ -49,7 +52,7 @@ export interface Account { key: string; user: string; name: string; writes: bool
 
 let opening: Promise<IDBDatabase> | undefined;
 const database = () => opening ??= new Promise<IDBDatabase>((resolve, reject) => {
-  const request = indexedDB.open(NAME, 3);
+  const request = indexedDB.open(NAME, 4);
   // A new version of the program only adds here: what is there may not have been sent to Zotero yet.
   request.onupgradeneeded = ({ oldVersion }) => {
     if (oldVersion < 1) {
@@ -59,6 +62,7 @@ const database = () => opening ??= new Promise<IDBDatabase>((resolve, reject) =>
     }
     if (oldVersion < 2) request.result.createObjectStore('zotero', { keyPath: ['book', 'key'] });
     if (oldVersion < 3) request.result.createObjectStore('requests', { keyPath: ['book', 'id'] });
+    if (oldVersion < 4) request.result.createObjectStore('kept', { keyPath: ['book', 'key'] });
   };
   request.onsuccess = () => {
     request.result.onversionchange = () => { request.result.close(); opening = undefined; };
@@ -67,7 +71,7 @@ const database = () => opening ??= new Promise<IDBDatabase>((resolve, reject) =>
   request.onerror = () => { opening = undefined; reject(request.error); };
 });
 
-type Store = 'books' | 'changes' | 'settings' | 'zotero' | 'requests';
+type Store = 'books' | 'changes' | 'settings' | 'zotero' | 'requests' | 'kept';
 async function read<T>(store: Store, what: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   const request = what((await database()).transaction(store).objectStore(store));
   return new Promise((resolve, reject) => { request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
@@ -90,6 +94,7 @@ export const updateBook = (id: string, fields: Partial<Shelved>) => write('books
 });
 
 const ofBook = (book: string) => IDBKeyRange.bound([book], [book, []]);
+export const allThere = () => read<There[]>('zotero', (s) => s.getAll());
 export const allChanges = () => read<Change[]>('changes', (s) => s.getAll());
 /** What was done here to a book, and how Zotero had it, as they are at one moment. */
 export async function kept(book: string): Promise<{ changes: Change[]; there: There[] }> {
@@ -345,6 +350,42 @@ export async function takeRequests(theirs: Request[]): Promise<string[]> {
   return changed;
 }
 
+// --------------------------------------------------------------------------- old highlights that stay as they are
+
+export const allKept = () => read<KeptMark[]>('kept', (s) => s.getAll());
+export const keptOf = (book: string) => read<KeptMark[]>('kept', (s) => s.getAll(ofBook(book)));
+/** Changes what is kept of a book, as it is at that moment, and gives it as it was left. */
+async function changeKept(book: string, work: (old: KeptMark[]) => KeptMark[]): Promise<KeptMark[]> {
+  const change = (await database()).transaction('kept', 'readwrite', { durability: 'strict' });
+  const end = ended(change);
+  const store = change.objectStore('kept');
+  const old = await got<KeptMark[]>(store.getAll(ofBook(book)));
+  const next = work(old);
+  old.filter((m) => !next.some((n) => n.key === m.key)).forEach((m) => store.delete([book, m.key]));
+  next.filter((n) => !old.includes(n)).forEach((n) => store.put(n));
+  await end;
+  return next;
+}
+/** The user says of some highlights that they stay as they are, or no longer. */
+export const keepAsIs = (book: string, packed: Packed, marks: { key: string; kept: boolean }[]) => changeKept(book, (old) => {
+  const now = keeping(old, packed, book, marks);
+  return [...old.filter((m) => !now.some((n) => n.key === m.key)), ...now];
+});
+/** What a package knows is not said any more. */
+export const forgetKept = (book: string, packed: Packed) => changeKept(book, (old) => joinedKept(old, [], packed));
+/** Takes what the other devices say, and gives the books where something changed. What is of a book that is not here is heard again when it is. */
+export async function takeKept(theirs: KeptMark[]): Promise<string[]> {
+  const changed: string[] = [];
+  for (const { id, review = {} } of await allBooks()) {
+    const said = theirs.filter((m) => m.book === id);
+    if (!said.length) continue;
+    let before: KeptMark[] = [];
+    const now = await changeKept(id, (old) => joinedKept(before = old, said, review));
+    if (now.length !== before.length || now.some((m) => !before.includes(m))) changed.push(id);
+  }
+  return changed;
+}
+
 /** `reading` is the book that is open, `copied` when the last safety copy was made, `recent` the keys of the last codes used, `told` the last list of books that went to Koofr, `asked` the last requests, `device` which one of the user's devices this is, `theme` the paper that books are read on, `order` that of the books in the library, `edits` what was done to the codes and Zotero does not have, `awake` whether the screen stays on while a book is open, `share` how much of the screen the second view has, `hideEmpty` whether the tree of the codes shows only those the book has, and `remarks` whether the margin says where there are comments, which it does until the user says no. */
 interface Settings { reading: string; copied: string; account: Account; codebook: Codebook; edits: Edit[]; hideEmpty: boolean; remarks: boolean; recent: string[]; koofr: Koofr; told: string; asked: string; device: Device; theme: Theme; awake: boolean; share: number; order: Order; translateInto: Language }
 export const setting = <K extends keyof Settings>(name: K) => read<Settings[K] | undefined>('settings', (s) => s.get(name));
@@ -447,13 +488,13 @@ export async function idOf(pdf: File): Promise<string> {
 
 // --------------------------------------------------------------------------- safety copy
 
-interface Copy { program: typeof NAME; format: 1; at: string; books: Pick<Shelved, 'id' | 'title' | 'authors' | 'year' | 'pdfSize'>[]; changes: Change[]; requests?: Request[]; edits?: Edit[] }
+interface Copy { program: typeof NAME; format: 1; at: string; books: Pick<Shelved, 'id' | 'title' | 'authors' | 'year' | 'pdfSize'>[]; changes: Change[]; requests?: Request[]; kept?: KeptMark[]; edits?: Edit[] }
 
 /** Cotejo reads the requests of this same file, for who does not use Koofr. */
 export async function safetyCopy(): Promise<File> {
   const at = new Date().toISOString();
   const books = (await allBooks()).map(({ id, title, authors, year, pdfSize }) => ({ id, title, authors, year, pdfSize }));
-  const copy: Copy = { program: NAME, format: 1, at, books, changes: await allChanges(), requests: await leaving(), edits: await setting('edits') };
+  const copy: Copy = { program: NAME, format: 1, at, books, changes: await allChanges(), requests: await leaving(), kept: (await allKept()).filter((m) => !m.theirs), edits: await setting('edits') };
   return new File([JSON.stringify(copy)], tr`cópia do leitor ${at.slice(0, 16).replace('T', ' ').replace(':', 'h')}.json`, { type: 'application/json' });
 }
 
@@ -472,8 +513,11 @@ export async function restore(file: File): Promise<number> {
   const [asked, known] = [new Set(ours(all).map((r) => r.book)), new Set(all.map((r) => r.id))]; // one that another device says is here already, as it is now
   const requests = (copy.requests ?? []).filter((r) => !asked.has(r.book) && !known.has(r.id));
   await write('requests', (s) => requests.forEach((r) => s.put(r)));
+  const said = new Map((await allKept()).map((m) => [`${m.book}/${m.key}`, m.at]));
+  const marks = (copy.kept ?? []).filter((m) => (said.get(`${m.book}/${m.key}`) ?? '') < m.at);
+  await write('kept', (s) => marks.forEach((m) => s.put(m)));
   // The same with the codes. What Zotero already had when the copy was made is not in it.
   const edits = (await setting('edits'))?.length ? [] : copy.edits ?? [];
   if (edits.length) await setSetting('edits', edits);
-  return newer.length + requests.filter((r) => !r.withdrawn).length + edits.length;
+  return newer.length + requests.filter((r) => !r.withdrawn).length + marks.length + edits.length;
 }

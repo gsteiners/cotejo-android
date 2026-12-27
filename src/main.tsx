@@ -34,16 +34,18 @@ import { Translation } from './Translation';
 import { restHidden } from './translator';
 import { LARGEST, SMALLEST, Theme, View } from './View';
 import { watchVersions } from './pwa';
-import { ALL_MARKS, NO_CODE, finder } from './search';
+import { KeptMark, Standing, nextToReview, oldOf, reviewOf, standing } from './old';
+import { ReviewBar } from './Review';
+import { ALL_MARKS, Listed, NO_CODE, finder, marksOf } from './search';
 import { readUntil } from './shelf';
 import { merge, nextChange } from './states';
 import { nowReading, startSync, syncSoon, watch } from './sync';
 import { Stuck, Zotero } from './Zotero';
-import { Change, KeptCodes, Saved, Shelved, There, addEdits, allBooks, allChanges, changeRequests, complete, fileOf, forgetAnswered, isStuck, isToSend, keepMarks, kept, keptCodes, marksWith, ours, requestsOf, setSetting, setting, takeBack, updateBook } from './store';
+import { Change, KeptCodes, Saved, Shelved, There, addEdits, allBooks, allChanges, changeRequests, complete, fileOf, forgetAnswered, forgetKept, isStuck, isToSend, keepAsIs, keepMarks, kept, keptCodes, keptOf, marksWith, ours, requestsOf, setSetting, setting, takeBack, updateBook } from './store';
 import { PDFDocumentProxy, openPdf } from './pdf';
 
 /** `doc` is null in an EPUB, whose text comes in the package. */
-interface Opened { file: File; doc: PDFDocumentProxy | null; count: number; book: Book | null; changes: Change[]; there: There[]; requests: Request[]; library: KeptCodes; shelved: Shelved; theme: Theme; hideEmpty: boolean; remarks: boolean; awake: boolean; share: number; warning: string; bytesRead: () => number; ms: number }
+interface Opened { file: File; doc: PDFDocumentProxy | null; count: number; book: Book | null; changes: Change[]; there: There[]; requests: Request[]; said: KeptMark[]; library: KeptCodes; shelved: Shelved; theme: Theme; hideEmpty: boolean; remarks: boolean; awake: boolean; share: number; warning: string; bytesRead: () => number; ms: number }
 
 /** The clipboard proper may be refused. */
 async function copy(text: string) {
@@ -67,6 +69,7 @@ async function openShelved(shelved: Shelved): Promise<Opened> {
   if (book?.made) await complete(shelved.id, completed(book.contents, (await kept(shelved.id)).changes));
   // The same with requests that Cotejo had answered.
   const requests = await forgetAnswered(shelved.id, book?.answered);
+  const marks = book?.old ? await forgetKept(shelved.id, book) : await keptOf(shelved.id);
   const { changes, there } = await kept(shelved.id);
   const { doc, bytesRead } = shelved.epub ? { doc: null, bytesRead: () => 0 } : await openPdf(file, (e) => alert(tr`Não consegui ler o PDF: ${said(e)}. Feche o livro e abra-o de novo.`));
   if (doc && book && book.sizes.length !== doc.numPages) {
@@ -78,7 +81,7 @@ async function openShelved(shelved: Shelved): Promise<Opened> {
     book && book.file.size !== file.size && (doc ? tr`O PDF não é igual ao que o Cotejo leu. As marcas podem estar fora do lugar.` : tr`O EPUB não é igual ao que o Cotejo leu. Os destaques podem sair do lugar no Zotero.`),
     lost > 0 && (lost === 1 ? tr`Você mudou um destaque que não está mais neste pacote. O que você fez continua guardado, mas não aparece.` : tr`Você mudou ${lost} destaques que não estão mais neste pacote. O que você fez continua guardado, mas não aparece.`),
   ].filter(Boolean).join(' ');
-  return { file, doc, count: doc?.numPages ?? book!.contents.length, book, changes, there, requests, library: await keptCodes(), shelved, theme: (await setting('theme')) ?? 'white', hideEmpty: !!(await setting('hideEmpty')), remarks: (await setting('remarks')) ?? true, awake: !!(await setting('awake')), share: (await setting('share')) ?? 0.5, bytesRead, warning, ms: performance.now() - start };
+  return { file, doc, count: doc?.numPages ?? book!.contents.length, book, changes, there, requests, said: marks, library: await keptCodes(), shelved, theme: (await setting('theme')) ?? 'white', hideEmpty: !!(await setting('hideEmpty')), remarks: (await setting('remarks')) ?? true, awake: !!(await setting('awake')), share: (await setting('share')) ?? 0.5, bytesRead, warning, ms: performance.now() - start };
 }
 
 function App() {
@@ -93,7 +96,7 @@ function App() {
       const o = await openShelved(book);
       setOpened(o);
       // Only a book that did open is opened again by itself, or a broken one would close the way to the others.
-      await updateBook(book.id, { opened: new Date().toISOString(), pages: o.count });
+      await updateBook(book.id, { opened: new Date().toISOString(), pages: o.count, ...(o.book?.old && !book.review && { review: reviewOf(o.book) }) }); // the package may have come before the reader kept this
       await setSetting('reading', book.id);
     } catch (e) {
       setProblem(tr`Não consegui abrir “${book.title}”: ${said(e)}`);
@@ -129,7 +132,9 @@ const MAX_PASSAGE = 6000; // characters: that of a citation in Cotejo
  * was not there), or to the codes themselves. Of the citations it also says how it was left, as another device may have changed it since. Of this last, `back` is what does
  * the contrary when Zotero already has it, and `past` the steps before it, with the codes as they were called then.
  */
-type Step = { marks: { key: string; before: Saved | null; after: Saved | null }[]; what: string } | { of: Before; after: Before } | { made: number; was: Making | null; now: Making | null } | { edits: string[]; back: Parameters<OnEdit>[2]; past: Step[] };
+type Step = { marks: { key: string; before: Saved | null; after: Saved | null }[]; what: string } | { of: Before; after: Before } | { made: number; was: Making | null; now: Making | null } | { edits: string[]; back: Parameters<OnEdit>[2]; past: Step[] }
+  /** Some old highlights that stay as they are, or no longer. */
+  | { kept: string[]; on: boolean };
 /** What the panel shows: the lists of the book, each in its tab, or something else that a button of the bar opens. What is touched goes over any of them. */
 type Side = 'lists' | 'search' | 'zotero' | 'measures' | null;
 type Tab = 'cited' | 'marks' | /** Those same highlights, by their codes: it has no tab of its own. */ 'codes' | 'outline';
@@ -160,7 +165,10 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
     const { citations = [], notes, contents = [] } = opened.book ?? {};
     return withRequests(citations, names, requests, notes, (p) => textOf(contents, [p.start, p.end]) === p.text);
   }, [opened, names, requests]);
-  const book = useMemo(() => opened.book && { ...opened.book, contents: pages, citations }, [opened, pages, citations]);
+  /** What was said of the old highlights, here and in the other devices, over what the package has of them. */
+  const [saidKept, setSaidKept] = useState(opened.said);
+  const old = useMemo(() => oldOf(opened.book ?? {}, saidKept), [opened, saidKept]);
+  const book = useMemo(() => opened.book && { ...opened.book, contents: pages, citations, review: old }, [opened, pages, citations, old]);
   const tags = useMemo(() => [...new Set([...states.values()].flatMap((s) => s.tags))].filter(isCode).sort().join('\n'), [states]);
   const codes = useMemo(() => codesOf({ library: '', version: 0, at: '', hidden: false, ...applied(library.book ?? NO_CODES, library.edits) }, [...library.waiting, ...tags.split('\n')]), [library, tags]);
   /** The box of a code, or of a new one. */
@@ -214,6 +222,8 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
   }, [touchedThen, citations]);
   /** The doubtful citations being checked, one after the other, and which one it is. */
   const [queue, setQueue] = useState<{ ids: number[]; at: number } | null>(null);
+  /** The old highlights being gone over, one after the other: those there were when it began, the one of now, whether the panel shows it, and what was beside the pages. */
+  const [review, setReview] = useState<{ among: Set<string>; at: string; open: boolean; side: Side } | null>(null);
   const drawn = useRef<{ page: number; ms: number }[]>([]);
   /** Remembers where the reading is, to come back. */
   const spot = (): { page: number; offset: number | null } => {
@@ -281,7 +291,8 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
   if (cropping && touched) setCropping(false);
   /** Not in an EPUB, where Zotero has no areas, nor without a package, which is what says where things are in the file. */
   const mayCrop = !!doc && pages.some((p) => p.layout);
-  const panel = touched ? 'detail' : alone ? null : side;
+  const reviewing = !!review && markIn(touched) === review.at;
+  const panel = touched && !(reviewing && !review.open) ? 'detail' : alone ? null : side;
   const show = (which: Side) => { setSide(side === which ? null : which); setTouched(null); setQueue(null); };
   const showSearch = () => { lists.current.fresh = true; show('search'); };
   // What is read stays where it is on the glass when what is over it comes or goes: the bar or, on a screen that stands, the search.
@@ -368,6 +379,44 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
     setLibrary({ ...library, recent });
     setSetting('recent', recent).catch(() => {}); // the codes themselves are kept with the highlight
   };
+  /** Marks some highlights as essential, or no longer, or deletes them. It is one step, and only of those where it changes something. */
+  const star = (keys: string[], on: boolean) => {
+    const marks = keys.flatMap((key) => {
+      const before = states.get(key);
+      const tags = before && withEssential(before.tags, on);
+      return tags && tags !== before.tags ? [{ key, before, after: { ...before, tags } }] : [];
+    });
+    if (marks.length) changeMany(marks, 'essential', on ? many(marks.length, tr`destaque agora é essencial`, tr`destaques agora são essenciais`) : many(marks.length, tr`destaque deixou de ser essencial`, tr`destaques deixaram de ser essenciais`));
+  };
+  const removeMany = (keys: string[]) => {
+    const marks = keys.flatMap((key) => (states.has(key) ? [{ key, before: states.get(key)!, after: null }] : []));
+    if (marks.length) changeMany(marks, 'delete', many(marks.length, tr`destaque excluído`, tr`destaques excluídos`));
+  };
+  const changeMany = (marks: { key: string; before: Saved; after: Saved | null }[], what: string, said: string) => {
+    const step: Step = { marks, what };
+    setPast([...past, step]);
+    put(new Map(marks.map((m) => [m.key, m.after])));
+    setTold({ step, said });
+  };
+  const sayKept = async (keys: string[], on: boolean) => {
+    try {
+      setSaidKept(await keepAsIs(shelved.id, opened.book!, keys.map((key) => ({ key, kept: on }))));
+      setTrouble('');
+      sendSoon();
+      return true;
+    } catch (e) {
+      setTrouble(tr`Não consegui guardar o que você disse do destaque: ${said(e)}. Tente de novo.`);
+      return false;
+    }
+  };
+  /** Old highlights stay as they are, or are to be gone over again. It goes to Cotejo, and not to Zotero. */
+  const keep = async (keys: string[], on = true) => {
+    if (!keys.length || !await sayKept(keys, on)) return false;
+    const step: Step = { kept: keys, on };
+    setPast((past) => [...past, step]);
+    setTold({ step, said: on ? many(keys.length, tr`destaque fica como está`, tr`destaques ficam como estão`) : tr`De novo a rever` });
+    return true;
+  };
   /** Changes the codes themselves. It is of all the library: what each highlight had goes with it. */
   const editCodes: OnEdit = async (edits, said, back) => {
     const moves = edits.filter((e): e is Move => e.what === 'move');
@@ -417,6 +466,17 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
     const last = past.at(-1)!;
     setTold(null);
     if ('edits' in last) { undoCodes(last); return; }
+    if ('kept' in last) {
+      if (last.kept.some((key) => old!.kept.has(key) !== last.on)) {
+        setPast((past) => past.filter((s) => s !== last));
+        setNotice(tr`Isto mudou depois em outro aparelho, e não dá para desfazer aqui`);
+      } else sayKept(last.kept, !last.on).then((done) => {
+        if (!done) return;
+        setPast((past) => past.filter((s) => s !== last));
+        if (review && last.kept.length === 1) setReturning(last.kept[0]);
+      });
+      return;
+    }
     if ('of' in last ? changedSince(requests, last.after) : 'made' in last && JSON.stringify(makingOf(requests, last.made)) !== JSON.stringify(last.now)) {
       setPast((past) => past.filter((s) => s !== last));
       setNotice(tr`Isto mudou depois em outro aparelho, e não dá para desfazer aqui`);
@@ -436,6 +496,7 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
       return [[key, before && after && now ? merge(after, before, now)[0] : before]];
     })));
     setPast(past.slice(0, -1));
+    if (review && last.marks.length === 1) setReturning(last.marks[0].key);
   };
   const about = { book: shelved.id, about: { title: opened.book?.work.title ?? shelved.title, attachment: opened.book?.file.attachment ?? '', size: shelved.pdfSize } };
   /** What is seen comes from what was kept. */
@@ -604,11 +665,13 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
     const t = found && turned(touched, found);
     // With the screen divided, what comes from a note goes to it there. A highlight is still opened, over it.
     if (beside && t?.note && markIn(t) === null) return noteBeside(t.note);
+    if (reviewing && !t) return; // nor take from the screen the highlight that is being gone over
     const to = content && !t ? linkAt(content, x, y) : null;
     if (to) go(...to, true);
     // Where there is nothing at all. If something was touched before, this only lets go of it.
     else if (!t && !touched && !remarked && !(content && wordAt(content, x, y, EMPTY / scale))) turnAlone();
     setTouched(t);
+    pointed(t && markIn(t));
     setQueue(null);
     writing.current = '';
     if (!t || alone || side === 'search' || ((phone || beside) && !side)) return;
@@ -630,9 +693,58 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
   const blocked = !library.account ? '' : !library.book ? tr`Para mudar os códigos, sincronize antes uma vez com o Zotero.` : library.book.hidden ? tr`Para mudar os códigos, a sua chave precisa ler notas, onde estão as cores e os memos. Veja como resolver no painel Zotero.` : '';
   const coding: Coding = { codes, recent: library.recent, hidden: !!library.book?.hidden, onCode: code };
   const doubts = useMemo(() => citations.filter(doubtful), [citations]);
+  /** Where the highlights are, in the order of the book, while the old ones are gone over. One that was deleted is still there, for when that is undone. */
+  const inBook = useMemo(() => (review ? marksOf(pages, old) : []), [!review, pages, old]);
+  const places = useRef(new Map<string, Listed>());
+  for (const l of inBook) places.current.set(l.mark.key, l);
+  const todo = useMemo(() => new Set(inBook.filter((l) => l.standing === 'todo' && review!.among.has(l.mark.key)).map((l) => l.mark.key)), [inBook, review?.among]);
+  const goOver = (key: string, from = review!) => {
+    const { mark, page, offset } = places.current.get(key)!;
+    tapped.current = null;
+    writing.current = '';
+    setReview({ ...from, at: key, open: phone ? false : from.open });
+    setTouched({ citations: [], note: null, mark: key });
+    setQueue(null);
+    setTarget({ page, offset, box: isCrop(mark) ? mark.boxes?.[0] : undefined });
+  };
+  const beginReview = (keys: string[]) => {
+    const among = new Set(keys);
+    const order = marksOf(pages, old).filter((l) => among.has(l.mark.key));
+    for (const l of order) places.current.set(l.mark.key, l);
+    const first = order.find((l) => l.page >= page) ?? order[0]; // from where one is, as this may take many days
+    if (!first) return;
+    leave();
+    setTold(null);
+    goOver(first.mark.key, { among, at: '', open: !phone, side });
+    if (phone) setSide(null);
+  };
+  /** Another one was touched, or chosen in the list: if it is also to be gone over, it is the one of now. */
+  const pointed = (key: string | null) => { if (review && key && (key === review.at || todo.has(key))) setReview({ ...review, at: key, open: true }); };
+  const endReview = (said = '') => {
+    if (phone) setSide(review!.side);
+    setReview(null);
+    setTouched(null);
+    setPicking('');
+    if (said) setNotice(said);
+  };
+  /** The next one, when something was `done` to the one of now or it was left for later. */
+  const onward = (done: boolean) => {
+    const at = review!.at;
+    const next = nextToReview([...places.current.keys()].filter((k) => k === at || todo.has(k)).sort((a, b) => before(places.current.get(a)!, places.current.get(b)!)), todo, at);
+    if (next) goOver(next);
+    else endReview(done || !todo.has(at) ? tr`Não há mais nada a rever aqui` : tr`Só ficou este, que você pulou`);
+  };
+  /** The one that was brought back by undoing is seen again, when the pages have it. */
+  const [returning, setReturning] = useState('');
+  useEffect(() => {
+    if (!returning || !places.current.has(returning)) return;
+    setReturning('');
+    if (review && states.has(returning)) goOver(returning);
+  }, [returning, states, old]);
   const check = (ids: number[], at: number) => {
     const c = citations.find((o) => o.id === ids[at])!;
     if (!queue) leave();
+    setReview(null);
     setQueue({ ids, at });
     setTouched(ofCitation(book!, c));
     setTarget({ page: c.start_page || c.page_num, offset: c.start_page ? c.start_pos : null });
@@ -665,7 +777,7 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
   useEffect(() => {
     gone.current = false;
     const stop = watch((id) => { if (id === shelved.id) reload().catch(() => {}); else if (!id) loadCodes().catch(() => {}); });
-    const deaf = watchRequests((books) => { if (books.includes(shelved.id)) requestsOf(shelved.id).then((now) => { if (!gone.current) setRequests(now); }).catch(() => {}); });
+    const deaf = watchRequests((books) => { if (books.includes(shelved.id)) Promise.all([requestsOf(shelved.id), keptOf(shelved.id)]).then(([now, marks]) => { if (!gone.current) { setRequests(now); setSaidKept(marks); } }).catch(() => {}); });
     loadCodes().catch(() => {});
     nowReading(shelved.id);
     exchange().catch(() => {});
@@ -730,6 +842,10 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
             {cropping && <CropBar onCancel={() => setCropping(false)} />}
             {toast && !cropping && <Toast key={past.length} said={toast.said} onUndo={undo} onGone={() => setTold(null)}
               onCodes={toast.made ? () => { setTold(null); setPicking(toast.made!); } : undefined} onComment={toast.made ? () => comment(toast.made!) : undefined} />}
+            {review && !cropping && !touched?.making && <ReviewBar left={todo.size} away={!reviewing} done={!todo.has(review.at)}
+              onCodes={() => setPicking(review.at)} onEssential={() => { star([review.at], true); onward(true); }} onKeep={async () => { if (await keep([review.at])) onward(true); }}
+              onComment={() => { setReview({ ...review, open: true }); comment(review.at); }} onDelete={() => { removeMany([review.at]); onward(true); }}
+              onNext={() => onward(false)} onResume={() => (todo.has(review.at) ? goOver(review.at) : onward(true))} onEnd={() => endReview()} />}
           </div>
         </div>
         {beside && !panel && <Divider share={share} onShare={(to) => { setShare(to); setSetting('share', to).catch(() => {}); }} />}
@@ -754,7 +870,8 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
                   queue={queue && { ...queue, of: queue.ids.length, onStep: (by) => check(queue.ids, queue.at + by) }}
                   onGo={go} onChoose={(c, here) => { setTouched({ ...ofCitation(book!, c), ...(here && { mark: touched.mark, under: true }) }); setQueue(null); }}
                   onTurn={(under) => setTouched({ ...touched, under })} onNote={noteBeside} divided={!!beside}
-                  close={beside && !side ? tr`← Segunda vista` : alone || !side ? tr`Fechar` : side === 'search' ? tr`← Busca` : tab === 'marks' ? tr`← Destaques` : tab === 'codes' ? tr`← Códigos` : lists.current.cited.everywhere ? tr`← Citações do livro` : tr`← Citações da página`} onClose={() => { setTouched(null); setQueue(null); }} />
+                  close={beside && !side ? tr`← Segunda vista` : alone || !side ? tr`Fechar` : side === 'search' ? tr`← Busca` : tab === 'marks' ? tr`← Destaques` : tab === 'codes' ? tr`← Códigos` : lists.current.cited.everywhere ? tr`← Citações do livro` : tr`← Citações da página`} onClose={() => { if (reviewing) { setReview({ ...review, open: false }); return; } setTouched(null); setQueue(null); }}
+                  onKeep={(key, on) => keep([key], on)} />
               : panel === 'search' ? <Search book={book!} finder={search} kept={lists} current={found} onGo={(range) => { setFound(range); visit(...range[0]); }} />
               : panel === 'zotero' ? <Zotero book={shelved.id} />
               : panel === 'measures' ? <Measures opened={opened} drawn={drawn.current} onClose={() => setSide(null)} />
@@ -762,7 +879,8 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
               : tab === 'marks' || tab === 'codes' ? (
                 <>
                   <MarkViews codes={tab === 'codes'} onCodes={(on) => setTab(on ? 'codes' : 'marks')} />
-                  {tab === 'marks' ? <MarkList book={book!} crops={crops} codes={codes} coding={coding} kept={lists} onChoose={(key, page, offset, box) => { setTouched({ citations: [], note: null, mark: key }); visit(page, offset, box); }}
+                  {tab === 'marks' ? <MarkList book={book!} crops={crops} codes={codes} coding={coding} kept={lists} onChoose={(key, page, offset, box) => { setTouched({ citations: [], note: null, mark: key }); pointed(key); visit(page, offset, box); }}
+                      onReview={beginReview} onEssential={star} onKeep={keep} onDelete={removeMany}
                       onCode={blocked ? undefined : (key) => setCoded({ key })} onCopy={(text) => copy(text).then((done) => setNotice(done ? tr`Destaques copiados` : tr`Não consegui copiar os destaques`))} />
                     : <Catalogue book={book!} codes={codes} kept={lists} hide={hideEmpty} blocked={blocked} waiting={library.edits.length} onOpen={setCoded}
                       onHide={(hide) => { setHideEmpty(hide); setSetting('hideEmpty', hide).catch(() => {}); }}
@@ -775,7 +893,7 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
           </aside>
         )}
       </div>
-      {states.has(picking) && <Picker marks={[{ key: picking, tags: states.get(picking)!.tags }]} coding={coding} onClose={() => setPicking('')} />}
+      {states.has(picking) && <Picker marks={[{ key: picking, tags: states.get(picking)!.tags }]} coding={coding} onClose={() => { setPicking(''); if (reviewing && picking === review.at && states.get(picking)!.tags.some(isCode)) onward(true); }} />}
       {coded && <CodeBox key={JSON.stringify(coded)} of={coded} codes={codes} onOpen={setCoded} onClose={() => setCoded(null)}
         uses={async (key) => new Set([...(await marksWith(key)), ...[...states].filter(([, s]) => hasUnder(s.tags, key)).map(([k]) => `${shelved.id}/${k}`)]).size}
         onEdit={editCodes} />}
@@ -789,12 +907,14 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
   );
 }
 
+/** The order of the book, of two highlights in it. */
+const before = (a: Listed, b: Listed) => a.page - b.page || (a.offset ?? 1e9) - (b.offset ?? 1e9);
 const targetOf = (at: [page: number, offset: number] | undefined): Target | null => (at ? { page: at[0], offset: at[1] } : null);
 const ofCitation = (book: Book, c: Said): Touched => ({ citations: [c], note: book.notes.find((n) => n.id === c.note_id) ?? null, mark: null });
 
 type MarkChange = Partial<Pick<Mark, 'kind' | 'color' | 'comment' | 'tags'>> | null;
 
-function MarkForm({ mark, picture, stuck, coding, writing, onChange }: { mark: Mark; /** That of a crop. */ picture: ReactNode; stuck: Change | undefined; coding: Coding; writing: RefObject<string>; onChange: (change: MarkChange) => void }) {
+function MarkForm({ mark, picture, stuck, coding, writing, standing, onKeep, onChange }: { mark: Mark; /** Whether it is an old one still to go over, or one that was said to stay as it is. */ standing: Standing | 'kept'; onKeep: (on: boolean) => void; /** That of a crop. */ picture: ReactNode; stuck: Change | undefined; coding: Coding; writing: RefObject<string>; onChange: (change: MarkChange) => void }) {
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { // each time, as it may be open already
     if (writing.current !== mark.key) return;
@@ -814,7 +934,7 @@ function MarkForm({ mark, picture, stuck, coding, writing, onChange }: { mark: M
     <section className="border-l-4 pl-3 space-y-2" style={{ borderColor: mark.color }}>
       {/* At the top, so that it is seen also on a phone that lies down. */}
       <div className="flex items-center gap-2">
-        <p className="flex-1 min-w-0 break-words text-xs text-muted">{isCrop(mark) ? tr`Seu recorte` : tr`Seu destaque`}{others.length ? ` · ${others.join(', ')}` : ''}</p>
+        <p className="flex-1 min-w-0 break-words text-xs text-muted">{isCrop(mark) ? tr`Seu recorte` : tr`Seu destaque`}{standing === 'todo' ? ` · ${tr`a rever`}` : standing === 'kept' ? ` · ${tr`mantido na revisão`}` : ''}{others.length ? ` · ${others.join(', ')}` : ''}</p>
         <button className={`btn !text-sm min-h-10 !px-3 shrink-0 inline-flex items-center gap-1.5 ${essential ? '!border-accent !text-white' : ''}`} aria-pressed={essential} onClick={() => onChange({ tags: withEssential(mark.tags, !essential) })}><Star full={essential} />{tr`Essencial`}</button>
       </div>
       {picture}
@@ -829,6 +949,7 @@ function MarkForm({ mark, picture, stuck, coding, writing, onChange }: { mark: M
       <MarkCodes mark={mark.key} tags={mark.tags} coding={coding} />
       <textarea ref={field} className="field !text-base" rows={3} aria-label={tr`Comentário`} placeholder={tr`Comentário`} value={mark.comment} onChange={(e) => onChange({ comment: e.target.value })} />
       <div className="flex flex-wrap gap-2">
+        {(standing === 'todo' || standing === 'kept') && <button className="btn !py-2.5 !text-sm" onClick={() => onKeep(standing === 'todo')}>{standing === 'todo' ? tr`Manter assim` : tr`Pôr a rever`}</button>}
         {onText(mark) && <button className="btn !py-2.5 !text-sm" onClick={() => onChange({ kind: mark.kind === 'underline' ? 'highlight' : 'underline' })}>{mark.kind === 'underline' ? tr`Trocar por destaque` : tr`Trocar por sublinhado`}</button>}
         <button className="btn btn-danger !py-2.5 !text-sm" onClick={() => onChange(null)}>{tr`Excluir`}</button>
       </div>
@@ -850,7 +971,7 @@ function CropShown({ crops, crop }: { crops: Crops; crop: Crop }) {
 }
 
 const NONE: never[] = [];
-function Detail({ book, crops, touched, changes, coding, writing, same: alike, queue, onWish, onResize, onMark, onGo, onChoose, onTurn, onNote, divided, close, onClose }: { /** To the highlight, or to what is under it. */ onTurn: (under: boolean) => void; /** Shows the note in the second view. */ onNote: (note: Note) => void; divided: boolean; /** What the button that lets go of it says. */ close: string; same: number; queue: { at: number; of: number; onStep: (by: number) => void } | null; onWish: (c: Said, want: Wish | null, everywhere: boolean) => void; onResize: (c: Said, range: null) => void; book: Book; /** None in an EPUB. */ crops: Crops | null; touched: Touched; changes: Map<string, Change>; coding: Coding; /** The highlight whose comment takes the focus. */ writing: RefObject<string>; onMark: (key: string, change: MarkChange) => void; onGo: (page: number, offset: number | null) => void; onChoose: (c: Said, /** It is one of those that were touched. */ here: boolean) => void; onClose: () => void }) {
+function Detail({ book, crops, touched, changes, coding, writing, same: alike, queue, onWish, onResize, onMark, onKeep, onGo, onChoose, onTurn, onNote, divided, close, onClose }: { /** To the highlight, or to what is under it. */ onTurn: (under: boolean) => void; /** Shows the note in the second view. */ onNote: (note: Note) => void; divided: boolean; /** What the button that lets go of it says. */ close: string; same: number; queue: { at: number; of: number; onStep: (by: number) => void } | null; onWish: (c: Said, want: Wish | null, everywhere: boolean) => void; onResize: (c: Said, range: null) => void; book: Book; /** None in an EPUB. */ crops: Crops | null; touched: Touched; changes: Map<string, Change>; coding: Coding; /** The highlight whose comment takes the focus. */ writing: RefObject<string>; onMark: (key: string, change: MarkChange) => void; onKeep: (key: string, on: boolean) => void; onGo: (page: number, offset: number | null) => void; onChoose: (c: Said, /** It is one of those that were touched. */ here: boolean) => void; onClose: () => void }) {
   const { citations, note, mark: markKey } = touched;
   const [both, marked] = [hasBoth(touched), markIn(touched) !== null];
   const mark = markKey === null ? null : findMark(book.contents, markKey);
@@ -884,7 +1005,8 @@ function Detail({ book, crops, touched, changes, coding, writing, same: alike, q
       </div>
       {/* What is not seen stays as it is, also what was being written in it. */}
       {markKey !== null && <div hidden={!marked}>
-        {mark ? <MarkForm key={mark.key} mark={mark} picture={crop && <CropShown key={[crop.page, ...crop.box].join('|')} crops={crops!} crop={crop} />} stuck={change && isStuck(change) ? change : undefined} coding={coding} writing={writing} onChange={(what) => onMark(mark.key, what)} />
+        {mark ? <MarkForm key={mark.key} mark={mark} picture={crop && <CropShown key={[crop.page, ...crop.box].join('|')} crops={crops!} crop={crop} />} stuck={change && isStuck(change) ? change : undefined} coding={coding} writing={writing} onChange={(what) => onMark(mark.key, what)}
+            standing={book.review?.kept.has(mark.key) ? 'kept' : standing(mark, book.review ?? null)} onKeep={(on) => onKeep(mark.key, on)} />
           : <p className="text-sm text-muted">{tr`Destaque excluído.`}</p>}
       </div>}
       <div className="space-y-4" hidden={marked}>

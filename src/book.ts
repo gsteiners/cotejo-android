@@ -2,15 +2,16 @@ import { tr } from './lang';
 import type { Look, Citation, Note, OutlineEntry, PageContent } from './types';
 import type { Addresses } from './address';
 import { keyed } from './marks';
+import type { Old, Packed } from './old';
 import type { Picture } from './pictures';
 import type { Listed, Said } from './requests';
 import { Range, boxesOf, highlightsAt, markerOf, onPage, whatIsAt, wordAt } from './text';
 
 /** What `FORMAT` 2 has of a highlight and 1 did not: how it is in Zotero. One inside the PDF itself (`embedded`) cannot be changed, as Zotero would undo it. */
 interface InZotero { key: string; embedded: boolean; label: string; sort: string; position: string }
-type Packed = PageContent['highlights'][number] & { tags: string[] } & Partial<InZotero>;
+type PackedMark = PageContent['highlights'][number] & { tags: string[] } & Partial<InZotero>;
 /** `key` says which highlight it is, also in the next package of the same book: see `keyed` in marks.ts. */
-export type Mark = Packed & { key: string };
+export type Mark = PackedMark & { key: string };
 /** What `FORMAT` 2 has of a page and 1 did not, to say where a passage is as Zotero does. An EPUB (`FORMAT` 3) has no sizes and no `matrix`: see `address`. */
 interface Layout {
   height: number;
@@ -28,7 +29,7 @@ interface Layout {
 }
 /** `address` is of an EPUB: what gives the places of Zotero, or null where no highlight can be made; `pictures` and `look`, too, and not in the first packages. */
 export type Page = Omit<PageContent, 'highlights'> & { highlights: Mark[]; layout?: Layout; address?: Addresses | null; pictures?: Picture[]; look?: Look };
-type PackedPage = { page_num: number; printed_page: string; text: string; highlights: Packed[]; words?: PageContent['words']; format?: PageContent['format']; address?: Addresses | null; pictures?: Picture[]; look?: Look } & Partial<Layout>;
+type PackedPage = { page_num: number; printed_page: string; text: string; highlights: PackedMark[]; words?: PageContent['words']; format?: PageContent['format']; address?: Addresses | null; pictures?: Picture[]; look?: Look } & Partial<Layout>;
 
 /** What `backend/app/services/tablet.py` of Cotejo writes. */
 interface Bundle {
@@ -46,6 +47,9 @@ interface Bundle {
   /** The works of Cotejo and of Zotero, to say which one is cited, and the requests of the tablet that Cotejo has dealt with. Not in the first packages of `FORMAT` 2. */
   library?: Listed[];
   answered?: string[];
+  /** Which highlights are old, and which of them stay as they are: see `Packed`. */
+  old?: Packed['old'];
+  kept?: Packed['kept'];
 }
 
 export interface Book extends Omit<Bundle, 'pages' | 'citations'> {
@@ -54,6 +58,8 @@ export interface Book extends Omit<Bundle, 'pages' | 'citations'> {
   sizes: { width: number; height: number; label: string }[];
   /** One per page, or none for a PDF opened alone. */
   contents: Page[];
+  /** The old highlights, with what was said of them since the package was made. Only in the reader, and if they are told apart. */
+  review?: Old | null;
 }
 /** Whether it is an EPUB: its pages are the files of the book, usually chapters. */
 export const isEpub = (book: Pick<Bundle, 'format'> | null) => book?.format === 3;

@@ -9,6 +9,9 @@ package has their keys and how they are in Zotero, and what `highlights._in_pdf`
 It also says what is wrong in the citations, by requests that Cotejo carries out (`services/tablet_requests.py` there). For that, the package
 has the works that may be the one cited, and the requests that Cotejo has already dealt with.
 
+If the user chose the day when the new readings began (`services/reviewing.py` there), it says which highlights are from before it, `old`, and which of
+those were said to stay as they are, `kept`, for the tablet to go over the rest. What Zotero has says the rest of it: a code, a comment, the star.
+
 An EPUB is text, and has no words with boxes: its pages, each a file of the book, say how the text is formatted, what gives the places of
 Zotero (`addresses.py`), how the book wants it to look (`looks.py`) and where the pictures are in the file (`pictures.py`).
 """
@@ -23,7 +26,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import cotejo  # noqa: F401, first: it is what lets `app` be found
 from app import db
-from app.services import zotero
+from app.services import reviewing, zotero
 from app.services.documents import resolve_document
 from app.services.epub import page_of_cfi
 from app.services.highlights import place_on
@@ -60,6 +63,25 @@ def answered(conn: sqlite3.Connection, work_id: int) -> List[str]:
     if not conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'tablet_requests'").fetchone():
         return []
     return [r[0] for r in conn.execute("SELECT id FROM tablet_requests WHERE work_id = ? AND outcome != '' ORDER BY id", (work_id,))]
+
+
+def reviewed(conn: sqlite3.Connection, marks: List[sqlite3.Row]) -> Dict[str, Any]:
+    """
+    `old`, the keys of the old highlights that may be gone over; `kept`, those of which the user said to keep them as they are or, with 0, no longer,
+    and when, for the tablet to forget what it had said before. Nothing, if the day was not chosen: then a package is as it always was.
+    """
+    before = reviewing.limit(conn)
+    if not before:
+        return {}
+    keys = json.dumps([h["zotero_key"] for h in marks])
+    rows = conn.execute(
+        f"SELECT h.zotero_key, h.embedded, h.comment, h.tags_json, {reviewing.COLUMNS}, COALESCE(r.kept_at, '') AS kept_at FROM highlights h {reviewing.JOIN} "
+        "WHERE h.zotero_key IN (SELECT value FROM json_each(?)) ORDER BY h.zotero_key", (keys,)
+    ).fetchall()
+    return {
+        "old": [r["zotero_key"] for r in rows if reviewing.standing(r, before) in ("todo", "done")],
+        "kept": [[r["zotero_key"], r["kept"], r["kept_at"]] for r in rows if r["kept"] or r["kept_at"]],
+    }
 
 
 def bundle(conn: sqlite3.Connection, work_id: int) -> Dict[str, Any]:
@@ -127,6 +149,7 @@ def bundle(conn: sqlite3.Connection, work_id: int) -> Dict[str, Any]:
         ],
         "library": library(conn, work_id),
         "answered": answered(conn, work_id),
+        **reviewed(conn, marks),
     }
 
 

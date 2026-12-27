@@ -150,7 +150,7 @@ test('on a phone, what is done with those chosen stays on the screen, high enoug
       await wait(300);
       await b.shot(`selecting-phone-${width}`);
       const all = await b.run<{ inside: boolean; height: number }[]>(`[...document.querySelectorAll('[aria-label="Destaques selecionados"] button')].map((e) => { const [r, p] = [e, document.querySelector('aside')].map((e) => e.getBoundingClientRect()); return { inside: r.top >= p.top && r.bottom <= p.bottom && r.left >= p.left && r.right <= p.right, height: r.height }; })`);
-      expect(all).toHaveLength(3);
+      expect(all).toHaveLength(5);
       for (const { inside, height } of all) expect([inside, height >= 40]).toEqual([true, true]);
     }
   } finally {

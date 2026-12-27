@@ -3,6 +3,7 @@ import type { Book, Mark, Page } from './book';
 import { isCode, isEssential, keyOf, pathOf } from './codes';
 import { tr } from './lang';
 import { isCrop, printedAt } from './marks';
+import { Old, Standing, standing } from './old';
 import { Said, doubtful } from './requests';
 import { markerOf, onPage } from './text';
 import { pageLabel } from './types';
@@ -118,28 +119,29 @@ export const noteAt = (page: Page, offset: number) =>
 // --------------------------------------------------------------------------- the highlights
 
 /** A highlight in the list of them, and where to go to see it. */
-export interface Listed { mark: Mark; page: number; offset: number | null; plain: string }
+export interface Listed { mark: Mark; page: number; offset: number | null; plain: string; /** Whether it is old and still to go over, or new, in a book where these are told apart. */ standing: Standing }
 
 /** The highlights of a book in the order of reading, each once, although one may be on two pages. */
-export function marksOf(pages: Page[]): Listed[] {
+export function marksOf(pages: Page[], old: Old | null = null): Listed[] {
   const seen = new Set<string>();
   return pages.flatMap((page) => {
     const here = page.highlights.filter((m) => !seen.has(m.key) && seen.add(m.key)).map((mark): Listed => {
       const top = Math.min(...(mark.boxes ?? []).map((b) => b[1]));
       // A drawing or a picture is at no place of the text: it goes with the line beside it.
-      return { mark, page: page.page_num, offset: mark.start ?? page.words.find((w) => w[5] > top)?.[0] ?? null, plain: plain(`${mark.text} ${mark.comment}`) };
+      return { mark, page: page.page_num, offset: mark.start ?? page.words.find((w) => w[5] > top)?.[0] ?? null, plain: plain(`${mark.text} ${mark.comment}`), standing: standing(mark, old) };
     });
     return here.sort((a, b) => (a.offset ?? Infinity) - (b.offset ?? Infinity) || 0);
   });
 }
 
 /** What is asked of the highlights. `codes` are the keys of some, each with those under it, or `NO_CODE`: a highlight needs one of them. No colours, or no codes, are all of them. */
-export interface MarkFilter { said: string; colors: string[]; codes: string[]; commented: boolean; essential: boolean }
+export interface MarkFilter { said: string; colors: string[]; codes: string[]; commented: boolean; essential: boolean; /** Only the old ones still to go over, or only the new ones. */ standing: '' | 'todo' | 'new' }
 export const NO_CODE = '/';
-export const ALL_MARKS: MarkFilter = { said: '', colors: [], codes: [], commented: false, essential: false };
-export function filterMarks(all: Listed[], { said, colors, codes, commented, essential }: MarkFilter): Listed[] {
+export const ALL_MARKS: MarkFilter = { said: '', colors: [], codes: [], commented: false, essential: false, standing: '' };
+export function filterMarks(all: Listed[], { said, colors, codes, commented, essential, standing }: MarkFilter): Listed[] {
   const asked = plain(said);
-  return all.filter(({ mark, plain }) => {
+  return all.filter(({ mark, plain, standing: stands }) => {
+    if (standing && stands !== standing) return false;
     const own = mark.tags.filter(isCode).map(keyOf);
     return (!colors.length || colors.includes(mark.color)) && (!commented || !!mark.comment.trim()) && (!essential || isEssential(mark.tags)) && hasAll(plain, asked)
       && (!codes.length || codes.some((code) => (code === NO_CODE ? !own.length : own.some((c) => c === code || c.startsWith(`${code}/`)))));

@@ -76,7 +76,14 @@ def _asked(said: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     for r in (r for s in said for r in s["requests"]):
         if r["id"] not in requests or r.get("withdrawn"):
             requests[r["id"]] = r
-    return {"format": FORMAT, "at": max(s["at"] for s in said), "requests": list(requests.values())} if said else None
+    if not said:
+        return None
+    # What was said of the old highlights is apart: of the same one, the last word counts.
+    kept: Dict[str, Dict[str, Any]] = {}
+    for k in (k for s in said for k in s.get("kept", ())):
+        if k["key"] not in kept or k["at"] > kept[k["key"]]["at"]:
+            kept[k["key"]] = k
+    return {"format": FORMAT, "at": max(s["at"] for s in said), "requests": list(requests.values()), **({"kept": list(kept.values())} if kept else {})}
 
 
 class Shelf:
