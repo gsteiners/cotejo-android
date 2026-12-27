@@ -37,6 +37,20 @@ test('one page at a time, but one on the screen does not wait for one that is no
   expect(began).toEqual([5, 9, 10]);
 });
 
+test('a crop in the panel goes after the pages on the screen, and before the others', async () => {
+  const { ask, began } = drawing(300);
+  ask(5, near(1));
+  await wait(STAY.near + 60);
+  ask(90, { ...seen(), aside: true }); // it does not wait for the page that is not seen
+  await wait(STAY.seen + 60);
+  expect(began).toEqual([5, 90]);
+  ask(91, { ...seen(), aside: true }); ask(6, near(2)); ask(4, seen()); // nor does a page that is read wait for a crop
+  await wait(STAY.seen + 60);
+  expect(began).toEqual([5, 90, 4]);
+  await wait(900);
+  expect(began).toEqual([5, 90, 4, 91, 6]);
+});
+
 test('a page that comes to the screen passes ahead, and one that left it is not drawn', async () => {
   const { ask, began, stopped } = drawing(150);
   const [a, b, c] = [ask(1, seen()), ask(2, near(1)), ask(3, near(2))];

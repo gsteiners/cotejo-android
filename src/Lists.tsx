@@ -3,7 +3,9 @@ import type { Book } from './book';
 import { Code, allCodes, isCode, keyOf, pathOf } from './codes';
 import { Asked } from './Correct';
 import { many, number as n, tr } from './lang';
-import { COLORS } from './marks';
+import { CropPicture } from './CropPicture';
+import type { Crops } from './crops';
+import { COLORS, Crop, isCrop } from './marks';
 import { Dot, Path } from './Picker';
 import { Said, doubtful } from './requests';
 import { ALL_CITED, ALL_MARKS, CitedFilter, Finder, Hit, MarkFilter, NO_CODE, SHORTEST, around, asText, filterCited, filterMarks, inOrder, isPrimary, labelAt, lookedAtHere, marksOf, noteAt } from './search';
@@ -108,9 +110,9 @@ export function Search({ book, finder, kept, current, onGo }: { book: Book; find
 // --------------------------------------------------------------------------- the highlights
 
 const SEVERAL = '//'; // in the list to choose from: no code has this key
-const KINDS: Record<string, string> = { underline: tr`sublinhado`, note: tr`nota na página`, text: tr`texto na página`, image: tr`imagem`, ink: tr`desenho` };
+const KINDS: Record<string, string> = { underline: tr`sublinhado`, note: tr`nota na página`, text: tr`texto na página`, image: tr`recorte`, ink: tr`desenho` };
 
-export function MarkList({ book, codes, kept, onChoose, onCode, onCopy }: { book: Book; codes: Code[]; kept: RefObject<Kept>; onChoose: (key: string, page: number, offset: number | null) => void; /** Opens a code, to be changed; undefined when they cannot be. */ onCode?: (key: string) => void; onCopy: (text: string) => void }) {
+export function MarkList({ book, crops, codes, kept, onChoose, onCode, onCopy }: { book: Book; /** None in an EPUB. */ crops: Crops | null; codes: Code[]; kept: RefObject<Kept>; onChoose: (key: string, page: number, offset: number | null, box?: Crop['box']) => void; /** Opens a code, to be changed; undefined when they cannot be. */ onCode?: (key: string) => void; onCopy: (text: string) => void }) {
   const [asked, ask] = useAsked(kept, 'marks');
   const all = useMemo(() => marksOf(book.contents), [book.contents]);
   const colors = useMemo(() => { const own = new Set(all.map((l) => l.mark.color)); return [...COLORS.filter(([c]) => own.delete(c)), ...[...own].map((c): [string, string] => [c, tr`cor ${c}`])]; }, [all]);
@@ -172,11 +174,13 @@ export function MarkList({ book, codes, kept, onChoose, onCode, onCopy }: { book
       </div>
       {found.slice(0, asked.shown).map(({ mark, page, offset }) => {
         const own = [...new Map(mark.tags.filter(isCode).map((t) => [keyOf(t), t])).values()];
+        const box = isCrop(mark) ? mark.boxes?.[0] : undefined;
         return (
-          <button key={mark.key} data-listed={mark.key} className={ROW} onClick={() => onChoose(mark.key, page, offset)}>
+          <button key={mark.key} data-listed={mark.key} className={ROW} onClick={() => onChoose(mark.key, page, offset, box)}>
             <span className="block border-l-4 pl-3 space-y-1" style={{ borderColor: mark.color }}>
               <span className="block text-xs text-muted">{[labelAt(book, page, offset ?? 0), KINDS[mark.kind], mark.embedded && tr`dentro do PDF`].filter(Boolean).join(' · ')}</span>
               {mark.text && <span className="quote break-words line-clamp-4">{mark.text}</span>}
+              {box && crops && <CropPicture key={`${page}|${box}`} crops={crops} crop={{ page, box }} tall="6rem" />}
               {mark.comment.trim() && <span className="text-sm text-muted whitespace-pre-line break-words line-clamp-3">{mark.comment.trim()}</span>}
               {own.length > 0 && (
                 <span className="flex flex-wrap gap-1.5">

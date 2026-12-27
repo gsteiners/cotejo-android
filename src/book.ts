@@ -64,6 +64,8 @@ export interface Touched {
   /** The one that was touched, or the only one that the citations come from. */
   note: Note | null;
   mark: string | null;
+  /** All the highlights at the place that was touched, in the order in which taps bring them. */
+  marks?: string[];
   /** With a highlight and something else in the same place, only one of them is dealt with at a time: this says that it is not the highlight. */
   under?: boolean;
   /** The passage of a citation that is being made, and then there is nothing else. */
@@ -74,11 +76,21 @@ export const hasBoth = (t: Touched) => t.mark !== null && (!!t.note || t.citatio
 /** The highlight that is being dealt with, if it is one. */
 export const markIn = (t: Touched | null) => (t && !(t.under && hasBoth(t)) ? t.mark : null);
 
-/** What a tap opens, by what was open. The highlight comes first, unless what was touched is the number of a note; touching there again brings what is under it, and then the highlight again. */
+/**
+ * What a tap opens, by what was open. The highlights come first, a crop before those that it covers, unless what was touched is the number of a
+ * note; touching there again brings the next highlight, then the note or the citations under them, and then the first one again.
+ */
 export function turned(before: Touched | null, t: Touched): Touched {
-  if (!hasBoth(t) || !before || before.mark !== t.mark) return t;
-  const same = t.note?.id === before.note?.id && t.citations.length === before.citations.length && t.citations.every((c, i) => c.id === before.citations[i].id);
-  return { ...t, under: !(markIn(before) === null && same) };
+  const { marks = [] } = t;
+  const at = before?.mark ? marks.indexOf(before.mark) : -1;
+  if (!before || at < 0) return t;
+  const under = hasBoth(t);
+  if (markIn(before) === null) {
+    const same = t.note?.id === before.note?.id && t.citations.length === before.citations.length && t.citations.every((c, i) => c.id === before.citations[i].id);
+    return under && !same ? { ...t, mark: before.mark, under } : { ...t, mark: marks[0], under: false };
+  }
+  if (at + 1 < marks.length && !t.under) return { ...t, mark: marks[at + 1], under: false };
+  return under ? { ...t, mark: before.mark, under } : { ...t, mark: marks[0] };
 }
 
 export async function openBook(file: Blob): Promise<Book> {
@@ -122,11 +134,12 @@ export function touch(book: Book, page: Page, x: number, y: number, reach: numbe
     }
   }
   const word = wordAt(page, x, y, 6);
-  const mark = (highlightsAt(page, word?.[0] ?? null, [x, y]) as Mark[])[0]?.key ?? null;
+  const marks = (highlightsAt(page, word?.[0] ?? null, [x, y]) as Mark[]).map((m) => m.key);
+  const mark = marks[0] ?? null;
   const what = near ? { note: near, called: best < reach / 3 } : word && whatIsAt(page, word[0], book.citations.filter((c) => !c.gone));
-  if (what && 'note' in what && what.note) return { note: what.note, citations: book.citations.filter((c) => c.note_id === what.note!.id), mark, under: what.called };
-  if (what && 'citations' in what && what.citations) return { note: noteFor(book, what.citations), citations: what.citations, mark };
-  return mark === null ? null : { note: null, citations: [], mark };
+  if (what && 'note' in what && what.note) return { note: what.note, citations: book.citations.filter((c) => c.note_id === what.note!.id), mark, marks, under: what.called };
+  if (what && 'citations' in what && what.citations) return { note: noteFor(book, what.citations), citations: what.citations, mark, marks };
+  return mark === null ? null : { note: null, citations: [], mark, marks };
 }
 
 /** Where a link of the book leads, when a finger touches one: its page and the place in the text. */

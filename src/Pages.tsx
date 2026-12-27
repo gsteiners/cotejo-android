@@ -7,13 +7,14 @@ import { Line } from './line';
 import { Closer, MARGIN, Scroller, Spot, Tap } from './Scroller';
 import type { Geometry, Gesture } from './Selection';
 import { Range, wordAt } from './text';
+import type { Box } from './marks';
 import { PDFDocumentProxy, draw, letGo } from './pdf';
 import { LARGEST, SMALLEST } from './View';
 
 const GAP = 12;
 export const EMPTY = 30; // pixels without a word around, three times fewer up and down: between two lines is still text
-/** With `top`, the place goes to the top of the screen, as a title does, and not a third of the way down. */
-export type Target = { page: number; offset: number | null; top?: boolean };
+/** With `top`, the place goes to the top of the screen, as a title does, and not a third of the way down. A crop is gone to by its `box`, as there may be no text there. */
+export type Target = { page: number; offset: number | null; top?: boolean; box?: Box };
 type Size = Book['sizes'][number];
 /** The zoom that makes the column at a place as wide as what is seen of the pages, `wide`. Without a place, the text of the page is taken as its column. */
 export function snug(content: Page | undefined, size: number, offset: number | null, wide: number) {
@@ -70,15 +71,16 @@ export function Pages({ doc, book, sizes, zoom, target, touched, found, start, o
   }, [sizes, width]);
   const scaleOf = (i: number) => width / sizes[i].width;
   const topOf = () => {
-    const { page, offset } = target!;
-    const word = offset == null ? null : book?.contents[page - 1].words.find((w) => w[1] > offset);
-    return tops[page - 1] + (word ? word[3] * scaleOf(page - 1) - (lead ?? view.height / 3) : -GAP);
+    const { page, offset, box } = target!;
+    const y = box?.[1] ?? (offset == null ? null : book?.contents[page - 1].words.find((w) => w[1] > offset)?.[3]);
+    return tops[page - 1] + (y == null ? -GAP : y * scaleOf(page - 1) - (lead ?? view.height / 3));
   };
   const acrossOf = (): [number, number] | null => {
-    const { page, offset } = target!;
+    const { page, offset, box } = target!;
+    const scale = scaleOf(page - 1);
+    if (box) return [box[0] * scale, box[2] * scale];
     const word = offset == null ? null : book?.contents[page - 1].words.find((w) => w[1] > offset);
     if (!word) return null;
-    const scale = scaleOf(page - 1);
     const column = columnAt(book!.contents[page - 1], word[2], (word[3] + word[5]) / 2)!;
     const [left, right] = (column[1] - column[0]) * scale + 2 * MARGIN <= view.width ? column : [word[2], word[4]];
     return [left * scale, right * scale];

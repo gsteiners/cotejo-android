@@ -85,6 +85,36 @@ export function layered(width: number, height: number, lines: number): Uint8Arra
     `<</Length ${draw.length}>>stream\n${draw}\nendstream`]);
 }
 
+/** A crop as a package has it, of a page that is not turned: a rectangle, from the top left corner. */
+export const crop = ([x0, y0, x1, y1]: number[], page = 1) => ({
+  kind: 'image', text: '', start: undefined, end: undefined, boxes: [[x0, y0, x1, y1]],
+  position: JSON.stringify({ pageIndex: page - 1, rects: [[x0, PAGE.height - y1, x1, PAGE.height - y0]] }),
+});
+
+/**
+ * Pages without text, turned by 0, 90, 180 and 270 degrees, of which only a part is shown (`CropBox`), and their package. Each has the same flag,
+ * red and green over blue and yellow in the file, with a crop over it.
+ */
+export function flags(): { file: Uint8Array; pack: Uint8Array } {
+  const [x0, y0, x1, y1] = [20, 30, 400, 590];
+  const [left, low, right, high] = [100, 300, 300, 430];
+  const [w, h] = [(right - left) / 2, (high - low) / 2];
+  const draw = [[1, 0, 0, left, low + h], [0, 1, 0, left + w, low + h], [0, 0, 1, left, low], [1, 1, 0, left + w, low]].map(([r, g, b, x, y]) => `${r} ${g} ${b} rg ${x} ${y} ${w} ${h} re f`).join('\n');
+  const turns = [0, 90, 180, 270];
+  const file = fileOf(['<</Type/Catalog/Pages 2 0 R>>', `<</Type/Pages/Count 4/Kids[${turns.map((_, i) => `${4 + i} 0 R`).join(' ')}]>>`, `<</Length ${draw.length}>>stream\n${draw}\nendstream`,
+    ...turns.map((turn) => `<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${PAGE.width} ${PAGE.height}]/CropBox[${x0} ${y0} ${x1} ${y1}]/Rotate ${turn}/Contents 3 0 R>>`)]);
+  const matrices = [[1, 0, 0, -1, -x0, y1], [0, 1, 1, 0, -y0, -x0], [-1, 0, 0, 1, x1, -y0], [0, -1, -1, 0, y1, x1]];
+  const pages = matrices.map((matrix, i) => {
+    const [a, b, c, d, e, f] = matrix;
+    const [p, q] = [[left * a + low * c + e, left * b + low * d + f], [right * a + high * c + e, right * b + high * d + f]];
+    const mark = { key: `FLAG000${i + 2}`, embedded: false, id: i + 1, kind: 'image', color: '#ff6666', comment: '', tags: [], text: '', label: String(i + 1), sort: `0000${i}|000000|00000`,
+      position: JSON.stringify({ pageIndex: i, rects: [[left, low, right, high]] }), boxes: [[Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1])]] };
+    return { page_num: i + 1, printed_page: String(i + 1), text: '', words: [], width: i % 2 ? y1 - y0 : x1 - x0, height: i % 2 ? x1 - x0 : y1 - y0, matrix, body: [0, 0], holes: [], markers: [], highlights: [mark] };
+  });
+  const work = { title: 'A Book of Flags', authors: 'Nobody', year: 2000 };
+  return { file, pack: gzipSync(new TextEncoder().encode(JSON.stringify({ format: 2, made: '2026-01-01T00:00:00Z', reading: 0, work, file: { size: file.length, attachment: 'FLAGS222' }, outline: [], pages, notes: [], citations: [] }))) };
+}
+
 /** Where some words of a line are, as Zotero writes it. */
 export function inZotero(page: number, line: number, first: number, last: number) {
   const said = linesOf(page)[line];

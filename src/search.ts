@@ -2,7 +2,7 @@
 import type { Book, Mark, Page } from './book';
 import { isCode, keyOf, pathOf } from './codes';
 import { tr } from './lang';
-import { printedAt } from './marks';
+import { isCrop, printedAt } from './marks';
 import { Said, doubtful } from './requests';
 import { markerOf, onPage } from './text';
 import { pageLabel } from './types';
@@ -149,7 +149,7 @@ export function filterMarks(all: Listed[], { said, colors, codes, commented }: M
 /** Highlights to be pasted somewhere else: each with its page, its codes and its comment. */
 export const asText = (book: Book, marks: Listed[]) => [`${[book.work.authors, book.work.title, book.work.year || ''].filter(Boolean).join(', ')}`, ...marks.map(({ mark, page, offset }) => {
   const codes = [...new Map(mark.tags.filter(isCode).map((t) => [keyOf(t), pathOf(t).split('/').join(' › ')])).values()];
-  return [`${mark.text ? `“${mark.text.replace(/\s+/g, ' ').trim()}”` : tr`(sem texto)`} (${[labelAt(book, page, offset ?? 0), codes.join('; ')].filter(Boolean).join('; ')})`, mark.comment.trim() && tr`Comentário: ${mark.comment.trim()}`].filter(Boolean).join('\n');
+  return [`${mark.text ? `“${mark.text.replace(/\s+/g, ' ').trim()}”` : isCrop(mark) ? tr`(recorte)` : tr`(sem texto)`} (${[labelAt(book, page, offset ?? 0), codes.join('; ')].filter(Boolean).join('; ')})`, mark.comment.trim() && tr`Comentário: ${mark.comment.trim()}`].filter(Boolean).join('\n');
 })].join('\n\n');
 
 // --------------------------------------------------------------------------- the citations

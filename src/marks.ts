@@ -15,7 +15,10 @@ const TEXT = ['highlight', 'underline'];
 export const onText = (m: Mark) => TEXT.includes(m.kind);
 
 type Stretch = [start: number, end: number];
-type Box = [x0: number, y0: number, x1: number, y1: number];
+export type Box = [x0: number, y0: number, x1: number, y1: number];
+/** A rectangle of a page of a PDF, which Zotero keeps as an image: it has no text, and its picture is that of the page. */
+export interface Crop { page: number; box: Box }
+export const isCrop = (m: Pick<Mark, 'kind'>) => m.kind === 'image';
 
 function without([start, end]: Stretch, holes: Stretch[]): Stretch[] {
   const kept: Stretch[] = [];
@@ -300,6 +303,12 @@ export function lostFrom(pages: Page[], changes: Map<string, Change>): Set<strin
 export function rangeOfMark(pages: Page[], key: string): Range | null {
   const on = pages.flatMap((page) => page.highlights.filter((m) => m.key === key && onText(m) && m.start != null).map((m) => ({ page: page.page_num, m })));
   return on.length ? [[on[0].page, on[0].m.start!], [on.at(-1)!.page, on.at(-1)!.m.end!]] : null;
+}
+
+/** Where the picture of a highlight is, if it is a crop. */
+export function cropOf(pages: Page[], key: string): Crop | null {
+  for (const page of pages) for (const m of page.highlights) if (m.key === key && isCrop(m) && m.boxes?.length) return { page: page.page_num, box: m.boxes[0] };
+  return null;
 }
 
 export const findMark = (pages: Page[], key: string) => {

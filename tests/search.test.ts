@@ -1,8 +1,8 @@
 // What the search and the filters find, as data. No browser.
 import { expect, test } from 'bun:test';
-import type { Mark, Page } from '../src/book';
+import { Book, Mark, Page, Touched, markIn, turned } from '../src/book';
 import type { Said } from '../src/requests';
-import { ALL_CITED, ALL_MARKS, NO_CODE, around, filterCited, filterMarks, finder, fold, inOrder, marksOf } from '../src/search';
+import { ALL_CITED, ALL_MARKS, NO_CODE, around, asText, filterCited, filterMarks, finder, fold, inOrder, marksOf } from '../src/search';
 
 const page = (page_num: number, text: string, more: object = {}) => ({ page_num, text, words: [], notes: [], highlights: [], format: null, ...more }) as unknown as Page;
 /** What was found, as it is in the text of the page. */
@@ -65,6 +65,26 @@ test('the highlights are in the order of reading, each once, and are filtered', 
   expect([keys({}), keys({ said: 'acao' }), keys({ said: 'cenario e' }), keys({ colors: ['#ff6666'] }), keys({ commented: true })]).toEqual(['ABCD', 'B', 'A', 'A', 'A']);
   expect([keys({ codes: ['luz'] }), keys({ codes: ['luz/lente'] }), keys({ codes: [NO_CODE] }), keys({ codes: ['luz'], said: 'acao' })]).toEqual(['BC', 'B', 'AD', 'B']);
   expect([keys({ codes: ['luz/lente', NO_CODE] }), keys({ codes: ['luz', 'luz/lente'] }), keys({ codes: ['terra'] })]).toEqual(['ABD', 'BC', '']);
+});
+
+test('what is copied says when it is a crop', () => {
+  const contents = [page(1, '', { layout: { printed_page: '7' }, highlights: [mark('A', { kind: 'image', boxes: [[0, 0, 9, 9]], comment: 'a planta' }), mark('B', { kind: 'ink' })] })];
+  const said = asText({ work: { title: 'Um livro' }, contents, sizes: [] } as unknown as Book, marksOf(contents));
+  expect(said).toBe('Um livro\n\n(recorte) (p. 7)\nComentário: a planta\n\n(sem texto) (p. 7)');
+});
+
+test('taps in one place go through the highlights, then what is under them, and begin again', () => {
+  const cited = [{ id: 1 }] as unknown as Said[];
+  const walk = (t: Touched, times: number, before: Touched | null = null) => Array.from({ length: times }, () => { before = turned(before, t); return markIn(before) ?? 'under'; });
+  const at = (marks: string[], citations: Said[] = [], under?: boolean): Touched => ({ note: null, citations, mark: marks[0] ?? null, marks, under });
+  expect(walk(at(['C', 'A', 'B'], cited), 5)).toEqual(['C', 'A', 'B', 'under', 'C']);
+  expect(walk(at(['C', 'A']), 3)).toEqual(['C', 'A', 'C']);
+  expect(walk(at(['A'], cited), 3)).toEqual(['A', 'under', 'A']);
+  expect(walk(at(['A']), 2)).toEqual(['A', 'A']);
+  expect(walk(at(['C', 'A'], cited, true), 3)).toEqual(['under', 'C', 'under']); // the number of a note
+  expect(walk(at(['C', 'B']), 2, at(['C', 'A']))).toEqual(['B', 'C']); // over another highlight of the same crop
+  expect(walk(at(['D']), 1, at(['C', 'A']))).toEqual(['D']);
+  expect(walk(at(['A'], cited), 1, { note: null, citations: [{ id: 2 }] as unknown as Said[], mark: 'A', under: true })).toEqual(['under']); // other citations
 });
 
 test('the citations are in the order of the book, and are filtered', () => {

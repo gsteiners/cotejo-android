@@ -204,6 +204,10 @@ export const EN: Record<string, string> = {
   'Diminuir a figura': 'Make the picture smaller',
   'Aumentar a figura': 'Make the picture larger',
 
+  // CropPicture.tsx
+  'Recorte da página': 'Crop of the page',
+  'Não consegui desenhar este recorte.': 'I could not draw this crop.',
+
   // Goto.tsx
   'Parte': 'Part',
   'Página impressa': 'Printed page',
@@ -324,7 +328,7 @@ export const EN: Record<string, string> = {
   'sublinhado': 'underline',
   'nota na página': 'note on the page',
   'texto na página': 'text on the page',
-  'imagem': 'image',
+  'recorte': 'crop',
   'desenho': 'drawing',
   'Este livro ainda não tem destaques. Segure o dedo sobre uma palavra, ou risque com a caneta, para escolher um trecho.': 'This book has no highlights yet. Hold your finger on a word, or draw over it with the pen, to choose a passage.',
   'Destaques do livro': 'Highlights of the book',
@@ -423,6 +427,8 @@ export const EN: Record<string, string> = {
   'A barra volta com um toque fora do texto': 'The bar comes back with a tap outside the text',
   'Este destaque está dentro do arquivo PDF, feito em outro programa, e não pode ser mudado aqui. No Zotero do computador, abra o PDF e use Arquivo → Importar anotações.': 'This highlight is inside the PDF file, made in another program, and cannot be changed here. In Zotero on the computer, open the PDF and use File → Import Annotations.',
   'Seu destaque': 'Your highlight',
+  'Seu recorte': 'Your crop',
+  'Ampliar o recorte': 'Enlarge the crop',
   'Mudar para {0}': 'Change to {0}',
   'Comentário': 'Comment',
   'Trocar por destaque': 'Change to highlight',
@@ -488,6 +494,7 @@ export const EN: Record<string, string> = {
 
   // search.ts
   '(sem texto)': '(no text)',
+  '(recorte)': '(crop)',
   'Comentário: {0}': 'Comment: {0}',
 
   // Selection.tsx
@@ -622,6 +629,7 @@ export const EN: Record<string, string> = {
   'Excluído.': 'Deleted.',
   'Sublinhado##tipo': 'Underline',
   'Destaque': 'Highlight',
+  'Recorte': 'Crop',
   'Sem comentário': 'No comment',
   'Deixar o destaque como está no Zotero?': 'Leave the highlight as it is in Zotero?',
   'O que você mudou nele aqui se perde.': 'What you changed in it here will be lost.',

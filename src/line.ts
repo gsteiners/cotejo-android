@@ -1,7 +1,7 @@
 /** The line of the pages to draw: what is on the screen goes first, whatever was asked before. It has no page, database or network. */
 
-/** `after` is how many pages it is after the one being read, or before it if negative. */
-export interface Turn { onScreen: boolean; after: number }
+/** `after` is how many pages it is after the one being read, or before it if negative. `aside` is the picture of a crop, which is seen but not read: the pages on the screen go before it. */
+export interface Turn { onScreen: boolean; after: number; aside?: boolean }
 /** Begins to draw, calls `done` when it ends, well or not, and gives what stops it. */
 type Draw = (done: () => void) => () => void;
 interface Asked { turn: Turn; since: number; draw: Draw; stop?: () => void }
@@ -10,14 +10,16 @@ interface Asked { turn: Turn; since: number; draw: Draw; stop?: () => void }
 export const STAY = { seen: 80, near: 350 };
 
 const ripe = ({ turn, since }: Asked) => since + (turn.onScreen ? STAY.seen : STAY.near);
+/** What is read, what is only seen, and what is not on the screen. */
+const tier = ({ turn: { onScreen, aside } }: Asked) => (!onScreen ? 2 : aside ? 1 : 0);
 /** The next pages are more likely to be read than those before. */
-const rank = ({ turn: { onScreen, after } }: Asked) => (onScreen ? 0 : 1e6) + (after < 0 ? 0.5 - after : after);
+const rank = (asked: Asked) => { const { after } = asked.turn; return tier(asked) * 1e6 + (after < 0 ? 0.5 - after : after); };
 
 export class Line {
   private waiting = new Set<Asked>();
   private drawing = new Set<Asked>();
   private timer: ReturnType<typeof setTimeout> | undefined;
-  /** When the reading went to another page, how long after the time before, and how long the last drawing took. */
+  /** When the reading went to another page, how long after the time before, and how long the last page took to draw. */
   private turned = -Infinity;
   private gap = Infinity;
   private took = 0;
@@ -58,17 +60,17 @@ export class Line {
   }
 
   private next() {
-    // One at a time, as the worker of pdf.js cannot leave an image halfway; but what is on the screen does not wait for what is not.
+    // One at a time, as the worker of pdf.js cannot leave an image halfway; but what is on the screen does not wait for what is not, nor a page for a crop.
     const busy = [...this.drawing];
     const first = [...this.waiting].sort((a, b) => rank(a) - rank(b))[0];
-    if (!first || busy.some((d) => d.turn.onScreen || !first.turn.onScreen)) return;
+    if (!first || busy.some((d) => tier(d) <= tier(first))) return;
     const now = performance.now();
     const left = Math.max(ripe(first), this.hurried()) - now;
     if (left > 0) return this.look(left);
     this.waiting.delete(first);
     this.drawing.add(first);
     first.stop = first.draw(() => {
-      this.took = performance.now() - now;
+      if (!first.turn.aside) this.took = performance.now() - now;
       if (this.drawing.delete(first)) this.look();
     });
     this.look();

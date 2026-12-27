@@ -13,7 +13,7 @@ export let b: Awaited<ReturnType<typeof launch>>;
 export let folder = '';
 export let began = 0; // where the scroll was when the book opened
 
-export const text = () => b.run<string>('document.body.innerText');
+export const text = () => b.run<string>('document.body?.innerText ?? ""'); // there is no body for a moment, while a page opens again
 export const scrolled = () => b.run<number>('document.querySelector("[data-page]").closest(".overflow-auto").scrollTop');
 export const chosen = () => b.run<number>('document.querySelectorAll("[data-chosen]").length');
 export const bar = () => b.run<boolean>('!!document.querySelector("[data-bar]")');

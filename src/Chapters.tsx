@@ -1,4 +1,4 @@
-import { ComponentProps, MouseEvent, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { CSSProperties, ComponentProps, MouseEvent, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Book, Page, Touched } from './book';
 import { Covers } from './Covers';
 import type { Over, Target } from './Pages';
@@ -97,8 +97,14 @@ export function Chapters({ file, book, zoom, target, touched, found, start, onPl
       onTap={(i, x, y) => onTouch(pageOf(i), x, y, 1)} onBeside={() => onTouch(null, 0, 0, 1)}
       sheet={(i) => <Stretch key={i} file={file} onPicture={setEnlarged} paper={paper} num={i} content={book.contents[blocks[i].page]} words={paper.words(i)} book={book} width={width} font={FONT * zoom} top={tops[i]} touched={touched} found={found?.[0][0] === blocks[i].page + 1 ? found : null} />}
       over={(box, gesture, left, sheetAt) => over(box, gesture, { left, tops, view, sheetAt, sheetOf: (place) => paper.sheetOf(place), pageOf, scaleOf: () => 1, most: 0 })} />
-    {enlarged && <Enlarged file={file} picture={enlarged} onClose={() => setEnlarged(null)} />}
+    {enlarged && <Enlarged name={enlarged.alt} picture={enlarged} onClose={() => setEnlarged(null)}>{(style) => <Figure file={file} picture={enlarged} style={style} />}</Enlarged>}
   </>);
+}
+
+function Figure({ file, picture, style }: { file: Blob; picture: Picture; style: CSSProperties }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => fill(box.current!, file, picture), [file, picture]);
+  return <div ref={box} className="picture" style={style} />;
 }
 
 const Stretch = memo(function Stretch({ file, onPicture, paper, num, content, words, book, width, font, top, touched, found }: { file: Blob; onPicture: (picture: Picture) => void; paper: Paper; num: number; content: Page; words: Page['words']; book: Book; width: number; font: number; top: number; touched: Touched | null; found: Range | null }) {

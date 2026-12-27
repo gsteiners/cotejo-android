@@ -1,4 +1,4 @@
-import { CSSProperties, ComponentProps, RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { CSSProperties, ComponentProps, ReactNode, RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import { LANG, LOCALE, mb, tr } from './lang';
@@ -11,12 +11,15 @@ import { codesOf, isCode, keyOf, withCode, withoutCode } from './codes';
 import { Connection } from './Connection';
 import { Move, NO_CODES, applied, hasUnder, movedKey, movedState, movesOf } from './edits';
 import { Correct, Create } from './Correct';
+import { CropPicture } from './CropPicture';
+import { Crops } from './crops';
+import { Enlarged } from './Enlarged';
 import { Coding, MarkCodes, Picker } from './Picker';
 import { exchange, sendSoon, startAsking, watchRequests } from './koofr';
 import { Before, Cited as CitedWork, Making, Name, Passage, Request, Said, Wish, backTo, changedSince, citedOf, doubtful, make, makingOf, namesOf, noteOf, sameCited, wish, wishes, withRequests } from './requests';
 import { Library, said } from './Library';
 import { Cited, CitedList, Kept, MarkList, SOME, Search, nothingAsked } from './Lists';
-import { COLORS, Kind, completed, findMark, lostFrom, newKey, newMark, onText, printedAt, rangeOfMark, statesOf, textOf, withChanges, withMoves, withZotero } from './marks';
+import { COLORS, Crop, Kind, completed, cropOf, findMark, isCrop, lostFrom, newKey, newMark, onText, printedAt, rangeOfMark, statesOf, textOf, withChanges, withMoves, withZotero } from './marks';
 import { Chapters } from './Chapters';
 import { Beside, Divider, Division, EDGE } from './Division';
 import { Line } from './line';
@@ -215,11 +218,11 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
     setTarget({ page: to, offset, top });
   };
   /** To something of a list. Going from one to the next is leaving only once, unless one reads on from there: then one comes back also to that. */
-  const visit = (to: number, offset: number | null) => {
+  const visit = (to: number, offset: number | null, box?: Target['box']) => {
     const [from, last] = [spot(), landed.current];
     if (!last || from.page !== last.page || Math.abs((from.offset ?? 0) - (epub ? last.offset ?? 0 : 0)) > NEAR) leave();
     landed.current = { page: to, offset };
-    setTarget({ page: to, offset });
+    setTarget({ page: to, offset, box });
   };
   const comeBack = () => { landed.current = null; setTarget({ ...back[back.length - 1] }); setBack(back.slice(0, -1)); };
   /** However many places are looked at with `Goto` open, one comes back from it to where one was. */
@@ -233,6 +236,7 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
   const [beside, setBeside] = useState<Beside | null>(null);
   const [share, setShare] = useState(opened.share);
   const [line] = useState(() => new Line());
+  const [crops] = useState(() => (doc && book ? new Crops(doc, line, book.sizes) : null));
   /** How things were before the screen was divided. */
   const whole = useRef<{ side: Side; zoom: number; own: number } | null>(null);
   /** Shows something in the second view, dividing the screen if it is not divided yet; then `at` is what must still be seen in the first one. */
@@ -673,7 +677,7 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
             {panel && <div key={listed} ref={list} className="relative z-10 bg-card flex-1 min-h-0 overflow-y-auto overscroll-contain p-4" onScroll={(e) => { if (panel !== 'detail') lists.current.scrolled[listed!] = e.currentTarget.scrollTop; }}>
               {touched?.making ? <Create text={textOf(pages, touched.making)} note={noteOf(book!.notes, touched.making)} citations={citations} library={book!.library ?? NONE} onCancel={() => setTouched(null)}
                   onSave={(cited: CitedWork) => { const passage = passageAt(touched.making!); if (passage) makeOne(-Date.now(), { cited, passage }); }} />
-              : touched ? <Detail book={book!} touched={touched} changes={changes} coding={coding} writing={writing}
+              : touched ? <Detail book={book!} crops={crops} touched={touched} changes={changes} coding={coding} writing={writing}
                   onMark={(key, what) => { change(key, what && { ...states.get(key)!, ...what }, what?.comment === undefined ? 'change' : 'comment'); if (what?.color) setColor(what.color); }}
                   same={touched.citations.length === 1 ? alike(touched.citations[0]).length : 0} onWish={say} onResize={resize}
                   queue={queue && { ...queue, of: queue.ids.length, onStep: (by) => check(queue.ids, queue.at + by) }}
@@ -687,7 +691,7 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
               : tab === 'marks' || tab === 'codes' ? (
                 <>
                   <MarkViews codes={tab === 'codes'} onCodes={(on) => setTab(on ? 'codes' : 'marks')} />
-                  {tab === 'marks' ? <MarkList book={book!} codes={codes} kept={lists} onChoose={(key, page, offset) => { setTouched({ citations: [], note: null, mark: key }); visit(page, offset); }}
+                  {tab === 'marks' ? <MarkList book={book!} crops={crops} codes={codes} kept={lists} onChoose={(key, page, offset, box) => { setTouched({ citations: [], note: null, mark: key }); visit(page, offset, box); }}
                       onCode={blocked ? undefined : (key) => setCoded({ key })} onCopy={(text) => copy(text).then((done) => setNotice(done ? tr`Destaques copiados` : tr`Não consegui copiar os destaques`))} />
                     : <Catalogue book={book!} codes={codes} kept={lists} hide={hideEmpty} blocked={blocked} waiting={library.edits.length} onOpen={setCoded}
                       onHide={(hide) => { setHideEmpty(hide); setSetting('hideEmpty', hide).catch(() => {}); }}
@@ -717,7 +721,7 @@ const ofCitation = (book: Book, c: Said): Touched => ({ citations: [c], note: bo
 
 type MarkChange = Partial<Pick<Mark, 'kind' | 'color' | 'comment'>> | null;
 
-function MarkForm({ mark, stuck, coding, writing, onChange }: { mark: Mark; stuck: Change | undefined; coding: Coding; writing: RefObject<string>; onChange: (change: MarkChange) => void }) {
+function MarkForm({ mark, picture, stuck, coding, writing, onChange }: { mark: Mark; /** That of a crop. */ picture: ReactNode; stuck: Change | undefined; coding: Coding; writing: RefObject<string>; onChange: (change: MarkChange) => void }) {
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { // each time, as it may be open already
     if (writing.current !== mark.key) return;
@@ -726,7 +730,7 @@ function MarkForm({ mark, stuck, coding, writing, onChange }: { mark: Mark; stuc
   });
   if (mark.embedded) return (
     <section className="border-l-4 pl-3 space-y-2" style={{ borderColor: mark.color }}>
-      <p className="quote">{mark.text}</p>
+      {picture ?? <p className="quote">{mark.text}</p>}
       {mark.comment && <p className="text-sm whitespace-pre-line break-words">{mark.comment}</p>}
       <p className="text-xs text-muted">{tr`Este destaque está dentro do arquivo PDF, feito em outro programa, e não pode ser mudado aqui. No Zotero do computador, abra o PDF e use Arquivo → Importar anotações.`}</p>
     </section>
@@ -734,7 +738,8 @@ function MarkForm({ mark, stuck, coding, writing, onChange }: { mark: Mark; stuc
   const others = mark.tags.filter((t) => !isCode(t));
   return (
     <section className="border-l-4 pl-3 space-y-2" style={{ borderColor: mark.color }}>
-      <p className="text-xs text-muted">{tr`Seu destaque`}{others.length ? ` · ${others.join(', ')}` : ''}</p>
+      <p className="text-xs text-muted">{isCrop(mark) ? tr`Seu recorte` : tr`Seu destaque`}{others.length ? ` · ${others.join(', ')}` : ''}</p>
+      {picture}
       {stuck ? <Stuck change={stuck} /> : mark.text && <p className="quote">{mark.text}</p>}
       <div className="flex flex-wrap" role="group" aria-label={tr`Cor`}>
         {COLORS.map(([c, name]) => (
@@ -753,12 +758,26 @@ function MarkForm({ mark, stuck, coding, writing, onChange }: { mark: Mark; stuc
   );
 }
 
+/** The picture of a crop in the panel. A touch shows it alone, to be made larger. */
+function CropShown({ crops, crop }: { crops: Crops; crop: Crop }) {
+  const [enlarged, setEnlarged] = useState(false);
+  const area = crops.areaOf(crop);
+  if (!area) return <CropPicture crops={crops} crop={crop} />; // it says so
+  return (
+    <>
+      <button className="block w-full" aria-label={tr`Ampliar o recorte`} onClick={() => setEnlarged(true)}><CropPicture crops={crops} crop={crop} tall="30vh" /></button>
+      {enlarged && <Enlarged name={tr`Recorte da página`} picture={{ width: area[2] - area[0], height: area[3] - area[1] }} onClose={() => setEnlarged(false)}>{(style) => <CropPicture crops={crops} crop={crop} style={style} />}</Enlarged>}
+    </>
+  );
+}
+
 const NONE: never[] = [];
-function Detail({ book, touched, changes, coding, writing, same: alike, queue, onWish, onResize, onMark, onGo, onChoose, onTurn, onNote, divided, close, onClose }: { /** To the highlight, or to what is under it. */ onTurn: (under: boolean) => void; /** Shows the note in the second view. */ onNote: (note: Note) => void; divided: boolean; /** What the button that lets go of it says. */ close: string; same: number; queue: { at: number; of: number; onStep: (by: number) => void } | null; onWish: (c: Said, want: Wish | null, everywhere: boolean) => void; onResize: (c: Said, range: null) => void; book: Book; touched: Touched; changes: Map<string, Change>; coding: Coding; /** The highlight whose comment takes the focus. */ writing: RefObject<string>; onMark: (key: string, change: MarkChange) => void; onGo: (page: number, offset: number | null) => void; onChoose: (c: Said, /** It is one of those that were touched. */ here: boolean) => void; onClose: () => void }) {
+function Detail({ book, crops, touched, changes, coding, writing, same: alike, queue, onWish, onResize, onMark, onGo, onChoose, onTurn, onNote, divided, close, onClose }: { /** To the highlight, or to what is under it. */ onTurn: (under: boolean) => void; /** Shows the note in the second view. */ onNote: (note: Note) => void; divided: boolean; /** What the button that lets go of it says. */ close: string; same: number; queue: { at: number; of: number; onStep: (by: number) => void } | null; onWish: (c: Said, want: Wish | null, everywhere: boolean) => void; onResize: (c: Said, range: null) => void; book: Book; /** None in an EPUB. */ crops: Crops | null; touched: Touched; changes: Map<string, Change>; coding: Coding; /** The highlight whose comment takes the focus. */ writing: RefObject<string>; onMark: (key: string, change: MarkChange) => void; onGo: (page: number, offset: number | null) => void; onChoose: (c: Said, /** It is one of those that were touched. */ here: boolean) => void; onClose: () => void }) {
   const { citations, note, mark: markKey } = touched;
   const [both, marked] = [hasBoth(touched), markIn(touched) !== null];
   const mark = markKey === null ? null : findMark(book.contents, markKey);
   const change = markKey === null ? undefined : changes.get(markKey);
+  const crop = markKey === null || !crops ? null : cropOf(book.contents, markKey);
   const one = citations.length === 1 ? citations[0] : null;
   const same = one ? book.citations.filter((c) => c.id !== one.id && !c.gone && citedKey(c) === citedKey(one)) : [];
   const passage = one && passageOf(one);
@@ -772,7 +791,7 @@ function Detail({ book, touched, changes, coding, writing, same: alike, queue, o
             {[false, true].map((under) => (
               <button key={String(under)} className={`tab flex-1 min-w-0 min-h-10 !px-2 text-sm flex items-center justify-center gap-2 border border-line ${under === marked ? '' : 'bg-raised !text-white !border-accent'}`} aria-pressed={under !== marked} onClick={() => onTurn(under)}>
                 <span aria-hidden className={`w-3 shrink-0 ${under ? 'border-b-2 border-[#338ced]' : 'h-3 rounded-full'}`} style={under ? undefined : { background: mark?.color }} />
-                <span className="truncate">{!under ? tr`Destaque` : !citations.length ? tr`Nota` : citations.length === 1 ? tr`Citação` : tr`${citations.length} citações`}</span>
+                <span className="truncate">{!under ? (mark && isCrop(mark) ? tr`Recorte` : tr`Destaque`) : !citations.length ? tr`Nota` : citations.length === 1 ? tr`Citação` : tr`${citations.length} citações`}</span>
               </button>
             ))}
           </div>
@@ -787,7 +806,7 @@ function Detail({ book, touched, changes, coding, writing, same: alike, queue, o
       </div>
       {/* What is not seen stays as it is, also what was being written in it. */}
       {markKey !== null && <div hidden={!marked}>
-        {mark ? <MarkForm key={mark.key} mark={mark} stuck={change && isStuck(change) ? change : undefined} coding={coding} writing={writing} onChange={(what) => onMark(mark.key, what)} />
+        {mark ? <MarkForm key={mark.key} mark={mark} picture={crop && <CropShown key={[crop.page, ...crop.box].join('|')} crops={crops!} crop={crop} />} stuck={change && isStuck(change) ? change : undefined} coding={coding} writing={writing} onChange={(what) => onMark(mark.key, what)} />
           : <p className="text-sm text-muted">{tr`Destaque excluído.`}</p>}
       </div>}
       <div className="space-y-4" hidden={marked}>
