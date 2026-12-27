@@ -92,7 +92,7 @@ export function Remark({ box, geometry, of: { sheet, keys }, onEdit }: { box: Re
   if (!marks.length) return null;
   const { width, height } = geometry.view;
   return (
-    <div ref={card} data-bar data-remarks role="region" aria-label={marks.length === 1 ? tr`Comentário` : tr`Comentários`} className="card absolute z-10 p-3 space-y-3 overflow-y-auto overscroll-contain shadow-xl invisible"
+    <div ref={card} data-bar data-remarks role="region" aria-label={marks.length === 1 ? tr`Comentário` : tr`Comentários`} className="card absolute z-10 p-3 space-y-3 overflow-y-auto shadow-xl invisible"
       style={{ width: Math.min(400, width - 16), maxHeight: Math.min(height - 16, Math.max(180, height * 0.55)) }}
       onPointerDown={(e) => { palm.current = isPalm(e); }} onClickCapture={(e) => { if (palm.current) e.stopPropagation(); }}>
       {marks.map((m) => (

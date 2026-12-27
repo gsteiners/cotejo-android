@@ -320,8 +320,6 @@ function Editor({ note, onFollow }: { note: ReadingNote; onFollow: (address: str
   const [link, setAddress] = useState<string | null>(null);
   const [problem, setProblem] = useState('');
   const field = useRef<HTMLInputElement>(null);
-  /** How much of the foot of the screen the keyboard covers. The page does not shrink with it. */
-  const [covered, setCovered] = useState(0);
   const follow = useRef(onFollow);
   follow.current = onFollow;
 
@@ -353,14 +351,10 @@ function Editor({ note, onFollow }: { note: ReadingNote; onFollow: (address: str
       v.dispatch(v.state.tr.scrollIntoView());
     }
     note.focus = false;
-    const seen = window.visualViewport;
-    const resized = () => {
-      const now = Math.max(0, Math.round(innerHeight - seen!.height));
-      setCovered(now > 80 ? now : 0);
-      if (now > 80 && v.hasFocus()) requestAnimationFrame(() => { if (!v.isDestroyed) v.dispatch(v.state.tr.scrollIntoView()); });
-    };
-    seen?.addEventListener('resize', resized);
-    return () => { seen?.removeEventListener('resize', resized); note.focus ||= v.hasFocus(); note.focused = false; v.destroy(); };
+    // The panel keeps away from the keyboard (`Reader`), and the cursor must be in what is left of it.
+    const resized = new ResizeObserver(() => { if (v.hasFocus()) v.dispatch(v.state.tr.scrollIntoView()); });
+    resized.observe(box.current!.closest('[data-panel]')!);
+    return () => { resized.disconnect(); note.focus ||= v.hasFocus(); note.focused = false; v.destroy(); };
   }, []);
 
   const state = note.state!;
@@ -409,7 +403,7 @@ function Editor({ note, onFollow }: { note: ReadingNote; onFollow: (address: str
         )}
         {link !== null && problem && <p className="error" role="alert">{problem}</p>}
       </div>
-      <div ref={box} className="flex flex-col min-h-40 pt-3 text-base select-text" style={{ paddingBottom: covered }} />
+      <div ref={box} className="flex flex-col min-h-40 pt-3 text-base select-text" />
     </>
   );
 }

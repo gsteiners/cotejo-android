@@ -18,7 +18,10 @@
 @keyframes late { from { opacity: 0; } }
 
 @layer base {
-  :root { color-scheme: dark; overscroll-behavior: none; }
+  :root { color-scheme: dark; }
+  /* Pulling down must not open the page again, as Android does. The browsers of before take this from the body. Whatever scrolls inside must not have
+     `overscroll-behavior: contain`: what it keeps from the page does not find this either, and the pull opens the page again. */
+  :root, body { overscroll-behavior: none; }
   body { @apply bg-page text-[#e8ecf3] font-sans text-sm; }
   :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
   button:not(:disabled), summary { cursor: pointer; }

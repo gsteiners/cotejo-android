@@ -31,7 +31,7 @@ import { Beside, Divider, Division, EDGE } from './Division';
 import { Line } from './line';
 import { Counting, Goto } from './Goto';
 import { EMPTY, Over, Pages, Target, snug } from './Pages';
-import { usePhone } from './phone';
+import { useKeyboard, usePhone } from './phone';
 import { Selected, Selection } from './Selection';
 import { Toast } from './Toast';
 import { Translation } from './Translation';
@@ -88,6 +88,9 @@ async function openShelved(shelved: Shelved): Promise<Opened> {
   return { file, doc, count: doc?.numPages ?? book!.contents.length, book, changes, there, requests, said: marks, library: await keptCodes(), shelved, theme: (await setting('theme')) ?? 'white', hideEmpty: !!(await setting('hideEmpty')), remarks: (await setting('remarks')) ?? true, awake: !!(await setting('awake')), share: (await setting('share')) ?? 0.5, bytesRead, warning, ms: performance.now() - start };
 }
 
+/** How many times in a row a book is opened again by itself without getting there. */
+const TRIES = 3;
+
 function App() {
   const [opened, setOpened] = useState<Opened | null>(null);
   const [wait, setWait] = useState(true);
@@ -101,8 +104,9 @@ function App() {
       setOpened(o);
       // Only a book that did open is opened again by itself, or a broken one would close the way to the others.
       await updateBook(book.id, { opened: new Date().toISOString(), pages: o.count, ...(o.book?.old && !book.review && { review: reviewOf(o.book) }) }); // the package may have come before the reader kept this
-      await setSetting('reading', book.id);
+      await Promise.all([setSetting('reading', book.id), setSetting('tries', 0)]);
     } catch (e) {
+      await setSetting('reading', '').catch(() => {});
       setProblem(tr`Não consegui abrir “${book.title}”: ${said(e)}`);
     }
     setWait(false);
@@ -115,7 +119,10 @@ function App() {
       const id = await setting('reading');
       const book = id && (await allBooks()).find((b) => b.id === id);
       if (!book) return setWait(false);
-      await setSetting('reading', '');
+      // The page may be lost while the book opens, and the one after it goes on with it. But one that never gets there would close the way to the others.
+      const tries = (await setting('tries')) ?? 0;
+      await setSetting('tries', tries < TRIES ? tries + 1 : 0);
+      if (tries >= TRIES) { await setSetting('reading', ''); return setWait(false); }
       await open(book);
     })().catch(() => setWait(false)); // the library says what is wrong
   }, []);
@@ -130,6 +137,8 @@ const saidOf = (now: Saved | null, before: Saved | undefined) => {
 };
 const NO_PLACE = tr`Não dá para destacar neste capítulo`;
 const MAX_RECENT = 8;
+/** Less than this between the bar and the keyboard is all for the note, in pixels. */
+const LITTLE = 480;
 const MAX_PASSAGE = 6000; // characters: that of a citation in Cotejo
 /**
  * What was done, to be undone: to a highlight, or to some of them at once, to what was wanted of some citations, to one that was made here (`was` is how it was, or null if it
@@ -307,9 +316,26 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
   const show = (which: Side) => { setSide(side === which ? null : which); setTouched(null); setQueue(null); };
   const showSearch = () => { lists.current.fresh = true; show('search'); };
   /** On a screen that stands, what is written in is at the top, as the keyboard covers the bottom. */
-  const onTop = panel === 'search' || (panel === 'lists' && tab === 'notes');
-  // What is read stays where it is on the glass when what is over it comes or goes: the bar or, on a screen that stands, the search and the note.
+  const onTop = panel === 'search';
+  /** The notes are at the foot, as the other lists, and go up while the keyboard is there. */
+  const noting = panel === 'lists' && tab === 'notes';
+  const keyboard = useKeyboard(noting);
   const body = useRef<HTMLDivElement>(null);
+  const place = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const el = place.current;
+    if (!el) return;
+    Object.assign(el.style, { height: '', marginTop: '', paddingTop: '', paddingBottom: '', position: '', zIndex: '' });
+    if (!keyboard) return;
+    const [all, own] = [body.current!.getBoundingClientRect(), el.getBoundingClientRect()];
+    const [from, to] = [Math.max(keyboard[0], all.top), Math.min(keyboard[1], all.bottom)];
+    const under = all.bottom - to;
+    if (own.width < all.width) { Object.assign(el.style, { paddingTop: `${from - all.top}px`, paddingBottom: `${under}px` }); return; }
+    // On a screen that stands it goes over the pages, which keep their size and are not drawn again. What is left on a phone is all for the note.
+    const height = under + (to - from < LITTLE ? to - from : Math.min(to - from, own.height));
+    Object.assign(el.style, { height: `${height}px`, marginTop: `${own.height - height}px`, paddingBottom: `${under}px`, position: 'relative', zIndex: '30' });
+  }, [keyboard?.[0], keyboard?.[1], phone, panel, beside]);
+  // What is read stays where it is on the glass when what is over it comes or goes: the bar or, on a screen that stands, the search.
   const pagesTop = useRef<number | null>(null);
   useLayoutEffect(() => {
     if (pagesTop.current === null) return; // it has just opened
@@ -911,9 +937,9 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
       <div ref={body} data-divided={beside ? '' : undefined} className="relative flex-1 min-h-0 flex landscape:flex-row portrait:flex-col">
         {/* Apart from the panel, so that what is at the foot of the pages is never over it, nor under it. */}
         <div className="relative flex-1 min-w-0 min-h-0 flex" onClickCapture={(e) => { tapped.current = { x: e.clientX, y: e.clientY }; }}>
-          {!doc ? <Chapters room={beside ? 0 : phone} second={second} file={opened.file} book={book!} zoom={zoom} target={target} touched={painted} found={side === 'search' || onTop ? found : null} start={shelved.place} onPlace={(place) => later({ place })} onZoom={setZoom} onPlaceSeen={(page, from, to) => { setPage(page); setStretch([from, to]); }} onPrinted={setPrinted}
+          {!doc ? <Chapters room={beside ? 0 : phone} second={second} file={opened.file} book={book!} zoom={zoom} target={target} touched={painted} found={side === 'search' || noting ? found : null} start={shelved.place} onPlace={(place) => later({ place })} onZoom={setZoom} onPlaceSeen={(page, from, to) => { setPage(page); setStretch([from, to]); }} onPrinted={setPrinted}
             onDrawn={(n, ms) => { drawn.current.push({ page: n, ms }); }} onTouch={touchedAt} over={over} onRemark={remarks ? onRemark : undefined} />
-          : <Pages line={line} carried={cropping} room={beside ? 0 : phone} second={second} onTwice={twice} doc={doc} book={book} sizes={sizes} zoom={zoom} target={target} touched={painted} found={side === 'search' || onTop ? found : null} start={shelved.place} onPlace={(place) => later({ place })} onZoom={setZoom} onPage={setPage}
+          : <Pages line={line} carried={cropping} room={beside ? 0 : phone} second={second} onTwice={twice} doc={doc} book={book} sizes={sizes} zoom={zoom} target={target} touched={painted} found={side === 'search' || noting ? found : null} start={shelved.place} onPlace={(place) => later({ place })} onZoom={setZoom} onPage={setPage}
             onSize={(n, s) => setSizes((all) => (all[n - 1].width === s.width && all[n - 1].height === s.height ? all : all.with(n - 1, { ...s, label: '' })))}
             onDrawn={(n, ms) => { drawn.current.push({ page: n, ms }); }}
             onTouch={touchedAt} over={over} onRemark={remarks ? onRemark : undefined} />}
@@ -932,7 +958,7 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
         </div>
         {beside && !panel && <Divider share={share} onShare={(to) => { setShare(to); setSetting('share', to).catch(() => {}); }} />}
         {(panel || beside) && (
-          <aside onClickCapture={(e) => { if (second.current?.(e) != null) e.stopPropagation(); /* the second of two taps, on what the first one opened */ }}
+          <aside ref={place} onClickCapture={(e) => { if (second.current?.(e) != null) e.stopPropagation(); /* the second of two taps, on what the first one opened */ }}
             style={beside ? { '--share': `${share * 100}%` } as CSSProperties : undefined}
             className={`${beside ? 'relative landscape:w-(--share) portrait:h-(--share)' : 'landscape:w-[360px] small:landscape:w-[46%] portrait:h-[38%] small:portrait:h-1/2'} landscape:border-l ${onTop ? 'portrait:-order-1 portrait:border-b' : 'portrait:border-t'} border-line bg-card shrink-0 flex flex-col`}>
             {beside && <Division file={opened.file} doc={doc} book={book!} sizes={sizes} line={line} beside={beside} covered={!!panel} onBeside={setBeside} onClose={unite} onText={(page, offset) => go(page, offset)}
@@ -942,7 +968,7 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
                 {TABS.filter(([t]) => t !== 'outline' || book!.outline.length).map(([t, name]) => <button key={t} className={`tab grow min-h-10 !px-1.5 text-sm ${(tab === 'codes' ? 'marks' : tab) === t ? 'bg-raised !text-white' : ''}`} aria-pressed={(tab === 'codes' ? 'marks' : tab) === t} onClick={() => setTab(t)}>{name}</button>)}
               </div>
             )}
-            {panel && <div key={listed} ref={list} className="relative z-10 bg-card flex-1 min-h-0 overflow-y-auto overscroll-contain p-4" onScroll={(e) => { if (panel !== 'detail') lists.current.scrolled[listed!] = e.currentTarget.scrollTop; }}>
+            {panel && <div key={listed} ref={list} data-panel className="relative z-10 bg-card flex-1 min-h-0 overflow-y-auto p-4" onScroll={(e) => { if (panel !== 'detail') lists.current.scrolled[listed!] = e.currentTarget.scrollTop; }}>
               {touched?.making ? <Create text={textOf(pages, touched.making)} note={noteOf(book!.notes, touched.making)} citations={citations} library={book!.library ?? NONE} onCancel={() => setTouched(null)}
                   onSave={(cited: CitedWork) => { const passage = passageAt(touched.making!); if (passage) makeOne(-Date.now(), { cited, passage }); }} />
               : touched ? <Detail book={book!} crops={crops} touched={touched} changes={changes} coding={coding} writing={writing}

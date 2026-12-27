@@ -200,7 +200,7 @@ export function Scroller({ view, onView, width, tops, total, zoom, target, topOf
   };
 
   return (
-    <div ref={box} data-scroll className="flex-1 min-h-0 min-w-0 overflow-auto relative touch-pan-x touch-pan-y overscroll-contain select-none [overflow-anchor:none]" onClick={tap}
+    <div ref={box} data-scroll className="flex-1 min-h-0 min-w-0 overflow-auto relative touch-pan-x touch-pan-y select-none [overflow-anchor:none]" onClick={tap}
       onScroll={(e) => { setTop(e.currentTarget.scrollTop); if (!pinch.current) { hold(view.width / 2, view.height / 3); onPlace({ page: held.current.page, part: held.current.part }); } }}>
       <div ref={inner} className="relative" style={{ height: total, width: whole }}>
         {view.width > 0 && tops.slice(first, last + 1).map((_, i) => sheet(first + i, first + i >= seen[0] && first + i <= seen[1], first + i - current))}

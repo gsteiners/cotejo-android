@@ -109,7 +109,7 @@ test('a key that does not read notes, a PDF with no work above it and a book of 
   fine();
 });
 
-test('the four tabs fit in a phone that stands, and the notes go to the top of it', async () => {
+test('the four tabs fit in a phone that stands, and the notes are at its foot, as the others', async () => {
   zotero.note('NOTE2222', { note: '<p>Curta</p>' });
   await addPack([[1, 6, 0, 3]]);
   await b.send('Emulation.setDeviceMetricsOverride', { width: 360, height: 740, deviceScaleFactor: 2.75, mobile: true });
@@ -121,10 +121,11 @@ test('the four tabs fit in a phone that stands, and the notes go to the top of i
   const all = await tabs();
   for (let i = 0; i < all.length; i += 4) { expect(all[i]).toBeGreaterThanOrEqual(0); expect(all[i + 1]).toBeLessThanOrEqual(360); expect(all[i + 2]).toBeGreaterThanOrEqual(40); expect(all[i + 3]).toBeLessThanOrEqual(0); }
   const top = () => b.run<number>('document.querySelector("aside").getBoundingClientRect().top');
-  expect(await top()).toBeGreaterThan(200);
+  const others = await top();
+  expect(others).toBeGreaterThan(200);
   await press('Notas');
   await b.until('the notes', async () => (await notes()).includes('Curta'));
-  expect(await top()).toBeLessThan(80);
+  expect(await top()).toBe(others);
   await b.shot('notes-phone');
   fine();
 });

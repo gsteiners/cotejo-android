@@ -90,7 +90,7 @@ export function Translation({ pages, range, epub, onCopy, onClose }: { pages: Pa
         {select(tr`Traduzir para`, into, (l) => { setInto(l); setSetting('translateInto', l).catch(() => {}); })}
         <button className="btn w-11 h-11 shrink-0" aria-label={tr`Fechar a tradução`} onClick={onClose}>✕</button>
       </div>
-      <div className="min-h-0 overflow-y-auto overscroll-contain space-y-2 px-1.5" data-translation={step}>
+      <div className="min-h-0 overflow-y-auto space-y-2 px-1.5" data-translation={step}>
         {said && <p className={`quote ${sentence.length ? 'font-semibold' : ''}`}>{said}</p>}
         {sentence.length > 0 && <p className="quote border-t border-line pt-2">{sentence.map((s, i) => (s.on ? <b key={i} className="text-white">{s.text}</b> : s.text))}</p>}
         {step === 'waiting' && <p className="text-sm text-muted">{tr`Traduzindo…`}</p>}

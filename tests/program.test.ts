@@ -102,3 +102,33 @@ test('what the first version kept is there after the database changes', async ()
   expect(await b.run('indexedDB.databases().then((all) => all.find((d) => d.name === "stacks-leitor").version)')).toBe(5);
   fine();
 });
+
+test('a page lost while the book opens goes on with it, but not for ever', async () => {
+  const shown = () => b.until('the book or the library', () => b.run<string>('document.querySelector("[data-scroll]") ? "book" : document.querySelector("input[type=file]") ? "library" : ""'), 25000);
+  // A book of many megabytes takes its time to open; this one would be there at once.
+  await b.send('Page.addScriptToEvaluateOnNewDocument', { source: `{
+    const get = FileSystemFileHandle.prototype.getFile;
+    FileSystemFileHandle.prototype.getFile = async function () { if (sessionStorage.slow) await new Promise((r) => setTimeout(r, 1500)); return get.call(this); };
+  }` });
+  await b.run('void (sessionStorage.slow = "yes")');
+  /** The page is opened, and lost before the book is there. */
+  const lost = async () => {
+    await b.send('Page.reload');
+    await b.until('it to begin', () => b.run('document.body?.innerText === "Abrindo…"'));
+    await wait(300);
+  };
+  for (let i = 0; i < 2; i++) await lost();
+  await b.send('Page.reload');
+  expect(await shown()).toBe('book');
+  await settled();
+  await wait(300);
+  for (let i = 0; i < 3; i++) await lost(); // it counts from the last time that it opened
+  await b.send('Page.reload');
+  expect(await shown()).toBe('library');
+  await press('An Invented Book');
+  await settled();
+  await wait(300);
+  await b.send('Page.reload');
+  expect(await shown()).toBe('book');
+  fine();
+});

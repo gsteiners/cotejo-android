@@ -138,7 +138,7 @@ export function Picker({ marks, coding: { codes, recent, hidden, onCode: put }, 
           onChange={(e) => setSaid(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
         {said && <button className="btn !text-sm h-11 !px-4" onClick={() => setSaid('')}>{tr`Limpar`}</button>}
       </div>
-      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2">
+      <div className="flex-1 min-h-0 overflow-y-auto p-2">
         {name ? (
           <ul>
             {found.map((c) => row(c, false))}
