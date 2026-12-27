@@ -120,7 +120,7 @@ test('each book says what waits for Zotero, what is to be chosen, and what waits
   await b.until('the highlight', async () => (await card('An Invented Book')).includes('1 destaque feito aqui'));
   expect(await badges()).toEqual([]);
   await connectTo(false);
-  await b.until('it to wait', async () => (await badges()).join() === 'waiting: 1 mudança a enviar ao Zotero');
+  await b.until('it to wait', async () => (await badges()).join() === 'waiting: 1 a enviar ao Zotero');
   expect(await card('An Invented Book')).not.toContain('feito aqui');
   await press('Excluir An Invented Book');
   expect(await agree(false)).toContain('1 mudança ainda não foi para o Zotero');
@@ -134,15 +134,15 @@ test('each book says what waits for Zotero, what is to be chosen, and what waits
   await press('Fechar');
   await library();
   await b.until('all of it', async () => (await badges()).length === 2);
-  expect(await badges()).toEqual(['waiting: 2 mudanças a enviar ao Zotero', 'asked: 1 correção para o Cotejo']);
+  expect(await badges()).toEqual(['waiting: 2 a enviar ao Zotero', 'asked: 1 a enviar ao Cotejo']);
   zotero.edit('MARK0002', { annotationColor: '#2ea8e5' });
   await syncNow();
-  expect(await badges()).toEqual(['stuck: 1 conflito com o Zotero', 'waiting: 1 mudança a enviar ao Zotero', 'asked: 1 correção para o Cotejo']);
+  expect(await badges()).toEqual(['stuck: 1 conflito', 'waiting: 1 a enviar ao Zotero', 'asked: 1 a enviar ao Cotejo']);
   await b.shot('library-waiting');
   await press('Ficar com o daqui');
   await b.until('it to be settled', async () => !(await badges()).some((s) => s.startsWith('stuck')));
   await inSettings(async () => { await b.run('document.querySelector("[aria-label=Zotero] input[type=checkbox]").click()'); await agree(); });
-  await b.until('all to go', async () => (await badges()).join() === 'asked: 1 correção para o Cotejo', 15000);
+  await b.until('all to go', async () => (await badges()).join() === 'asked: 1 a enviar ao Cotejo', 15000);
   expect(await card('An Invented Book')).not.toContain('feito aqui');
   fine();
 });
@@ -153,7 +153,7 @@ test('a newer package in Koofr is said in the book, once Koofr was asked', async
   await leave('Another Book', pdf(3), '2026-02-01T00:00:00Z');
   expect(await badges()).toEqual([]);
   await enter();
-  expect(await badges()).toEqual(['news: Pacote mais novo no Koofr']);
+  expect(await badges()).toEqual(['news: Pacote novo']);
   expect(await shown()).toEqual(['An Invented Book']);
   await press('Atualizar An Invented Book');
   await b.until('it to come', async () => !(await badges()).length);

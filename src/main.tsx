@@ -10,7 +10,7 @@ import { citedAs, inZotero, insideMarks } from './notes';
 import { Range, beginningOf, calledFrom, citedKey, passageOf, wordAt } from './text';
 import { useAwake } from './awake';
 import { Book, Mark, Page, Touched, hasBoth, isEpub, linkAt, markIn, openBook, touch, turned } from './book';
-import { Catalogue, CodeBox, MarkViews, OnEdit, Opened as OpenedCode, reveal } from './Catalogue';
+import { Catalogue, CodeBox, OnEdit, Opened as OpenedCode, reveal } from './Catalogue';
 import { codesOf, isCode, isEssential, keyOf, nameOf, otherTags, pathOf, withCode, withEssential, withoutCode } from './codes';
 import { Connection } from './Connection';
 import { Move, NO_CODES, applied, hasUnder, movedKey, movedState, movesOf } from './edits';
@@ -21,6 +21,7 @@ import { CropPicture } from './CropPicture';
 import { Crops } from './crops';
 import { FigureMark, Framed, automaticOf, captionedBy, framedNow, withFigures } from './figures';
 import { Enlarged } from './Enlarged';
+import { Act, IconButton, Legend, Picture } from './icons';
 import { Coding, MarkCodes, Picker, Star } from './Picker';
 import { Remark, Remarked } from './Remarks';
 import { exchange, sendSoon, startAsking, watchRequests } from './koofr';
@@ -29,7 +30,7 @@ import { Library, said } from './Library';
 import { MarkLink, holding, linkIn } from './links';
 import { giveWay, takeOver } from './tabs';
 import { MOST, asCopied, cardOf, draw as drawCards, saysSomething, withPicture } from './cards';
-import { Cited, CitedList, Kept, MarkList, SOME, Search, nothingAsked } from './Lists';
+import { Cited, CitedList, Kept, KINDS, MarkList, MarkViews, SOME, Views, Search, nothingAsked } from './Lists';
 import { Box, COLORS, Crop, Kind, MIN_CROP, completed, cropAt, cropOf, findMark, isCrop, lostFrom, newKey, newMark, onText, placesOf, printedAt, rangeOfMark, statesOf, textOf, withChanges, withMoves, withZotero } from './marks';
 import { Chapters } from './Chapters';
 import { Beside, Divider, Division, EDGE } from './Division';
@@ -41,7 +42,7 @@ import { Selected, Selection } from './Selection';
 import { Toast } from './Toast';
 import { Translation } from './Translation';
 import { restHidden } from './translator';
-import { LARGEST, SMALLEST, Theme, View } from './View';
+import { Box as Sheet, LARGEST, SMALLEST, Theme, View } from './View';
 import { watchVersions } from './pwa';
 import { KeptMark, Standing, nextToReview, oldOf, reviewOf, standing } from './old';
 import { ReviewBar } from './Review';
@@ -266,7 +267,7 @@ function Reader({ opened, arriving, onClose }: { opened: Opened; /** The highlig
   const [target, setTarget] = useState<Target | null>(null);
   const [back, setBack] = useState<Target[]>([]);
   const [theme, setTheme] = useState(opened.theme);
-  const [box, setBox] = useState<'view' | 'goto' | null>(null);
+  const [box, setBox] = useState<'view' | 'goto' | 'icons' | null>(null);
   const [counting, setCounting] = useState<Counting>('printed');
   /** Only the pages, without the bar or the panel, except for what is touched. */
   const [alone, setAlone] = useState(false);
@@ -1096,6 +1097,7 @@ function Reader({ opened, arriving, onClose }: { opened: Opened; /** The highlig
     return () => document.removeEventListener('visibilitychange', look);
   }, []);
   useEffect(restHidden, []);
+  const views: Views = (more) => <MarkViews codes={tab === 'codes'} onCodes={(on) => setTab(on ? 'codes' : 'marks')}>{more}</MarkViews>;
   const enlarge = (to: number) => setZoom(Math.min(LARGEST, Math.max(SMALLEST, to)));
   const waiting = useMemo(() => [...changes.values()].filter(isToSend).length + library.edits.length + (noteStands === 'waiting' ? 1 : 0), [changes, library.edits, noteStands]);
   const stuck = useMemo(() => [...changes.values()].filter(isStuck).length + (noteStands === 'stuck' ? 1 : 0), [changes, noteStands]);
@@ -1124,16 +1126,17 @@ function Reader({ opened, arriving, onClose }: { opened: Opened; /** The highlig
 
   return (
     <div className="h-dvh flex flex-col text-base" data-theme={theme}>
-      {!alone && <header className="flex flex-wrap small:flex-nowrap items-center gap-2 small:gap-1 p-2 small:p-1 border-b border-line bg-card [&_[aria-pressed=true]]:!border-accent [&_.btn]:min-h-10 [&_.btn]:!py-2 [&_.btn]:!px-3 small:portrait:[&_.btn]:!px-2.5 [&_.btn]:!text-sm">
-        <button className="btn" onClick={onClose}><span className="small:portrait:sr-only">{tr`Fechar`}</span><span aria-hidden className="hidden small:portrait:inline">✕</span></button>
-        {back.length > 0 && <button className="btn btn-primary" onClick={comeBack}>←<span className="small:sr-only"> {tr`Voltar`}</span></button>}
-        {past.length > 0 && <button className="btn" aria-label={tr`Desfazer a última mudança`} onClick={undo}>↶<span className="small:sr-only"> {tr`Desfazer`}</span></button>}
-        <p className="flex-1 min-w-24 small:min-w-0 truncate text-sm text-muted" role="status">{(!phone && notice.length <= LONG && notice) || (book?.work.title ?? shelved.title)}</p>
+      {!alone && <header className="flex flex-wrap small:flex-nowrap items-center gap-2 small:gap-1 small:portrait:gap-0.5 p-2 small:p-1 border-b border-line bg-card [&_[aria-pressed=true]]:!border-accent [&_.btn]:min-h-10 [&_.btn]:!py-2 [&_.btn]:!px-3 small:portrait:[&_.btn]:!px-1.5 small:portrait:[&_.btn]:!min-w-9 [&_.btn]:!text-sm">
+        <IconButton picture="close" name={tr`Fechar`} onClick={onClose} />
+        {back.length > 0 && <button className="btn btn-primary inline-flex items-center gap-1.5" onClick={comeBack}><Picture name="back" /><span className="small:sr-only">{tr`Voltar`}</span></button>}
+        {past.length > 0 && <IconButton picture="undo" name={tr`Desfazer a última mudança`} onClick={undo} />}
+        {/* On a phone that stands there is no room for the name of the book beside these two. */}
+        <p className={`flex-1 min-w-24 small:min-w-0 truncate text-sm text-muted ${back.length || past.length ? 'small:portrait:invisible' : ''}`} role="status">{(!phone && notice.length <= LONG && notice) || (book?.work.title ?? shelved.title)}</p>
         <button className="btn tabular-nums" onClick={() => { left.current = false; setBox('goto'); }}>{label ? <>{tr`p. ${label}`}<span className="small:portrait:hidden"> · {page}/{count}</span></> : <><span className="small:portrait:hidden">{epub ? tr`Parte` : 'PDF'} · </span>{page}/{count}</>}</button>
-        {book && <button className="btn" aria-label={tr`Buscar no livro`} aria-pressed={side === 'search'} onClick={showSearch}><svg className="w-5 h-5" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="8.5" cy="8.5" r="5.5" /><path d="M13 13l4.5 4.5" /></svg></button>}
-        {mayCrop && <button className="btn small:portrait:hidden" aria-label={tr`Recortar`} title={tr`Recortar`} aria-pressed={cropping} onClick={turnCropping}><svg className="w-5 h-5" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5.5 1.5v13h13" /><path d="M1.5 5.5h13v13" /></svg></button>}
-        {book && <button className="btn" aria-pressed={side === 'lists'} onClick={() => show('lists')}><span className="small:portrait:sr-only">{tr`Painel`}</span><span aria-hidden className="hidden small:portrait:inline">☰</span></button>}
-        {book && <button className="btn relative" aria-pressed={side === 'zotero'} onClick={() => show('zotero')}><span className="small:portrait:sr-only">Zotero</span><span aria-hidden className="hidden small:portrait:inline">Z</span>{waiting > 0 && ` · ${waiting}`}{stuck > 0 && <span className="text-[#ffb4b4]"> · {stuck}<span className="small:sr-only"> {tr`para escolher`}</span></span>}<Connection small /></button>}
+        {book && <IconButton picture="search" name={tr`Buscar no livro`} pressed={side === 'search'} onClick={showSearch} />}
+        {mayCrop && <IconButton picture="crop" name={tr`Recortar`} pressed={cropping} className="small:portrait:!hidden" onClick={turnCropping} />}
+        {book && <button className="btn inline-flex items-center gap-1.5" aria-pressed={side === 'lists'} onClick={() => show('lists')}><Picture name="panel" /><span className="small:sr-only">{tr`Painel`}</span></button>}
+        {book && <button className="btn relative inline-flex items-center gap-1.5" aria-pressed={side === 'zotero'} onClick={() => show('zotero')}><Picture name="zotero" /><span><span className="small:sr-only">Zotero</span>{waiting > 0 && <><span className="small:sr-only"> · </span>{waiting}</>}{stuck > 0 && <span className="text-[#ffb4b4]"> · {stuck}<span className="small:sr-only"> {tr`para escolher`}</span></span>}</span><Connection small /></button>}
         <button className="btn" aria-label={tr`Aparência`} aria-haspopup="dialog" onClick={() => setBox('view')}>Aa</button>
       </header>}
       {opened.warning && <p className="error !my-0 !rounded-none">{opened.warning}</p>}
@@ -1185,7 +1188,7 @@ function Reader({ opened, arriving, onClose }: { opened: Opened; /** The highlig
                   onTurn={(under) => setTouched({ ...touched, under })} onNote={noteBeside} divided={!!beside}
                   close={beside && !side ? tr`← Segunda vista` : alone || !side ? tr`Fechar` : side === 'search' ? tr`← Busca` : tab === 'marks' ? tr`← Destaques` : tab === 'codes' ? tr`← Códigos` : tab === 'notes' ? tr`← Notas` : lists.current.cited.everywhere ? tr`← Citações do livro` : tr`← Citações da página`} onClose={() => { if (reviewing) { setReview({ ...review, open: false }); return; } setTouched(null); setQueue(null); }}
                   onKeep={(key, on) => keep([key], on)} onNoted={takeToNote} onCard={cardOfMark}
-                  figure={captioned && <button className="btn !py-2.5 !text-sm" aria-pressed={!!framing} onClick={() => (framing ? endFraming() : showFrame(0))}>{figured!.shown.length ? tr`Ajustar a figura` : tr`Juntar uma figura`}</button>} />
+                  figure={captioned && { name: figured!.shown.length ? tr`Ajustar a figura` : tr`Juntar uma figura`, on: !!framing, onClick: () => (framing ? endFraming() : showFrame(0)) }} />
               : panel === 'search' ? <Search book={book!} finder={search} kept={lists} current={found} onGo={(range) => { setFound(range); visit(...range[0]); }} />
               : panel === 'zotero' ? <Zotero book={shelved.id} />
               : panel === 'measures' ? <Measures opened={opened} drawn={drawn.current} onClose={() => setSide(null)} />
@@ -1193,11 +1196,10 @@ function Reader({ opened, arriving, onClose }: { opened: Opened; /** The highlig
               : tab === 'notes' ? <NotesPanel note={readingNote} attachment={shelved.attachment} account={library.account} hidden={!!library.book?.hidden} onFollow={followNote} onStart={() => { noteReady().then((done) => { if (done) readingNote.goOn(); }); }} />
               : tab === 'marks' || tab === 'codes' ? (
                 <>
-                  <MarkViews codes={tab === 'codes'} onCodes={(on) => setTab(on ? 'codes' : 'marks')} />
-                  {tab === 'marks' ? <MarkList book={book!} file={opened.file} crops={crops} codes={codes} coding={coding} kept={lists} onChoose={(key, page, offset, box) => { setTouched({ citations: [], note: null, mark: key }); pointed(key); visit(page, offset, box); }}
+                  {tab === 'marks' ? <MarkList views={views} book={book!} file={opened.file} crops={crops} codes={codes} coding={coding} kept={lists} onChoose={(key, page, offset, box) => { setTouched({ citations: [], note: null, mark: key }); pointed(key); visit(page, offset, box); }}
                       onReview={beginReview} onCards={card} onEssential={star} onKeep={keep} onDelete={removeMany}
                       onCode={blocked ? undefined : (key) => setCoded({ key })} onCopy={(text) => copy(text).then((done) => setNotice(done ? tr`Destaques copiados` : tr`Não consegui copiar os destaques`))} />
-                    : <Catalogue book={book!} codes={codes} kept={lists} hide={hideEmpty} blocked={blocked} waiting={library.edits.length} onOpen={setCoded}
+                    : <Catalogue views={views} book={book!} codes={codes} kept={lists} hide={hideEmpty} blocked={blocked} waiting={library.edits.length} onOpen={setCoded}
                       onHide={(hide) => { setHideEmpty(hide); setSetting('hideEmpty', hide).catch(() => {}); }}
                       onChoose={(codes) => { Object.assign(lists.current.marks, ALL_MARKS, { codes, shown: SOME }); lists.current.scrolled.marks = 0; setTab('marks'); }} />}
                 </>
@@ -1217,7 +1219,13 @@ function Reader({ opened, arriving, onClose }: { opened: Opened; /** The highlig
         remarks={remarks} onRemarks={book ? (on) => { setRemarks(on); setRemarked(null); setSetting('remarks', on).catch(() => {}); } : undefined}
         onCrop={mayCrop && !cropping ? () => { setBox(null); turnCropping(); } : undefined}
         divided={!!beside} onDivide={book ? () => (beside ? unite() : divide({ note: null, target: spot() }, null)) : undefined}
-        onFocus={() => { setBox(null); turnAlone(); setNotice(tr`A barra volta com um toque fora do texto`); }} onMeasures={() => { setBox(null); show('measures'); }} />}
+        onFocus={() => { setBox(null); turnAlone(); setNotice(tr`A barra volta com um toque fora do texto`); }} onIcons={() => setBox('icons')} onMeasures={() => { setBox(null); show('measures'); }} />}
+      {box === 'icons' && (
+        <Sheet name={tr`Ícones`} className="inset-x-0 mx-auto w-[640px]" onClose={() => setBox(null)}>
+          <div className="flex items-center gap-2"><h2 className="title flex-1">{tr`Ícones`}</h2><IconButton picture="close" name={tr`Fechar`} onClick={() => setBox(null)} /></div>
+          <Legend />
+        </Sheet>
+      )}
       {box === 'goto' && <Goto book={book} epub={epub} count={count} from={spot()} counting={counting} zoom={zoom} onCounting={setCounting} onGo={look} onZoom={enlarge} onClose={() => setBox(null)} />}
     </div>
   );
@@ -1230,7 +1238,23 @@ const ofCitation = (book: Book, c: Said): Touched => ({ citations: [c], note: bo
 
 type MarkChange = Partial<Pick<Mark, 'kind' | 'color' | 'comment' | 'tags'>> | null;
 
-function MarkForm({ mark, picture, figures, figure, stuck, coding, writing, standing, onKeep, onNoted, onCard, onChange }: { mark: Mark; /** It goes to the reading note. */ onNoted: () => void; /** It is copied as a card for Excalidraw. */ onCard: () => void; /** Whether it is an old one still to go over, or one that was said to stay as it is. */ standing: Standing | 'kept'; onKeep: (on: boolean) => void; /** That of a crop. */ picture: ReactNode; /** Those whose caption it has. */ figures: ReactNode; /** The button that says where they are. */ figure: ReactNode; stuck: Change | undefined; coding: Coding; writing: RefObject<string>; onChange: (change: MarkChange) => void }) {
+/** Says where the figure of what is dealt with is. */
+type FigureTool = { name: string; on: boolean; onClick: () => void } | null | false;
+type Stands = Standing | 'kept';
+
+/** What a highlight is, in the first line of the panel, and whether it is essential: there it is seen also on a phone that lies down. */
+function MarkState({ mark, standing, onChange }: { mark: Mark; standing: Stands; onChange: (change: MarkChange) => void }) {
+  const essential = isEssential(mark.tags);
+  const said = mark.embedded ? [KINDS[mark.kind], tr`dentro do PDF`] : [isCrop(mark) ? tr`Seu recorte` : tr`Seu destaque`, standing === 'todo' && tr`a rever`, standing === 'kept' && tr`mantido na revisão`, otherTags(mark.tags).join(', ')];
+  return (
+    <div className="flex-1 min-w-0 flex items-center gap-2">
+      <p className="flex-1 min-w-0 break-words text-xs text-muted">{said.filter(Boolean).join(' · ')}</p>
+      {!mark.embedded && <button className={`btn !text-sm min-h-10 !px-3 shrink-0 inline-flex items-center gap-1.5 ${essential ? '!border-accent !text-white' : ''}`} aria-pressed={essential} onClick={() => onChange({ tags: withEssential(mark.tags, !essential) })}><Star full={essential} />{tr`Essencial`}</button>}
+    </div>
+  );
+}
+
+function MarkForm({ mark, picture, figures, figure, stuck, coding, writing, standing, onKeep, onNoted, onCard, onChange }: { mark: Mark; /** It goes to the reading note. */ onNoted: () => void; /** It is copied as a card for Excalidraw. */ onCard: () => void; /** Whether it is an old one still to go over, or one that was said to stay as it is. */ standing: Stands; onKeep: (on: boolean) => void; /** That of a crop. */ picture: ReactNode; /** Those whose caption it has. */ figures: ReactNode; figure: FigureTool; stuck: Change | undefined; coding: Coding; writing: RefObject<string>; onChange: (change: MarkChange) => void }) {
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { // each time, as it may be open already
     if (writing.current !== mark.key) return;
@@ -1238,27 +1262,24 @@ function MarkForm({ mark, picture, figures, figure, stuck, coding, writing, stan
     field.current?.focus();
     field.current?.setSelectionRange(mark.comment.length, mark.comment.length); // to go on with what is there
   });
+  const common = (
+    <>
+      <Act picture="note" name={tr`Nota`} label={tr`Levar para a nota`} onClick={onNoted} />
+      <Act picture="card" name={tr`Cartão`} label={tr`Copiar como cartão`} onClick={onCard} />
+      {figure && <Act picture="figure" name={tr`Figura`} label={figure.name} on={figure.on} pressed={figure.on} onClick={figure.onClick} />}
+    </>
+  );
   if (mark.embedded) return (
     <section className="border-l-4 pl-3 space-y-2" style={{ borderColor: mark.color }}>
       {picture ?? <p className="quote">{mark.text}</p>}
       {figures}
       {mark.comment && <p className="text-sm whitespace-pre-line break-words">{mark.comment}</p>}
       <p className="text-xs text-muted">{tr`Este destaque está dentro do arquivo PDF, feito em outro programa, e não pode ser mudado aqui. No Zotero do computador, abra o PDF e use Arquivo → Importar anotações.`}</p>
-      <div className="flex flex-wrap gap-2">
-        <button className="btn !py-2.5 !text-sm" onClick={onNoted}>{tr`Levar para a nota`}</button>
-        <button className="btn !py-2.5 !text-sm" onClick={onCard}>{tr`Copiar como cartão`}</button>
-        {figure}
-      </div>
+      <div className="flex">{common}</div>
     </section>
   );
-  const [others, essential] = [otherTags(mark.tags), isEssential(mark.tags)];
   return (
     <section className="border-l-4 pl-3 space-y-2" style={{ borderColor: mark.color }}>
-      {/* At the top, so that it is seen also on a phone that lies down. */}
-      <div className="flex items-center gap-2">
-        <p className="flex-1 min-w-0 break-words text-xs text-muted">{isCrop(mark) ? tr`Seu recorte` : tr`Seu destaque`}{standing === 'todo' ? ` · ${tr`a rever`}` : standing === 'kept' ? ` · ${tr`mantido na revisão`}` : ''}{others.length ? ` · ${others.join(', ')}` : ''}</p>
-        <button className={`btn !text-sm min-h-10 !px-3 shrink-0 inline-flex items-center gap-1.5 ${essential ? '!border-accent !text-white' : ''}`} aria-pressed={essential} onClick={() => onChange({ tags: withEssential(mark.tags, !essential) })}><Star full={essential} />{tr`Essencial`}</button>
-      </div>
       {picture}
       {stuck ? <Stuck change={stuck} /> : mark.text && <p className="quote">{mark.text}</p>}
       {figures}
@@ -1270,14 +1291,12 @@ function MarkForm({ mark, picture, figures, figure, stuck, coding, writing, stan
         ))}
       </div>
       <MarkCodes mark={mark.key} tags={mark.tags} coding={coding} />
-      <textarea ref={field} className="field !text-base" rows={3} aria-label={tr`Comentário`} placeholder={tr`Comentário`} value={mark.comment} onChange={(e) => onChange({ comment: e.target.value })} />
-      <div className="flex flex-wrap gap-2">
-        {(standing === 'todo' || standing === 'kept') && <button className="btn !py-2.5 !text-sm" onClick={() => onKeep(standing === 'todo')}>{standing === 'todo' ? tr`Manter assim` : tr`Pôr a rever`}</button>}
-        {onText(mark) && <button className="btn !py-2.5 !text-sm" onClick={() => onChange({ kind: mark.kind === 'underline' ? 'highlight' : 'underline' })}>{mark.kind === 'underline' ? tr`Trocar por destaque` : tr`Trocar por sublinhado`}</button>}
-        <button className="btn !py-2.5 !text-sm" onClick={onNoted}>{tr`Levar para a nota`}</button>
-        <button className="btn !py-2.5 !text-sm" onClick={onCard}>{tr`Copiar como cartão`}</button>
-        {figure}
-        <button className="btn btn-danger !py-2.5 !text-sm" onClick={() => onChange(null)}>{tr`Excluir`}</button>
+      <textarea ref={field} className="field !text-base" rows={2} aria-label={tr`Comentário`} placeholder={tr`Comentário`} value={mark.comment} onChange={(e) => onChange({ comment: e.target.value })} />
+      <div className="flex">
+        {(standing === 'todo' || standing === 'kept') && <Act picture="keep" name={standing === 'todo' ? tr`Manter` : tr`Rever`} label={standing === 'todo' ? tr`Manter assim` : tr`Pôr a rever`} onClick={() => onKeep(standing === 'todo')} />}
+        {onText(mark) && (mark.kind === 'underline' ? <Act picture="marker" name={tr`Destacar`} label={tr`Trocar por destaque`} onClick={() => onChange({ kind: 'highlight' })} /> : <Act picture="underline" name={tr`Sublinhar`} label={tr`Trocar por sublinhado`} onClick={() => onChange({ kind: 'underline' })} />)}
+        {common}
+        <Act picture="trash" name={tr`Excluir`} danger onClick={() => onChange(null)} />
       </div>
     </section>
   );
@@ -1297,7 +1316,7 @@ function CropShown({ crops, crop }: { crops: Crops; crop: Crop }) {
 }
 
 const NONE: never[] = [];
-function Detail({ book, file, crops, figure, touched, changes, coding, writing, same: alike, queue, onWish, onResize, onMark, onKeep, onNoted, onCard, onGo, onChoose, onTurn, onNote, divided, close, onClose }: { /** To the highlight, or to what is under it. */ onTurn: (under: boolean) => void; /** Shows the note in the second view. */ onNote: (note: Note) => void; divided: boolean; /** What the button that lets go of it says. */ close: string; same: number; queue: { at: number; of: number; onStep: (by: number) => void } | null; onWish: (c: Said, want: Wish | null, everywhere: boolean) => void; onResize: (c: Said, range: null) => void; book: Book; /** An EPUB has the pictures. */ file: Blob; /** None in an EPUB. */ crops: Crops | null; /** The button that says where the figure of what is dealt with is. */ figure: ReactNode; touched: Touched; changes: Map<string, Change>; coding: Coding; /** The highlight whose comment takes the focus. */ writing: RefObject<string>; onMark: (key: string, change: MarkChange) => void; onKeep: (key: string, on: boolean) => void; onNoted: (key: string) => void; onCard: (key: string) => void; onGo: (page: number, offset: number | null) => void; onChoose: (c: Said, /** It is one of those that were touched. */ here: boolean) => void; onClose: () => void }) {
+function Detail({ book, file, crops, figure, touched, changes, coding, writing, same: alike, queue, onWish, onResize, onMark, onKeep, onNoted, onCard, onGo, onChoose, onTurn, onNote, divided, close, onClose }: { /** To the highlight, or to what is under it. */ onTurn: (under: boolean) => void; /** Shows the note in the second view. */ onNote: (note: Note) => void; divided: boolean; /** What the button that lets go of it says. */ close: string; same: number; queue: { at: number; of: number; onStep: (by: number) => void } | null; onWish: (c: Said, want: Wish | null, everywhere: boolean) => void; onResize: (c: Said, range: null) => void; book: Book; /** An EPUB has the pictures. */ file: Blob; /** None in an EPUB. */ crops: Crops | null; figure: FigureTool; touched: Touched; changes: Map<string, Change>; coding: Coding; /** The highlight whose comment takes the focus. */ writing: RefObject<string>; onMark: (key: string, change: MarkChange) => void; onKeep: (key: string, on: boolean) => void; onNoted: (key: string) => void; onCard: (key: string) => void; onGo: (page: number, offset: number | null) => void; onChoose: (c: Said, /** It is one of those that were touched. */ here: boolean) => void; onClose: () => void }) {
   const { citations, note, mark: markKey } = touched;
   const [both, marked] = [hasBoth(touched), markIn(touched) !== null];
   const mark = markKey === null ? null : findMark(book.contents, markKey);
@@ -1307,10 +1326,15 @@ function Detail({ book, file, crops, figure, touched, changes, coding, writing, 
   const same = one ? book.citations.filter((c) => c.id !== one.id && !c.gone && citedKey(c) === citedKey(one)) : [];
   const passage = one && passageOf(one);
   const from = note && calledFrom(note, citations);
+  const stands = mark && (book.review?.kept.has(mark.key) ? 'kept' : standing(mark, book.review ?? null));
+  const state = mark && <MarkState mark={mark} standing={stands!} onChange={(what) => onMark(mark.key, what)} />;
+  /** With only one thing there, what it is goes in the first line, beside the button that lets go of it. */
+  const alone = !both && !queue;
   return (
     <div className="space-y-4">
       <div className={`flex items-center gap-2 [&_.btn]:!py-2 [&_.btn]:!text-sm ${both ? 'sticky -top-4 z-10 -mx-4 -mt-4 px-4 py-2 bg-card border-b border-line' : ''}`}>
-        <button className={`btn ${both ? 'min-w-10 min-h-10' : ''}`} aria-label={close} onClick={onClose}>{!both ? close : close.startsWith('←') ? '←' : '✕'}</button>
+        <IconButton picture={close.startsWith('←') ? 'back' : 'close'} name={close} className="shrink-0 self-start" onClick={onClose} />
+        {alone && (marked ? state : one ? <div className="flex-1 min-w-0"><Cited c={one} /></div> : <p className="flex-1 min-w-0 text-xs text-muted">{citations.length ? tr`${citations.length} citações` : note && noteLabel(note)}</p>)}
         {both && (
           <div className="flex-1 min-w-0 flex gap-1" role="group" aria-label={tr`O que há neste lugar`}>
             {[false, true].map((under) => (
@@ -1324,30 +1348,31 @@ function Detail({ book, file, crops, figure, touched, changes, coding, writing, 
         {queue && (
           <>
             <span className="flex-1 text-center text-xs text-muted tabular-nums" data-queue>{tr`${queue.at + 1} de ${queue.of}`}</span>
-            <button className="btn !px-4" aria-label={tr`Duvidosa anterior`} disabled={!queue.at} onClick={() => queue.onStep(-1)}>↑</button>
-            <button className="btn !px-4" aria-label={tr`Próxima duvidosa`} disabled={queue.at + 1 === queue.of} onClick={() => queue.onStep(1)}>↓</button>
+            <IconButton picture="up" name={tr`Duvidosa anterior`} disabled={!queue.at} onClick={() => queue.onStep(-1)} />
+            <IconButton picture="down" name={tr`Próxima duvidosa`} disabled={queue.at + 1 === queue.of} onClick={() => queue.onStep(1)} />
           </>
         )}
       </div>
       {/* What is not seen stays as it is, also what was being written in it. */}
       {markKey !== null && <div hidden={!marked}>
+        {!alone && state && <div className="flex mb-2">{state}</div>}
         {mark ? <MarkForm key={mark.key} mark={mark} picture={crop && <CropShown key={[crop.page, ...crop.box].join('|')} crops={crops!} crop={crop} />} figures={<CaptionedFigures key={mark.key} book={book} file={file} crops={crops} passage={rangeOfMark(book.contents, mark.key)} />} figure={marked && figure} stuck={change && isStuck(change) ? change : undefined} coding={coding} writing={writing} onChange={(what) => onMark(mark.key, what)}
-            standing={book.review?.kept.has(mark.key) ? 'kept' : standing(mark, book.review ?? null)} onKeep={(on) => onKeep(mark.key, on)} onNoted={() => onNoted(mark.key)} onCard={() => onCard(mark.key)} />
+            standing={stands!} onKeep={(on) => onKeep(mark.key, on)} onNoted={() => onNoted(mark.key)} onCard={() => onCard(mark.key)} />
           : <p className="text-sm text-muted">{tr`Destaque excluído.`}</p>}
       </div>}
       <div className="space-y-4" hidden={marked}>
-      {citations.map((c) => <button key={c.id} className="row block w-full text-left" disabled={!!one} onClick={() => onChoose(c, true)}><Cited c={c} /></button>)}
+      {one ? !alone && <Cited c={one} /> : citations.map((c) => <button key={c.id} className="row block w-full text-left" onClick={() => onChoose(c, true)}><Cited c={c} /></button>)}
       {one && <Correct key={one.id} citation={one} same={alike} citations={book.citations} library={book.library ?? NONE} onWish={(want, everywhere) => onWish(one, want, everywhere)} />}
       {note && (
         <section>
-          <p className="text-xs text-muted">{noteLabel(note)}</p>
+          {(citations.length > 0 || !alone) && <p className="text-xs text-muted">{noteLabel(note)}</p>}
           <p className="text-sm leading-relaxed whitespace-pre-line break-words">{note.text}</p>
           {!citations.length && <p className="text-xs text-muted mt-1">{tr`Nenhuma citação reconhecida nesta nota.`}</p>}
           {(!from || from.guessed) && <p className="text-xs text-muted mt-1">{from ? tr`Esta nota não tem chamada no texto. O Cotejo deduziu o trecho pelo que ela diz e pela ordem das notas.` : tr`Não se sabe a que lugar do texto esta nota se refere: a chamada dela não foi encontrada.`}</p>}
           <div className="flex flex-wrap gap-2 mt-2 [&_.btn]:!py-2 [&_.btn]:!text-sm">
             {from && <button className="btn" onClick={() => onGo(...from.at)}>{from.guessed ? tr`Ver o trecho` : tr`Ver a chamada`}</button>}
             <button className="btn" onClick={() => (divided ? onNote(note) : onGo(...beginningOf(note)))}>{tr`Ver a nota`}</button>
-            {!divided && <button className="btn" onClick={() => onNote(note)}>{tr`Dividir a tela`}</button>}
+            {!divided && <IconButton picture="beside" name={tr`Dividir a tela`} onClick={() => onNote(note)} />}
           </div>
         </section>
       )}
@@ -1357,11 +1382,11 @@ function Detail({ book, file, crops, figure, touched, changes, coding, writing, 
           <p className="quote">{one.quote_passage}</p>
           <div className="mt-2 empty:hidden"><CaptionedFigures key={one.id} cited book={book} file={file} crops={crops} passage={passage} /></div>
           {one.resized && <p className="text-sm mt-1" role="status">{tr`Você mudou este trecho.`} <span className="text-muted">{one.resized.theirs ? tr`Foi em outro aparelho.` : tr`O Cotejo ainda vai receber.`}</span></p>}
-          {passage && !one.gone && (one.made || !!one.origins?.length) && <p className="text-xs text-muted mt-1">{tr`Arraste as alças, na página, para mudar onde ele começa e termina.`}</p>}
+          {passage && !one.gone && (one.made || !!one.origins?.length) && <p className="text-xs text-muted mt-1">{tr`Para mudar o trecho, arraste as alças na página.`}</p>}
           <div className="flex flex-wrap gap-2 mt-2 [&_.btn]:!py-2 [&_.btn]:!text-sm">
             {passage && !from?.guessed && <button className="btn" onClick={() => onGo(...passage[0])}>{tr`Ver o trecho`}</button>}
             {one.resized && <button className="btn" onClick={() => onResize(one, null)}>{tr`Voltar ao trecho de antes`}</button>}
-            {!marked && figure}
+            {!marked && figure && <button className="btn inline-flex items-center gap-1.5" aria-pressed={figure.on} onClick={figure.onClick}><Picture name="figure" />{figure.name}</button>}
           </div>
         </section>
       )}
@@ -1394,7 +1419,7 @@ function Measures({ opened, drawn, onClose }: { opened: Opened; drawn: { page: n
   ].filter(Boolean).join('\n');
   return (
     <>
-      <div className="flex items-center mb-2"><h2 className="title flex-1">{tr`Medidas`}</h2><button className="btn !py-2.5 !text-sm" aria-label={tr`Fechar as medidas`} onClick={onClose}>{tr`Fechar`}</button></div>
+      <div className="flex items-center mb-2"><h2 className="title flex-1">{tr`Medidas`}</h2><IconButton picture="close" name={tr`Fechar as medidas`} onClick={onClose} /></div>
       <p className="text-sm whitespace-pre-line break-words select-text">{text}</p>
       <button className="btn !py-2 !text-sm mt-3" onClick={() => copy(text).then((done) => setCopied(done ? tr`Copiado` : tr`Selecione o texto e copie`))}>{copied || tr`Copiar`}</button>
     </>

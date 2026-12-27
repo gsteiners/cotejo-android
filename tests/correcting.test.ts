@@ -26,6 +26,7 @@ async function open(more: More, made?: string, marks: Parameters<typeof pack>[2]
   await reopen();
 }
 async function reopen() {
+  await b.until('the book in the library', async () => (await text()).includes('An Invented Book'));
   await press('An Invented Book');
   await settled();
 }
@@ -49,7 +50,7 @@ test('the doubtful ones are checked one after the other, and what was said stays
   expect(await panel()).toContain('3 correções feitas aqui.');
   // The last one, taken back, is doubtful again; and all is there when the book opens again.
   await press('Desfazer a última');
-  await has('Conferir a duvidosa deste livro');
+  await has('Conferir a duvidosa');
   await press('Fechar');
   await library();
   expect(await text()).toContain('2 correções feitas aqui.');
@@ -57,7 +58,7 @@ test('the doubtful ones are checked one after the other, and what was said stays
   await library();
   await reopen();
   await has('2 correções feitas aqui.');
-  await has('Conferir a duvidosa deste livro');
+  await has('Conferir a duvidosa');
   fine();
 });
 

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { Act } from './icons';
 import { tr } from './lang';
 import { isPalm } from './Selection';
 
@@ -18,13 +19,16 @@ export function Toast({ said, onCodes, onComment, onNote, onUndo, onGone }: { sa
   useEffect(() => { stay(); return () => clearTimeout(timer.current); }, []);
   return (
     // A finger on it begins its time again, so that it does not leave from under it. The hand that holds the pen rests about here, and says nothing.
-    <div data-toast className="card pointer-events-auto max-w-full p-1.5 pl-4 flex items-center gap-1.5 shadow-xl select-none [&_.btn]:h-11 [&_.btn]:!px-3.5 [&_.btn]:!text-sm"
+    <div data-toast className="card pointer-events-auto max-w-full p-1 pl-4 flex items-center gap-1 shadow-xl select-none"
       onPointerDown={(e) => { palm.current = isPalm(e); stay(); }} onClickCapture={(e) => { if (palm.current) e.stopPropagation(); }}>
       <p className="min-w-0 truncate mr-1.5 text-sm" role="status">{said}</p>
-      {onCodes && <button className="btn" onClick={onCodes}>{tr`Códigos`}</button>}
-      {onComment && <button className="btn" onClick={onComment}>{tr`Comentar`}</button>}
-      {onNote && <button className="btn" onClick={onNote}>{tr`Ver a nota`}</button>}
-      <button className="btn" onClick={onUndo}>{tr`Desfazer`}</button>
+      {/* As wide as their names, so that what was done has all of the room that is left. */}
+      <div className="shrink-0 flex [&_button]:!h-12 [&_button]:!basis-auto [&_button]:!min-w-14 [&_button]:!px-1.5">
+        {onCodes && <Act picture="code" name={tr`Códigos`} onClick={onCodes} />}
+        {onComment && <Act picture="comment" name={tr`Comentar`} onClick={onComment} />}
+        {onNote && <Act picture="note" name={tr`Ver a nota`} onClick={onNote} />}
+        <Act picture="undo" name={tr`Desfazer`} onClick={onUndo} />
+      </div>
     </div>
   );
 }

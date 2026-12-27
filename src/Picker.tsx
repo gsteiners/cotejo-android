@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Code, above, clean, isCode, keyOf, nameOf, pathOf, search, tagFor } from './codes';
+import { Clear, Picture } from './icons';
 import { tr, trn } from './lang';
 
 /** What there is to choose from, and what is done with it. `on` is whether the code goes or comes off. */
@@ -7,8 +8,7 @@ export interface Coding { codes: Code[]; recent: string[]; /** The key of the us
 
 export const Dot = ({ color }: { color?: string }) => <span className="inline-block w-3 h-3 rounded-full shrink-0 border" style={{ background: color || 'transparent', borderColor: color || 'var(--color-muted)' }} />;
 /** The sign of an essential highlight, as in Cotejo. */
-export const Star = ({ full }: { full: boolean }) =>
-  <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill={full ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9L3.5 9.7l5.9-.8z" /></svg>;
+export const Star = ({ full }: { full: boolean }) => <Picture name="star" className="w-4 h-4" full={full} />;
 /** A code by its name, with what it is under in a lighter tone. */
 export function Path({ path }: { path: string }) {
   const name = nameOf(path);
@@ -133,10 +133,12 @@ export function Picker({ marks, coding: { codes, recent, hidden, onCode: put }, 
         {/* The first that takes the focus: the search would open the keyboard. */}
         <button className="btn btn-primary !text-sm h-11 !px-4" onClick={onClose}>{tr`Pronto`}</button>
       </div>
-      <div className="px-2 pb-2 flex gap-2 shrink-0 border-b border-line">
-        <input className="field !text-base h-11" enterKeyHint="done" autoComplete="off" autoCapitalize="none" aria-label={tr`Procurar ou criar um código`} placeholder={tr`Procure, ou escreva um novo: tema/subtema`} value={said}
-          onChange={(e) => setSaid(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
-        {said && <button className="btn !text-sm h-11 !px-4" onClick={() => setSaid('')}>{tr`Limpar`}</button>}
+      <div className="px-2 pb-2 shrink-0 border-b border-line">
+        <div className="relative">
+          <input className="field !text-base h-11 !pr-11" enterKeyHint="done" autoComplete="off" autoCapitalize="none" aria-label={tr`Procurar ou criar um código`} placeholder={tr`Procure, ou crie: tema/subtema`} value={said}
+            onChange={(e) => setSaid(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+          {said && <Clear onClick={() => setSaid('')} />}
+        </div>
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto p-2">
         {name ? (

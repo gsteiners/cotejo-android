@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useOnline } from './Connection';
+import { IconButton } from './icons';
 import { Koofr, Waiting, account, connect, exchange, tell, waiting } from './koofr';
 import { mb, tr } from './lang';
 import { said } from './Library';
@@ -48,7 +49,10 @@ export function Downloads({ koofr: { who, there, found, asking, problem, online,
   const size = (w: Wanted) => w.package.size + (w.whole ? w.pdf.size : 0);
   return (
     <section className="card p-3 space-y-3 text-sm" aria-label="Koofr">
-      <h2 className="title">{tr`Livros no Koofr`}</h2>
+      <div className="flex items-center gap-2">
+        <h2 className="title flex-1">{tr`Livros no Koofr`}</h2>
+        <IconButton picture="again" name={asking ? tr`Procurando…` : tr`Procurar de novo`} disabled={busy || asking} onClick={again} data-looking={asking || undefined} />
+      </div>
       {there && !found.length && <p>{there.length ? tr`Tudo o que está no Koofr já está neste aparelho.` : tr`O computador ainda não enviou nenhum livro.`}</p>}
       {found.length > 0 && (
         <ul className="space-y-2">
@@ -60,10 +64,7 @@ export function Downloads({ koofr: { who, there, found, asking, problem, online,
           ))}
         </ul>
       )}
-      <div className="flex flex-wrap gap-2">
-        {found.length > 1 && <button className="btn btn-primary" disabled={busy || asking} onClick={() => onDownload(who, found)}>{tr`Baixar tudo`} · {mb(found.reduce((n, w) => n + size(w), 0))}</button>}
-        <button className="btn" disabled={busy || asking} onClick={again} data-looking={asking || undefined}>{asking ? tr`Procurando…` : tr`Procurar de novo`}</button>
-      </div>
+      {found.length > 1 && <button className="btn btn-primary" disabled={busy || asking} onClick={() => onDownload(who, found)}>{tr`Baixar tudo`} · {mb(found.reduce((n, w) => n + size(w), 0))}</button>}
       {!online ? <p className="text-muted" data-offline>{there ? tr`Sem internet. Para baixar, espere ela voltar.` : tr`Sem internet. A lista do Koofr aparece quando ela voltar.`}</p> : problem && <p className="error" role="alert">{problem}</p>}
     </section>
   );

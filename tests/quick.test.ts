@@ -103,7 +103,7 @@ test('the comment is written at once, and letting go brings back what there was'
   await press('Painel');
   await mark(10);
   await does('Comentar');
-  await b.run('[...document.querySelectorAll("aside button")].find((e) => e.innerText === "Fechar").click()');
+  await b.run('[...document.querySelectorAll("aside button")].find((e) => e.ariaLabel === "Fechar").click()');
   await wait(100);
   expect(await panel()).toBe(false);
   fine();

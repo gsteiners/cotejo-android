@@ -1,6 +1,7 @@
 import { PointerEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Book, Page, Touched, linkAt, touch } from './book';
 import { Chapters } from './Chapters';
+import { IconButton } from './icons';
 import { tr } from './lang';
 import type { Line } from './line';
 import { Pages, Target, snug } from './Pages';
@@ -67,9 +68,9 @@ export function Division({ file, doc, book, sizes, line, beside, covered, onBesi
             {outline.map((o, i) => <option key={i} value={i}>{'\u2003'.repeat(o.level - 1)}{o.title}</option>)}
           </select>
         ) : <p className="flex-1 min-w-0 truncate px-1.5 text-sm text-muted">{tr`Segunda vista`}</p>}
-        {from && <button className="btn" onClick={() => onText(...from.at)}>{tr`Ver no texto`}</button>}
-        {cited.length > 0 && <button className="btn" onClick={() => onCited(note!)}>{cited.length === 1 ? tr`Citação` : tr`Citações`}</button>}
-        <button className="btn min-w-10" aria-label={tr`Fechar a divisão`} onClick={onClose}>✕</button>
+        {from && <IconButton picture="show" name={tr`Ver no texto`} onClick={() => onText(...from.at)} />}
+        {cited.length > 0 && <IconButton picture="quotes" name={cited.length === 1 ? tr`Citação` : tr`Citações`} onClick={() => onCited(note!)} />}
+        <IconButton picture="close" name={tr`Fechar a divisão`} onClick={onClose} />
       </div>
       <div ref={box} className="flex-1 min-h-0 flex">
         {!doc ? <Chapters {...common} file={file} onPlaceSeen={(page, _, to) => setSeen([page, to])} onPrinted={nothing} />

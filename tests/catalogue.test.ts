@@ -2,6 +2,7 @@
 import { beforeEach, expect, test } from 'bun:test';
 import { prefixesOf } from '../src/codes';
 import { wait } from './browser';
+import { filters } from './lists';
 import { address, b, fine, go, library, press, settled, text } from './setup';
 import { CODES, META, closed, fill, has, library4, note, offline, online, sent, shown, submit, tree } from './tree';
 import { arrives, noteOfCodes, open, unanswered, zotero } from './zotero';
@@ -105,6 +106,7 @@ test('several codes are chosen, and the list has the highlights of any of them',
   await b.shot('catalogue-picking');
   await press('Ver 2 destaques');
   expect(await listed()).toEqual(['MARK0002', 'MARK0003']);
+  await filters();
   expect(await b.run('document.querySelector("aside select").selectedOptions[0].innerText')).toBe('2 códigos escolhidos');
   await b.shot('catalogue-picked');
   await press('Tirar luz › ponto da escolha');

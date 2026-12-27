@@ -58,7 +58,7 @@ test('in an EPUB, pictures, links and citations are not empty places', async () 
   await b.tap(beside);
   await wait(300);
   expect(await header()).toBe(true);
-  await press('← Voltar');
+  await press('Voltar');
   fine();
 });
 
@@ -79,7 +79,7 @@ test('an EPUB without printed pages is gone through by its parts, and along its 
   await wait(500);
   await ready();
   expect(await text()).toContain('Parte · 2/3');
-  await press('← Voltar');
+  await press('Voltar');
   await wait(500);
   expect(await scrolled()).toBeLessThan(31); // where it was before the box opened
   fine();
@@ -97,7 +97,7 @@ test('on a phone lying down, the panel leaves the text as wide as it was, and tw
     await b.until('the panel', open);
     expect(await shape()).toBe(before);
     await b.shot('epub-phone');
-    await b.run('[...document.querySelectorAll("aside button")].find((e) => e.innerText === "Fechar").click()');
+    await b.run('[...document.querySelectorAll("aside button")].find((e) => e.ariaLabel === "Fechar").click()');
     await wait(300);
     expect([await open(), await shape(), await scrolled()]).toEqual([false, before, there]);
     const p = await where(1, 'Parágrafo 2 do');

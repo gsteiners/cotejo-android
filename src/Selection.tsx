@@ -1,5 +1,6 @@
 import { ReactNode, RefObject, useEffect, useRef, useState } from 'react';
 import type { Page } from './book';
+import { Act } from './icons';
 import { tr } from './lang';
 import { Range, wordAt } from './text';
 import { COLORS, Kind, boxesIn } from './marks';
@@ -355,35 +356,26 @@ export function Selection({ box, gesture, geometry, color, selected, children, o
         <div ref={bar} data-bar role="toolbar" aria-label={tr`Trecho escolhido`} className="card absolute z-10 p-1.5 flex flex-wrap items-center gap-y-1 shadow-xl invisible" style={{ width: 'max-content', maxWidth: geometry.view.width - 16 }}>
           <div className="flex grow">
             {COLORS.map(([c, name]) => (
-              <button key={c} className="grow min-w-10 h-11 flex items-center justify-center" aria-label={tr`Destacar em ${name}`} onClick={() => mark('highlight', c)}>
+              <button key={c} className="grow min-w-10 h-12 flex items-center justify-center" aria-label={tr`Destacar em ${name}`} onClick={() => mark('highlight', c)}>
                 <span className="w-7 h-7 rounded-full" style={{ background: c }} />
               </button>
             ))}
           </div>
-          {/* In words these would not fit in the width of a phone. On one they take the line under the colours, and share it. */}
-          <div className="flex grow">
-            <Tool name={tr`Sublinhar`} onClick={() => mark('underline', color)}><path d="M6 3v7a6 6 0 0 0 12 0V3" /><path d="M4 20.5h16" stroke={color} strokeWidth="3.5" /></Tool>
-            <Tool name={tr`Criar citação`} onClick={() => { onCite(chosen); setChosen(null); }}>
-              <path d="M9.5 5C6.5 6 4 8.5 4 12.5V17h5.5v-5.5H6.7M18.5 5c-3 1-5.5 3.5-5.5 7.5" /><path d="M18 12.5v8M14 16.5h8" />
-            </Tool>
-            <Tool name={tr`Levar para a nota`} onClick={() => { onNote(chosen); setChosen(null); }}><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6" /><path d="M8 12h4M8 16h7M18 2v7M15 6l3 3.2L21 6" /></Tool>
-            <Tool name={tr`Copiar`} onClick={() => { onCopy(chosen); setChosen(null); }}><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15H4a1 1 0 0 1-1-1V5a2 2 0 0 1 2-2h9a1 1 0 0 1 1 1v1" /></Tool>
-            <Tool name={tr`Copiar como cartão`} onClick={() => { onCard(chosen); setChosen(null); }}><rect x="8" y="8" width="13" height="13" rx="1.5" /><path d="M11.5 12.5h6M11.5 16.5h4M16 4.5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h.5" /></Tool>
-            <Tool name={tr`Traduzir`} onClick={() => setTranslating(true)}><path d="M2.5 5.5h11M8 3v2.5M11 5.5c-.8 3.5-4 7-8 8.5M5 8.5c1.2 2.5 3.5 4.5 6 5.5" /><path d="M12 21l4.5-10L21 21M13.6 17.5h5.8" /></Tool>
-            <Tool name={tr`Cancelar`} onClick={() => setChosen(null)}><path d="M6 6l12 12M18 6L6 18" /></Tool>
+          {/* Whole words would not fit in the width of a phone. On one these take the line under the colours, and share it. */}
+          <div className="flex grow [&_button]:!h-12">
+            <Act picture="underline" name={tr`Sublinhar`} onClick={() => mark('underline', color)}><path d="M5 20.5h14" stroke={color} strokeWidth="3.5" /></Act>
+            <Act picture="cite" name={tr`Citação`} label={tr`Criar citação`} onClick={() => { onCite(chosen); setChosen(null); }} />
+            <Act picture="note" name={tr`Nota`} label={tr`Levar para a nota`} onClick={() => { onNote(chosen); setChosen(null); }} />
+            <Act picture="copy" name={tr`Copiar`} onClick={() => { onCopy(chosen); setChosen(null); }} />
+            <Act picture="card" name={tr`Cartão`} label={tr`Copiar como cartão`} onClick={() => { onCard(chosen); setChosen(null); }} />
+            <Act picture="translate" name={tr`Traduzir`} onClick={() => setTranslating(true)} />
+            <Act picture="close" name={tr`Cancelar`} onClick={() => setChosen(null)} />
           </div>
         </div>
       )}
     </>
   );
 }
-
-/** A button of the bar: a picture, with its name for who does not see it and for who rests a pen or a mouse over it. */
-const Tool = ({ name, onClick, children }: { name: string; onClick: () => void; children: ReactNode }) => (
-  <button className="grow min-w-11 h-11 flex items-center justify-center rounded hover:bg-raised" aria-label={name} title={name} onClick={onClick}>
-    <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{children}</svg>
-  </button>
-);
 
 /** It hangs outside the passage, so that those of a single word are not one over the other. */
 function Handle({ edge, x, y }: { edge: 'start' | 'end'; x: number; y: number }) {

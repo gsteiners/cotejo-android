@@ -7,7 +7,7 @@ import { pack } from './book';
 import { wait } from './browser';
 import { NAME, find, leave, ready } from './epub';
 import { enter, koofr, start } from './koofr';
-import { listed } from './lists';
+import { filters, listed } from './lists';
 import { add, address, agree, at, b, fine, folder, go, library, press, settled, text } from './setup';
 import { connectTo, inTheComputer, open, panel, read, syncNow, write, zotero } from './zotero';
 
@@ -29,7 +29,7 @@ const on = (page: number) => b.until(`that of page ${page}`, async () => await n
 const badge = () => b.run<string>('document.querySelector("[data-badge=todo]")?.innerText ?? ""');
 /** Presses a button of the bar, after the time in which a second tap would be taken for the same one. */
 const act = (name: string) => wait(320).then(() => b.run(`[...document.querySelectorAll('[data-review] button')].find((e) => e.innerText.trim() === ${JSON.stringify(name)}).click()`));
-const chip = (name: string) => b.run<string>(`[...document.querySelectorAll('aside button[aria-pressed]')].find((e) => e.innerText.startsWith(${JSON.stringify(name)}))?.innerText.trim() ?? ''`);
+const chip = async (name: string) => (await filters(), b.run<string>(`[...document.querySelectorAll('aside button[aria-pressed]')].find((e) => e.innerText.startsWith(${JSON.stringify(name)}))?.innerText.trim() ?? ''`));
 const keys = async () => (await listed()).map((l) => l.key.slice(-1)).join('');
 const pick = async (...these: string[]) => { for (const k of these) await b.run(`document.querySelector('[data-listed=${k}]').click()`); };
 
@@ -275,7 +275,7 @@ test('on a phone the bar is within reach and leaves the page to be seen', async 
       await wait(300);
       await press('An Invented Book');
       await settled();
-      await b.run('[...document.querySelectorAll("header button")].find((e) => e.innerText.includes("Painel") || e.innerText.includes("☰")).click()');
+      await b.run('[...document.querySelectorAll("header button")].find((e) => e.innerText.includes("Painel")).click()');
       await press('Destaques');
       await press('Rever um a um');
       await on(1);

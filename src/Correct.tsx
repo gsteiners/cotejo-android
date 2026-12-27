@@ -1,4 +1,5 @@
 import { FormEvent, useMemo, useState } from 'react';
+import { Clear } from './icons';
 import { useAsking } from './koofr';
 import { many, tr } from './lang';
 import { Cited, Listed, Option, Said, Wish, citedOf, isOpen, sameCited, searcher } from './requests';
@@ -36,7 +37,7 @@ export function Create({ text, note, citations, library, onCancel, onSave }: { /
       <h2 className="title">{tr`Nova citação`}</h2>
       <div>
         <p className="quote break-words line-clamp-4">{text}</p>
-        <p className="text-xs text-muted mt-1">{tr`Arraste as alças, na página, para mudar onde o trecho começa e termina.`}</p>
+        <p className="text-xs text-muted mt-1">{tr`Para mudar o trecho, arraste as alças na página.`}</p>
       </div>
       {note && <p className="text-sm leading-relaxed whitespace-pre-line break-words"><span className="block text-xs text-muted">{noteLabel(note)}</span>{note.text}</p>}
       <Form name={tr`Obra citada no trecho`} first={NOTHING} same={0} citations={citations} library={library} onCancel={onCancel} onSave={onSave} />
@@ -58,9 +59,9 @@ function Form({ name, first, same, citations, library, onCancel, onSave }: { nam
     <form className="space-y-3 [&_.field]:!text-base [&_.btn]:!text-sm [&_.btn]:!py-2.5" aria-label={name} onSubmit={save}>
       <div>
         <label className="label" htmlFor="procura">{tr`Procurar a obra citada`}</label>
-        <div className="flex gap-2">
-          <input id="procura" className="field min-w-0" value={q} enterKeyHint="search" autoComplete="off" placeholder={tr`Autor, título ou ano`} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }} />
-          {q && <button type="button" className="btn" onClick={() => setQ('')}>{tr`Limpar`}</button>}
+        <div className="relative">
+          <input id="procura" className="field !pr-11" value={q} enterKeyHint="search" autoComplete="off" placeholder={tr`Autor, título ou ano`} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }} />
+          {q && <Clear onClick={() => setQ('')} />}
         </div>
         <ul className="mt-1" aria-label={tr`Obras encontradas`}>
           {found.map((o, i) => {

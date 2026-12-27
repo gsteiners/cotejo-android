@@ -130,10 +130,10 @@ test('going to a page of a PDF, by either number or along it', async () => {
   await press('Fechar');
   await wait(300);
   expect(await text()).toMatch(/p\. 1[67] · [67]\/12/);
-  await press('← Voltar');
+  await press('Voltar');
   await wait(400);
   expect(await text()).toContain('p. 13 · 3/12');
-  await press('← Voltar');
+  await press('Voltar');
   await wait(400);
   expect(await text()).toContain('p. 15 · 5/12');
   fine();

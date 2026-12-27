@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Page } from './book';
+import { IconButton } from './icons';
 import { LANG, tr } from './lang';
 import { setSetting, setting } from './store';
 import type { Range } from './text';
@@ -88,7 +89,7 @@ export function Translation({ pages, range, epub, onCopy, onClose }: { pages: Pa
         {select(tr`Traduzir de`, from, setFrom)}
         <span aria-hidden className="text-muted">→</span>
         {select(tr`Traduzir para`, into, (l) => { setInto(l); setSetting('translateInto', l).catch(() => {}); })}
-        <button className="btn w-11 h-11 shrink-0" aria-label={tr`Fechar a tradução`} onClick={onClose}>✕</button>
+        <IconButton picture="close" name={tr`Fechar a tradução`} className="w-11 h-11 shrink-0" onClick={onClose} />
       </div>
       <div className="min-h-0 overflow-y-auto space-y-2 px-1.5" data-translation={step}>
         {said && <p className={`quote ${sentence.length ? 'font-semibold' : ''}`}>{said}</p>}

@@ -4,6 +4,7 @@ import { movedState, movesOf } from './edits';
 import { completed } from './marks';
 import { countToReview, reviewOf } from './old';
 import { useConfirm } from './Confirm';
+import { IconButton, Picture } from './icons';
 import { Connection } from './Connection';
 import { Downloads, InKoofr, Wanted, useKoofr } from './Downloads';
 import { Asked } from './Correct';
@@ -194,33 +195,26 @@ function Card({ book: b, pending: { made, waiting, stuck, asked, theirs, todo },
         <span className="block font-medium break-words">{b.title}</span>
         {(b.authors || b.year > 0) && <span className="block text-sm text-muted break-words">{[b.authors, b.year > 0 && b.year].filter(Boolean).join(', ')}</span>}
         <span className="block text-sm text-muted mt-1"><span className="tag mr-2">{b.epub ? 'EPUB' : 'PDF'}</span>{[
-          !b.place ? tr`Ainda não aberto` : [b.epub ? tr`Parte ${b.place.page + 1}` : tr`Página ${b.place.page + 1}`, b.pages > 0 && tr`de ${b.pages}`].filter(Boolean).join(' '), percent !== null && `${percent}%`, mb(sizeOf(b)), !b.packSize && tr`sem o pacote`,
+          !b.place ? tr`Ainda não aberto` : [b.epub ? tr`Parte ${b.place.page + 1}` : tr`Página ${b.place.page + 1}`, b.pages > 0 && tr`de ${b.pages}`].filter(Boolean).join(' '), percent !== null && `${percent}%`, !b.packSize && tr`sem o pacote`,
           // Where they go to Zotero, those that did not go are said below.
           made > 0 && !waiting && !stuck && many(made, tr`destaque feito aqui`, tr`destaques feitos aqui`),
         ].filter(Boolean).join(' · ')}</span>
         {(waiting > 0 || stuck > 0 || asked > 0 || theirs > 0 || todo > 0 || news) && (
           <span className="flex flex-wrap gap-1.5 mt-2">
-            {stuck > 0 && <Badge name="stuck" sign="!" urgent>{many(stuck, tr`conflito com o Zotero`, tr`conflitos com o Zotero`)}</Badge>}
-            {waiting > 0 && <Badge name="waiting" sign="↑">{many(waiting, tr`mudança a enviar ao Zotero`, tr`mudanças a enviar ao Zotero`)}</Badge>}
-            {asked > 0 && <Badge name="asked" sign="↑">{many(asked, tr`correção para o Cotejo`, tr`correções para o Cotejo`)}</Badge>}
+            {stuck > 0 && <Badge name="stuck" sign="!" urgent>{many(stuck, tr`conflito`, tr`conflitos`)}</Badge>}
+            {waiting > 0 && <Badge name="waiting" sign="↑">{tr`${number(waiting)} a enviar ao Zotero`}</Badge>}
+            {asked > 0 && <Badge name="asked" sign="↑">{tr`${number(asked)} a enviar ao Cotejo`}</Badge>}
             {theirs > 0 && <Badge name="theirs" sign="↓">{many(theirs, tr`correção de outro aparelho`, tr`correções de outro aparelho`)}</Badge>}
             {todo > 0 && <Badge name="todo" sign="○">{tr`${number(todo)} a rever`}</Badge>}
-            {news && <Badge name="news" sign="↓">{b.packSize ? tr`Pacote mais novo no Koofr` : tr`Pacote no Koofr`}</Badge>}
+            {news && <Badge name="news" sign="↓">{b.packSize ? tr`Pacote novo` : tr`Pacote no Koofr`}</Badge>}
           </span>
         )}
         {percent !== null && <span className="block h-1 mt-2.5 rounded-full bg-line overflow-hidden" data-read={percent}><span className="block h-full rounded-full bg-accent/70" style={{ width: `${percent}%` }} /></span>}
       </button>
-      <button className="btn btn-danger min-h-11" aria-label={tr`Excluir ${b.title}`} disabled={busy} onClick={onRemove}>{tr`Excluir`}</button>
+      <IconButton picture="trash" name={tr`Excluir ${b.title}`} className="w-11 h-11 !bg-transparent !border-0 !text-muted" disabled={busy} onClick={onRemove} />
     </li>
   );
 }
-
-const Gear = () => (
-  <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    <circle cx="12" cy="12" r="3" />
-    <path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.8l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.8v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2z" />
-  </svg>
-);
 
 /** Chrome offers to install by an event, which has no type yet. */
 type Offer = Event & { prompt: () => Promise<unknown> };
@@ -311,10 +305,10 @@ export function Library({ problem, update, wanted, onGiveUp, onOpen }: { problem
     <main className="min-h-dvh p-4 max-w-3xl mx-auto space-y-4 text-base [&_.btn]:!text-sm [&_.btn]:!px-4 [&_.btn]:!py-2.5">
       <header className="flex flex-wrap items-center gap-2">
         <h1 className="title !text-xl">{tr`Biblioteca`}</h1>
-        <span className="flex-1 min-w-32 pl-2"><Connection /></span>
+        <span className="flex-1 min-w-0 pl-2"><Connection /></span>
         <div className="flex flex-wrap gap-2">
-          {offer && <button className="btn" onClick={() => { offer.prompt(); setOffer(null); }}>{tr`Instalar no aparelho`}</button>}
-          <button className="btn" aria-label={tr`Configurações`} title={tr`Configurações`} aria-haspopup="dialog" onClick={() => setSettings(true)}><Gear /></button>
+          {offer && <button className="btn" onClick={() => { offer.prompt(); setOffer(null); }}>{tr`Instalar##aplicativo`}</button>}
+          <button className="btn" aria-label={tr`Configurações`} title={tr`Configurações`} aria-haspopup="dialog" onClick={() => setSettings(true)}><Picture name="settings" /></button>
           <label className={`btn btn-primary cursor-pointer ${busy ? 'opacity-50 pointer-events-none' : ''}`}>{tr`Adicionar livros`}
             <input type="file" multiple className="sr-only" disabled={!!busy} onChange={(e) => { choose([...e.target.files!]); e.target.value = ''; }} />
           </label>
@@ -326,7 +320,7 @@ export function Library({ problem, update, wanted, onGiveUp, onOpen }: { problem
       {wanted && shelf && <Sought link={wanted} koofr={koofr} busy={!!busy} onDownload={(from, book) => bring(from, [book])} onSettings={() => setSettings(true)} onGiveUp={onGiveUp} />}
       {shelf && !shelf.books.length && !busy && (
         <div className="text-muted space-y-3">
-          <p>{trn`Escolha o PDF ou EPUB e o pacote ${<b>.stacks</b>} de cada livro; pode ser vários de uma vez. Eles são copiados para o leitor, e não saem do aparelho. Sem o pacote, um PDF abre sem as citações, e não há como destacar.`}</p>
+          <p>{trn`Escolha o PDF ou EPUB de cada livro e o pacote ${<b>.stacks</b>} dele, vários de uma vez se quiser. Sem o pacote, um PDF abre sem as citações, e não há como destacar. Nada sai do aparelho.`}</p>
           {koofr.who === null && <p>{tr`Para baixar sem cabo os livros que o computador enviou, conecte o Koofr nas configurações.`} <button className="btn ml-1" onClick={() => setSettings(true)}>{tr`Abrir as configurações`}</button></p>}
         </div>
       )}
@@ -347,17 +341,16 @@ export function Library({ problem, update, wanted, onGiveUp, onOpen }: { problem
       {shelf && shelf.total > 0 && (
         <section className="card p-3 flex flex-wrap items-center gap-3 text-sm">
           <p className="flex-1 min-w-60">
-            <b>{tr`Cópia de segurança dos destaques, dos códigos e das correções.`}</b> {tr`O que ainda não foi para o Zotero ou para o Cotejo só existe neste aparelho.`} {shelf.copied ? tr`Última cópia em ${when(shelf.copied)}; ${shelf.since ? many(shelf.since, tr`mudança desde então`, tr`mudanças desde então`) : tr`nada mudou desde então`}.` : tr`Você ainda não fez nenhuma.`}
-            <span className="block text-muted">{tr`Para recuperar, adicione o arquivo da cópia como se fosse um livro.`}</span>
+            <b>{tr`Cópia de segurança.`}</b> {tr`O que ainda não foi para o Zotero ou para o Cotejo só existe neste aparelho.`} {shelf.copied ? tr`Última cópia em ${when(shelf.copied)}; ${shelf.since ? many(shelf.since, tr`mudança desde então`, tr`mudanças desde então`) : tr`nada mudou desde então`}.` : tr`Você ainda não fez nenhuma.`}
+            <span className="block text-muted">{tr`Para recuperar, adicione o arquivo da cópia como um livro.`}</span>
           </p>
           <button className="btn" disabled={!!busy} onClick={copy}>{tr`Fazer uma cópia`}</button>
         </section>
       )}
       {shelf && (
         <footer className="text-xs text-muted space-y-1">
-          <p>{tr`${mb(shelf.used)} usados; ${mb(shelf.free)} disponíveis para o leitor.`}</p>
           {shelf.books.length > 0 && !shelf.safe && <p>{tr`O Android pode apagar os livros e os destaques se faltar espaço. Instale o leitor no aparelho para que isso não aconteça.`}</p>}
-          <p>{navigator.serviceWorker?.controller ? tr`Pronto para abrir sem internet` : tr`Ainda não abre sem internet: espere um pouco, com internet`} · {tr`versão ${document.documentElement.dataset.version}`}</p>
+          <p>{tr`${mb(shelf.used)} usados, ${mb(shelf.free)} livres`} · {navigator.serviceWorker?.controller ? tr`Pronto para abrir sem internet` : tr`Ainda não abre sem internet: espere um pouco, com internet`} · {tr`versão ${document.documentElement.dataset.version}`}</p>
         </footer>
       )}
       {settings && <Settings koofr={koofr} busy={!!busy} onChanged={refresh} onClose={() => setSettings(false)} />}

@@ -2,7 +2,7 @@
 import { beforeEach, expect, test } from 'bun:test';
 import { wait } from './browser';
 import { Marked, begin, find, leave, pull, read, ready } from './epub';
-import { current, hits, listed, searchFor } from './lists';
+import { current, filters, hits, listed, searchFor } from './lists';
 import { b, fine, press, quote, scrolled, text } from './setup';
 
 beforeEach(begin);
@@ -31,10 +31,10 @@ test('the text of an EPUB is searched, and the very words are gone to', async ()
   await wait(600);
   await seen(2, 'Parágrafo 9 do');
   expect(await current()).toStartWith('p. 21');
-  await press('← Voltar');
+  await press('Voltar');
   await wait(600);
   expect(await scrolled()).toBeLessThan(31);
-  expect(await text()).not.toContain('← Voltar');
+  expect(await text()).not.toContain('Voltar');
   fine();
 });
 
@@ -59,6 +59,7 @@ test('the highlights of an EPUB are listed, and opened where they are', async ()
   await press('Destaques');
   expect((await listed()).map((l) => l.text.split('\n')[1])).toEqual(['O arco', 'Depois segue até o fim,', 'Parágrafo 5 do capítulo 2']);
   await b.shot('epub-marks-list');
+  await filters();
   await press('Com comentário');
   await b.run('void document.querySelector("[data-listed]").click()');
   await wait(800);
@@ -66,7 +67,7 @@ test('the highlights of an EPUB are listed, and opened where they are', async ()
   expect(await quote()).toBe('Parágrafo 5 do capítulo 2');
   expect(await b.run('document.querySelector("aside textarea").value')).toBe('Sobre a terra');
   expect(await b.run<number>('document.querySelectorAll("[data-edge]").length')).toBe(2);
-  await press('← Voltar');
+  await press('Voltar');
   await wait(600);
   expect(await scrolled()).toBeLessThan(31);
   await press('← Destaques');
@@ -92,7 +93,7 @@ test('the citations of a whole EPUB are listed, some at a time, and opened', asy
   await wait(800);
   await seen(2, 'Parágrafo 6 do');
   expect(await quote()).toStartWith('Parágrafo 6 do capítulo 2');
-  await press('← Voltar');
+  await press('Voltar');
   await wait(600);
   expect(await scrolled()).toBeLessThan(31);
   await ready();

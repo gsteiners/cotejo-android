@@ -1,7 +1,7 @@
 // Choosing many highlights in their list, and putting codes on all of them at once.
 import { beforeEach, expect, test } from 'bun:test';
 import { wait } from './browser';
-import { listed, searchFor } from './lists';
+import { filters, listed, searchFor } from './lists';
 import { address, b, fine, go, library, press, settled, text } from './setup';
 import { addPack, connectTo, inTheComputer, noteOfCodes, open, panel, read, syncNow, zotero } from './zotero';
 
@@ -86,6 +86,7 @@ test('those chosen stay so with another filter, also when a code takes them out 
   expect([await count(), await on()]).toEqual(['', '']);
 
   // All those without a code, which leave the list as soon as they have one.
+  await filters();
   await b.run(`(() => { const s = document.querySelector('aside select'); s.value = '/'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await wait(200);
   await press('Selecionar destaques');
@@ -102,6 +103,7 @@ test('those chosen stay so with another filter, also when a code takes them out 
   expect(await toast()).toBe('“lente” tirado de 2 destaques');
 
   // Without a change they stay chosen, and what was done is there after the book is opened again.
+  await filters();
   await b.run(`(() => { const s = document.querySelector('aside select'); s.value = 'terra'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await wait(200);
   await touch(KEYS[2]);
@@ -142,7 +144,7 @@ test('on a phone, what is done with those chosen stays on the screen, high enoug
     for (const [width, height] of [[780, 360], [360, 640]]) {
       await b.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2.75, mobile: true });
       await wait(400);
-      if (!(await b.run('!!document.querySelector("aside")'))) { await b.run('[...document.querySelectorAll("header button")].find((e) => /Painel|☰/.test(e.innerText)).click()'); await wait(200); }
+      if (!(await b.run('!!document.querySelector("aside")'))) { await b.run('[...document.querySelectorAll("header button")].find((e) => /Painel/.test(e.innerText)).click()'); await wait(200); }
       await press('Destaques');
       if (!(await count())) await press('Selecionar destaques');
       await touch(KEYS[2]);

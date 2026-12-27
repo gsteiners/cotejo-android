@@ -69,7 +69,7 @@ test('a link of a note goes to the highlight, or says why it cannot', async () =
   const there = await scrolled();
   expect(there).toBeGreaterThan(from + 1000);
   expect(await notes()).toContain('GONE2222'); // the note is still there
-  await press('← Voltar');
+  await press('Voltar');
   await wait(300);
   expect(Math.abs((await scrolled()) - from)).toBeLessThan(60); // to the page it was on
   await follow(2);

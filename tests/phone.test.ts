@@ -138,7 +138,7 @@ test('what is touched under where the panel comes is brought to its side, and go
   expect(now.x).toBeLessThan(await box<number>('r.right'));
   expect(now.x).toBeGreaterThan(0);
   await b.shot('phone-touched');
-  await b.run('[...document.querySelectorAll("aside button")].find((e) => e.innerText === "Fechar").click()');
+  await b.run('[...document.querySelectorAll("aside button")].find((e) => e.ariaLabel === "Fechar").click()');
   await wait(300);
   expect(await panel()).toBe(false);
   expect(Math.abs(await scrolled() - top)).toBeLessThan(2);

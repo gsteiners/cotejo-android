@@ -39,10 +39,10 @@ test('titles, printed pages and the way back', async () => {
   await wait(400);
   expect(await text()).toContain('p. 13 · 1/3');
   expect(await find(1, 'Parágrafo 21 do')).not.toBeNull();
-  await press('← Voltar');
+  await press('Voltar');
   await wait(300);
   expect(await text()).toContain('p. 21 · 2/3');
-  await press('← Voltar');
+  await press('Voltar');
   await wait(300);
   expect(await scrolled()).toBeLessThan(31); // to the same line, give or take one
   fine();

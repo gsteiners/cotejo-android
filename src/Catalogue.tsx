@@ -4,21 +4,14 @@ import type { Book } from './book';
 import { Code, above, clean, keyOf, nameOf, pathOf, search, tagFor } from './codes';
 import { useConfirm } from './Confirm';
 import { CODE_COLORS, Move, NewEdit, below, countCodes, moveTo, removal, shownCodes } from './edits';
+import { IconButton } from './icons';
 import { many, number, tr } from './lang';
-import { Chip, Count, Field, Kept, useAsked } from './Lists';
+import { Chip, Count, Field, Kept, Views, useAsked } from './Lists';
 import { Dot, Path } from './Picker';
 import { ALL_MARKS, NO_CODE, filterMarks, marksOf } from './search';
 import { Box } from './View';
 
 const pretty = (path: string) => path.split('/').join(' › ');
-
-/** The two ways of seeing the highlights: one after the other, or by the codes they have. */
-export const MarkViews = ({ codes, onCodes }: { codes: boolean; onCodes: (codes: boolean) => void }) => (
-  <div className="flex gap-2 mb-2" role="group" aria-label={tr`Ver os destaques`}>
-    <Chip on={!codes} onClick={() => onCodes(false)}>{tr`Lista`}</Chip>
-    <Chip on={codes} onClick={() => onCodes(true)}>{tr`Códigos`}</Chip>
-  </div>
-);
 
 /** What was just made, or has a new name, is there to be seen in the tree: with what it is under open, also if it is empty, and with no search that leaves it out. */
 export function reveal({ codes }: Kept, key: string) {
@@ -28,11 +21,9 @@ export function reveal({ codes }: Kept, key: string) {
   if (clean(codes.said) && !search([{ key, tag: '', path: key, color: '', memo: '' }], codes.said).length) { codes.said = ''; codes.cleared++; }
 }
 
-const Icon = ({ d }: { d: string }) => <svg className="w-5 h-5" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>;
-
 /** The codes as a tree, with how many highlights of the book have each, or one under it. A touch on one lists them, or chooses it with others. */
-export function Catalogue({ book, codes, kept, hide, blocked, waiting, onHide, onChoose, onOpen }: {
-  book: Book; codes: Code[]; kept: RefObject<Kept>; /** Only the codes that this book has. */ hide: boolean; /** Why they cannot be changed now; empty when they can. */ blocked: string; /** How many changes to the codes Zotero does not have. */ waiting: number;
+export function Catalogue({ views, book, codes, kept, hide, blocked, waiting, onHide, onChoose, onOpen }: {
+  views: Views; book: Book; codes: Code[]; kept: RefObject<Kept>; /** Only the codes that this book has. */ hide: boolean; /** Why they cannot be changed now; empty when they can. */ blocked: string; /** How many changes to the codes Zotero does not have. */ waiting: number;
   onHide: (hide: boolean) => void; /** The keys of some codes, or `NO_CODE`. */ onChoose: (keys: string[]) => void; onOpen: (what: Opened) => void;
 }) {
   const [{ said, open, picking, made, cleared }, ask] = useAsked(kept, 'codes');
@@ -61,34 +52,28 @@ export function Catalogue({ book, codes, kept, hide, blocked, waiting, onHide, o
   const tick = (on: boolean, faded = false) => <span className={`w-5 h-5 shrink-0 rounded border text-sm leading-[18px] text-center ${on ? 'bg-[#1d5fb8] border-[#1d5fb8] text-white' : 'border-muted'} ${faded ? 'opacity-50' : ''}`} aria-hidden>{on ? '✓' : ''}</span>;
   return (
     <section ref={root} aria-label={tr`Códigos`} data-said={said}>
+      {views(!picking && <button className="btn btn-primary !text-sm min-h-10 !px-3" disabled={!!blocked} onClick={() => onOpen({ under: '' })}>+ {tr`Novo##código`}</button>)}
       {codes.length > 0 && <Field key={cleared} name={tr`Buscar um código`} value={said} onSay={(said) => ask({ said })} />}
-      <div className={`flex flex-wrap gap-2 py-2 [&_.btn]:!text-sm [&_.btn]:min-h-10 ${picking ? 'sticky -top-4 z-10 bg-card' : ''}`}>
-        {picking ? (
-          <>
-            <button className="btn btn-primary !px-3" disabled={!picked.length} onClick={() => onChoose(picked)}>{picked.length ? listed === 1 ? tr`Ver 1 destaque` : tr`Ver ${number(listed)} destaques` : tr`Escolha códigos`}</button>
-            <button className="btn !px-3" onClick={() => { pick({ codes: [] }); ask({ picking: false }); }}>{tr`Cancelar`}</button>
-          </>
-        ) : (
-          <>
-            <button className="btn btn-primary !px-3" disabled={!!blocked} onClick={() => onOpen({ under: '' })}>+ {tr`Novo##código`}</button>
-            {codes.length > 1 && <button className="btn !px-3" onClick={() => { pick({ codes: [] }); ask({ picking: true }); }}>{tr`Selecionar`}</button>}
-          </>
-        )}
-        {parents.size > 0 && !found && (
-          <div className="flex gap-2 ml-auto">
-            <button className="btn w-10 !px-0 flex items-center justify-center" aria-label={tr`Expandir todos`} title={tr`Expandir todos`} disabled={[...parents].every((key) => open.has(key))} onClick={() => ask({ open: new Set(parents) })}><Icon d="M6 7l4-4 4 4M6 13l4 4 4-4" /></button>
-            <button className="btn w-10 !px-0 flex items-center justify-center" aria-label={tr`Recolher todos`} title={tr`Recolher todos`} disabled={!open.size} onClick={() => ask({ open: new Set() })}><Icon d="M6 3l4 4 4-4M6 17l4-4 4 4" /></button>
-          </div>
-        )}
-      </div>
+      {codes.length > 0 && (
+        <div className={`flex flex-wrap items-center gap-2 pt-2 [&_.btn]:!text-sm [&_.btn]:min-h-10 [&_.btn]:!px-2.5 ${picking ? 'sticky -top-4 z-10 bg-card pb-2' : ''}`}>
+          {picking ? (
+            <>
+              <button className="btn btn-primary" disabled={!picked.length} onClick={() => onChoose(picked)}>{picked.length ? listed === 1 ? tr`Ver 1 destaque` : tr`Ver ${number(listed)} destaques` : tr`Escolha códigos`}</button>
+              <button className="btn" onClick={() => { pick({ codes: [] }); ask({ picking: false }); }}>{tr`Cancelar`}</button>
+            </>
+          ) : codes.length > 1 && <button className="btn" onClick={() => { pick({ codes: [] }); ask({ picking: true }); }}>{tr`Selecionar`}</button>}
+          {!picking && <Chip on={hide} onClick={() => { ask({ made: [] }); onHide(!hide); }}>{tr`Ocultar vazios`}</Chip>}
+          {parents.size > 0 && !found && (
+            <div className="flex gap-2 ml-auto">
+              <IconButton picture="expand" name={tr`Expandir todos`} disabled={[...parents].every((key) => open.has(key))} onClick={() => ask({ open: new Set(parents) })} />
+              <IconButton picture="collapse" name={tr`Recolher todos`} disabled={!open.size} onClick={() => ask({ open: new Set() })} />
+            </div>
+          )}
+        </div>
+      )}
       {blocked && <p className="text-sm text-muted mt-3">{blocked}</p>}
       {!codes.length ? <p className="text-sm text-muted mt-3">{tr`Ainda não há códigos. Crie o primeiro aqui, ou ao tocar num destaque.`}</p>
-        : (
-          <div className="flex items-center gap-2">
-            <div className="flex-1 min-w-0"><Count>{[picked.length > 0 && picking && many(picked.length, tr`escolhido##código`, tr`escolhidos##códigos`), many(codes.length, tr`código`, tr`códigos`), tr`${number(codes.filter((c) => counts.has(c.key)).length)} neste livro`, hidden > 0 && many(hidden, tr`oculto`, tr`ocultos`), waiting > 0 && many(waiting, tr`mudança espera o envio`, tr`mudanças esperam o envio`)].filter(Boolean).join(' · ')}</Count></div>
-            <Chip on={hide} onClick={() => { ask({ made: [] }); onHide(!hide); }}>{tr`Ocultar vazios`}</Chip>
-          </div>
-        )}
+        : <Count className="my-2">{[picked.length > 0 && picking && many(picked.length, tr`escolhido##código`, tr`escolhidos##códigos`), many(codes.length, tr`código`, tr`códigos`), tr`${number(codes.filter((c) => counts.has(c.key)).length)} neste livro`, hidden > 0 && many(hidden, tr`oculto`, tr`ocultos`), waiting > 0 && many(waiting, tr`mudança espera o envio`, tr`mudanças esperam o envio`)].filter(Boolean).join(' · ')}</Count>}
       {bare > 0 && !found && (
         <button className="row w-full min-h-11 px-2 py-1.5 flex items-center gap-2.5 text-left text-sm text-muted" aria-pressed={picking ? picked.includes(NO_CODE) : undefined} onClick={() => (picking ? choose(NO_CODE) : onChoose([NO_CODE]))}><span className="flex-1">{tr`Destaques sem código`}</span><span className="tabular-nums">{bare}</span>{picking && <span className="w-11 -mr-2 flex justify-center">{tick(picked.includes(NO_CODE))}</span>}</button>
       )}

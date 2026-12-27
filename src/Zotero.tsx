@@ -111,13 +111,13 @@ function Syncing({ book, children }: { book?: string; children?: ReactNode }) {
   const names = (list: Shelved[]) => list.map((b) => `“${b.title}”`).join(', ');
   return (
     <>
-      <p>{last ? tr`Sincronizado em ${when(last)}.` : tr`Ainda não sincronizado.`} {waiting.length > 0 && many(waiting.length, tr`mudança espera o envio.`, tr`mudanças esperam o envio.`)} {edits > 0 && many(edits, tr`mudança nos códigos espera o envio.`, tr`mudanças nos códigos esperam o envio.`)}</p>
-      {!online ? <p className="text-muted" data-offline>{tr`Sem internet. O que você fizer fica guardado aqui, e a sincronização continua sozinha quando ela voltar.`}</p>
-        : status.trouble && <p className="error" role="alert">{status.trouble}</p>}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="flex-1 min-w-32">{last ? tr`Sincronizado em ${when(last)}.` : tr`Ainda não sincronizado.`} {waiting.length > 0 && many(waiting.length, tr`mudança espera o envio.`, tr`mudanças esperam o envio.`)} {edits > 0 && many(edits, tr`mudança nos códigos espera o envio.`, tr`mudanças nos códigos esperam o envio.`)}</p>
         <button className="btn btn-primary" disabled={status.busy} onClick={() => { sync(true).catch((e) => setProblem(said(e))); }}>{status.busy ? tr`Sincronizando…` : tr`Sincronizar agora`}</button>
         {children}
       </div>
+      {!online ? <p className="text-muted" data-offline>{tr`Sem internet. O que você fizer fica guardado aqui, e a sincronização continua sozinha quando ela voltar.`}</p>
+        : status.trouble && <p className="error" role="alert">{status.trouble}</p>}
       {hidden && <p>{trn`As cores e os memos dos códigos não vieram: esta chave não lê notas. Em ${<b className="select-text">zotero.org/settings/keys</b>}, edite a chave, marque “Allow notes access” e sincronize de novo aqui.`}</p>}
       {missing.length > 0 && <p>{tr`${names(missing)}: o PDF não está na biblioteca desta conta. Se é a conta certa, sincronize o Zotero do computador.`}</p>}
       {old.length > 0 && <p>{tr`${names(old)}: o pacote é antigo e não diz onde o livro está no Zotero. Gere-o de novo no computador e adicione-o aqui; seus destaques ficam.`}</p>}
@@ -176,7 +176,7 @@ export function Zotero({ book }: { book?: string }) {
       <h2 className="title">Zotero</h2>
       {!account ? (
         <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); run(async () => { await connect(typed); setTyped(''); sync(true).catch(() => {}); }); }}>
-          <p>{trn`Conecte a sua conta do zotero.org para trazer os destaques de lá e enviar os daqui. Crie uma chave em ${<b className="select-text">zotero.org/settings/keys/new</b>}, com permissão para ler e gravar na biblioteca e para ler as notas, onde estão as cores e os memos dos códigos. Ela fica só neste aparelho.`}</p>
+          <p>{trn`Traz os destaques do Zotero e envia os daqui. Crie uma chave em ${<b className="select-text">zotero.org/settings/keys/new</b>}, com permissão para ler e gravar na biblioteca e para ler as notas. Ela fica só neste aparelho.`}</p>
           <div className="flex gap-2">
             <input className="field !text-base flex-1 min-w-0" type="password" autoComplete="off" aria-label={tr`Chave do Zotero`} placeholder={tr`Chave do Zotero`} value={typed} onChange={(e) => setTyped(e.target.value)} />
             <button className="btn btn-primary" disabled={busy || !typed.trim()}>{busy ? tr`Conectando…` : tr`Conectar`}</button>
@@ -184,7 +184,7 @@ export function Zotero({ book }: { book?: string }) {
         </form>
       ) : (
         <>
-          <p>{trn`Conta ${<b>{account.name}</b>}.`}{!book && <> {tr`O botão para sincronizar está na biblioteca.`}</>}</p>
+          <p>{trn`Conta ${<b>{account.name}</b>}.`}</p>
           {account.writes ? (
             <label className="flex items-center gap-3 min-h-10">
               <input type="checkbox" className="w-5 h-5" checked={account.sending} disabled={busy} onChange={(e) => send(e.target.checked)} />

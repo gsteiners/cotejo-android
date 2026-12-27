@@ -6,6 +6,7 @@ import { liftListItem, wrapInList } from 'prosemirror-schema-list';
 import { Command, EditorState, Transaction } from 'prosemirror-state';
 import { EditorView } from 'prosemirror-view';
 import { useConfirm } from './Confirm';
+import { Picture } from './icons';
 import { when, tr, trn } from './lang';
 import { said } from './Library';
 import { clean, same, titleOf } from './noteHtml';
@@ -246,13 +247,13 @@ export function NotesPanel({ note, attachment, account, hidden, onStart, onFollo
       ) : (!there || there.item) && !hidden && (
         <section>
           <button className="btn btn-primary min-h-11 !text-sm !px-4" onClick={onStart}>{tr`Escrever a nota de leitura`}</button>
-          <p className="text-xs text-muted mt-2">{tr`Ela fica no Zotero, junto da obra, e continua lá, no Cotejo e nos seus outros aparelhos. Os trechos destacados vêm para ela com a referência e um link.`}</p>
+          <p className="text-xs text-muted mt-2">{tr`Ela fica no Zotero, junto da obra, e aparece também no Cotejo e nos seus outros aparelhos.`}</p>
         </section>
       )}
       {others.length > 0 && (
         <section>
           <h3 className="font-semibold">{tr`Notas feitas no Zotero`}</h3>
-          <p className="text-xs text-muted mb-2">{tr`Só para ler. Para mudá-las, abra-as no Zotero.`}</p>
+          <p className="text-xs text-muted mb-2">{tr`Só para ler aqui.`}</p>
           {others.map((n) => (
             <details key={n.key} open={others.length === 1 && !mine && !note.state} className="border-t border-line">
               <summary className="py-2.5 break-words">{titleOf(n.html) || tr`Nota sem título`} {n.modified && <span className="text-xs text-muted">{when(n.modified)}</span>}</summary>
@@ -373,7 +374,6 @@ function Editor({ note, onFollow }: { note: ReadingNote; onFollow: (address: str
     // The editor must not lose what is selected in it, nor the keyboard close.
     <button className="btn grow min-w-9 h-10 !px-1 !text-base flex items-center justify-center aria-pressed:!border-accent aria-pressed:!text-white" aria-label={name} title={name} aria-pressed={pressed} disabled={disabled} onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>{picture}</button>
   );
-  const picture = (d: string) => <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>;
   const block = blockAt(state);
   return (
     <>
@@ -388,11 +388,11 @@ function Editor({ note, onFollow }: { note: ReadingNote; onFollow: (address: str
           </select>
           {button(tr`Negrito`, <b>{tr`N##negrito`}</b>, hasMark(state, 'strong'), () => run(toggleMark(schema.marks.strong)))}
           {button(tr`Itálico`, <i className="font-serif">I</i>, hasMark(state, 'em'), () => run(toggleMark(schema.marks.em)))}
-          {button(tr`Lista`, picture('M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01'), isInside(state, 'bullet_list'), () => list('bullet_list'))}
+          {button(tr`Lista`, <Picture name="list" />, isInside(state, 'bullet_list'), () => list('bullet_list'))}
           {button(tr`Lista numerada`, <span className="text-sm">1.</span>, isInside(state, 'ordered_list'), () => list('ordered_list'))}
-          {button(tr`Citação em bloco`, '❝', isInside(state, 'blockquote'), () => run(isInside(state, 'blockquote') ? lift : wrapIn(schema.nodes.blockquote)))}
-          {button(tr`Link`, picture('M10 13.5a4 4 0 0 0 5.7 0l3.5-3.5a4 4 0 0 0-5.7-5.7l-1 1M14 10.5a4 4 0 0 0-5.7 0L4.8 14a4 4 0 0 0 5.7 5.7l1-1'), link !== null || hasMark(state, 'link'), () => (link === null ? openLink() : closeLink()))}
-          {button(tr`Desfazer na nota`, '↶', undefined, () => run(undo), !undoDepth(state))}
+          {button(tr`Citação em bloco`, <Picture name="quotes" />, isInside(state, 'blockquote'), () => run(isInside(state, 'blockquote') ? lift : wrapIn(schema.nodes.blockquote)))}
+          {button(tr`Link`, <Picture name="link" />, link !== null || hasMark(state, 'link'), () => (link === null ? openLink() : closeLink()))}
+          {button(tr`Desfazer na nota`, <Picture name="undo" />, undefined, () => run(undo), !undoDepth(state))}
         </div>
         {link !== null && (
           <form className="flex gap-1.5 mt-2 [&_.btn]:min-h-10 [&_.btn]:!text-sm" onSubmit={(e) => { e.preventDefault(); keepLink(); }}>

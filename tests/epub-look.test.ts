@@ -47,7 +47,7 @@ test('a link of the book is followed, and one comes back', async () => {
   const there = await where(2, 'Parágrafo 6 do');
   expect(there.y).toBeLessThan(250);
   expect(await text()).toContain('2/3');
-  await press('← Voltar');
+  await press('Voltar');
   await wait(600);
   expect(await find(1, 'Parágrafo 3 do')).not.toBeNull();
   // Other words do not lead anywhere.

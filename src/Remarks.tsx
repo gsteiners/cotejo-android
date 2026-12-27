@@ -1,5 +1,6 @@
 import { RefObject, useEffect, useMemo, useRef } from 'react';
 import type { Book, Mark, Page } from './book';
+import { IconButton, Picture } from './icons';
 import { tr } from './lang';
 import { boxesIn } from './marks';
 import { Geometry, isPalm, settle } from './Selection';
@@ -62,7 +63,7 @@ export function Remarks({ content, book, sheet, scale, height, slim, onOpen }: {
               }}>
               <span className={`flex items-center justify-center font-sans font-semibold leading-none border border-black/40 ${slim ? 'w-3 h-6 rounded-l text-[9px]' : 'w-5 h-5 rounded-sm text-xs'}`}
                 style={{ background: own ? color : 'var(--frame)', color: own ? '#111' : 'var(--ink)', opacity: 'var(--strength)' }}>
-                {marks.length > 1 ? marks.length : !slim && <svg className="w-3.5 h-3.5" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" aria-hidden><path d="M1.5 2h9v6h-5L3 10.5V8H1.5z" /></svg>}
+                {marks.length > 1 ? marks.length : !slim && <Picture name="comment" className="w-3.5 h-3.5" />}
               </span>
             </button>
           );
@@ -101,7 +102,7 @@ export function Remark({ box, geometry, of: { sheet, keys }, onEdit }: { box: Re
             {marks.length > 1 && m.text && <p className="truncate text-xs text-muted">{m.text}</p>}
             <p className="text-sm leading-relaxed whitespace-pre-line break-words">{m.comment.trim()}</p>
           </div>
-          <button className="btn !text-sm min-h-10 !px-3 shrink-0" onClick={() => onEdit(m.key)}>{m.embedded ? tr`Abrir` : tr`Editar`}</button>
+          {m.embedded ? <button className="btn !text-sm min-h-10 !px-3 shrink-0" onClick={() => onEdit(m.key)}>{tr`Abrir`}</button> : <IconButton picture="pencil" name={tr`Editar`} className="shrink-0" onClick={() => onEdit(m.key)} />}
         </div>
       ))}
     </div>

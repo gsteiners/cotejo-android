@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pack } from './book';
 import { wait } from './browser';
-import { current, hits, listed, listScroll, searchFor } from './lists';
+import { current, filters, hits, listed, listScroll, searchFor } from './lists';
 import { add, at, b, fine, folder, header, library, panel, press, quote, scrolled, settled, text } from './setup';
 
 /** Words that are only on one page. */
@@ -52,14 +52,14 @@ test('the text is searched without accents, a place found is gone to, and one co
   await press('p. 19');
   await wait(500);
   expect(await label()).toBe('p. 19 · 9/12');
-  await press('← Voltar');
+  await press('Voltar');
   await wait(400);
   expect(await label()).toBe('p. 11 · 1/12');
-  expect(await text()).not.toContain('← Voltar');
+  expect(await text()).not.toContain('Voltar');
   // Back from there to the same place, which is leaving again.
   await press('p. 19');
   await wait(500);
-  expect(await text()).toContain('← Voltar');
+  expect(await text()).toContain('Voltar');
   fine();
 });
 
@@ -142,7 +142,10 @@ test('the highlights of the book are listed, filtered, and opened where they are
   expect(last.text).toContain('luz › lente');
   await b.shot('marks');
   const keys = async () => (await listed()).map((l) => l.key.slice(-1)).join('');
+  expect(await b.run('document.querySelector("aside select")')).toBe(null); // closed until it is asked for
+  await filters();
   await press('Só vermelho');
+  expect(await b.run('document.querySelector("aside button[aria-expanded]").innerText.trim()')).toBe('Filtrar · 1');
   expect(await keys()).toBe('42');
   expect(await text()).toContain('2 de 4 destaques');
   await searchFor('acao');
@@ -179,7 +182,7 @@ test('the highlights of the book are listed, filtered, and opened where they are
   await wait(500);
   expect(await text()).toContain('Este destaque está dentro do arquivo PDF');
   expect(await b.run<number>('document.querySelectorAll("[data-edge]").length')).toBe(0);
-  await press('← Voltar');
+  await press('Voltar');
   await wait(400);
   expect(await label()).toBe('p. 11 · 1/12');
   fine();
@@ -216,7 +219,7 @@ test('the citations of the whole book are searched, filtered and opened, and one
   expect(await text()).toContain('Júlia Ávila');
   await press('← Citações do livro');
   expect(await cited()).toHaveLength(1);
-  await press('← Voltar');
+  await press('Voltar');
   await wait(400);
   expect(await label()).toBe('p. 11 · 1/12');
   await searchFor('');
@@ -251,6 +254,7 @@ test('the citations of the whole book are searched, filtered and opened, and one
 
 test('with the pages alone the lists leave, and come back as they were', async () => {
   await press('Destaques');
+  await filters();
   await press('Com comentário');
   await press('Aparência');
   await press('Ocultar a barra');

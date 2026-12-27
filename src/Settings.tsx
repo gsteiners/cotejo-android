@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { canStayAwake } from './awake';
 import { useConfirm } from './Confirm';
 import type { InKoofr } from './Downloads';
+import { IconButton, Legend } from './icons';
 import { Interface, LANG, keepLanguage, mb, tr, trn } from './lang';
 import { said } from './Library';
 import { setSetting, setting } from './store';
@@ -16,7 +17,7 @@ export function Settings({ koofr, busy, onChanged, onClose }: { koofr: InKoofr; 
     <Box name={tr`Configurações`} className="inset-x-0 mx-auto w-[640px]" onClose={onClose}>
       <div className="flex items-center gap-2">
         <h2 className="title flex-1">{tr`Configurações`}</h2>
-        <button className="btn" onClick={onClose}>{tr`Fechar`}</button>
+        <IconButton picture="close" name={tr`Fechar`} onClick={onClose} />
       </div>
       {/* In both languages, for who cannot read the one it is in. */}
       <label className="block">
@@ -30,6 +31,10 @@ export function Settings({ koofr, busy, onChanged, onClose }: { koofr: InKoofr; 
       <Account koofr={koofr} busy={busy} />
       <div className="border-t border-line pt-4"><Zotero /></div>
       <Languages busy={busy} onChanged={onChanged} />
+      <details className="border-t border-line pt-2" data-icons>
+        <summary className="title min-h-11 content-center">{tr`O que é cada ícone`}</summary>
+        <div className="space-y-3 pt-2"><Legend /></div>
+      </details>
     </Box>
   );
 }
@@ -46,7 +51,7 @@ function Awake() {
       <h2 className="title mb-1">{tr`Tela`}</h2>
       <label className="flex items-center gap-3 min-h-11"><input type="checkbox" className="w-5 h-5 shrink-0" disabled={!can || on === null} checked={can && !!on} onChange={(e) => change(e.target.checked)} />
         <span>{tr`Manter a tela ligada enquanto um livro está aberto`}</span></label>
-      <p className="text-xs text-muted">{can ? tr`Gasta mais bateria. Com a economia de bateria ligada, o Android pode desligar a tela mesmo assim.` : tr`Este navegador não permite manter a tela ligada.`}</p>
+      <p className="text-xs text-muted">{can ? tr`Gasta mais bateria. Na economia de bateria, o Android pode desligá-la mesmo assim.` : tr`Este navegador não permite manter a tela ligada.`}</p>
       {problem && <p className="error" role="alert">{problem}</p>}
     </section>
   );
@@ -66,7 +71,7 @@ function Account({ koofr: { who, asking, problem, online, enter, leave }, busy }
       <h2 className="title">Koofr</h2>
       {!who ? (
         <form className="space-y-2" onSubmit={submit}>
-          <p>{trn`Baixe sem cabo os livros que o computador enviou. O computador fica sabendo quais livros estão aqui, e recebe as suas correções de citações, que os seus outros aparelhos também mostram. Crie uma senha de aplicativo só para este aparelho em ${<b className="select-text break-all">app.koofr.net/app/admin/preferences/password</b>}; não use a senha da sua conta. Ela fica só neste aparelho.`}</p>
+          <p>{trn`Traz sem cabo os livros que o computador enviou. Crie uma senha de aplicativo só para este aparelho em ${<b className="select-text break-all">app.koofr.net/app/admin/preferences/password</b>}, e não use a da sua conta. Ela fica só aqui. O computador fica sabendo quais livros estão neste aparelho e, como os seus outros aparelhos, recebe as suas correções de citações.`}</p>
           <div className="flex flex-wrap gap-2">
             <input className="field !text-base flex-1 min-w-56" type="email" autoComplete="off" aria-label={tr`E-mail do Koofr`} placeholder={tr`E-mail do Koofr`} value={typed.user} onChange={(e) => setTyped({ ...typed, user: e.target.value })} />
             <input className="field !text-base flex-1 min-w-56" type="password" autoComplete="off" aria-label={tr`Senha de aplicativo do Koofr`} placeholder={tr`Senha de aplicativo`} value={typed.password} onChange={(e) => setTyped({ ...typed, password: e.target.value })} />
@@ -76,7 +81,7 @@ function Account({ koofr: { who, asking, problem, online, enter, leave }, busy }
         </form>
       ) : (
         <div className="flex flex-wrap items-center gap-3">
-          <p className="flex-1 min-w-56 break-words">{trn`Conta ${<b>{who.user}</b>}. Os livros que o computador enviou aparecem na biblioteca.`}</p>
+          <p className="flex-1 min-w-56 break-words">{trn`Conta ${<b>{who.user}</b>}.`}</p>
           <button className="btn" disabled={busy || asking} onClick={out}>{tr`Sair do Koofr`}</button>
         </div>
       )}

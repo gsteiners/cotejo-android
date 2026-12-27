@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import type { Book } from './book';
+import { IconButton } from './icons';
 import { tr } from './lang';
 import { Box, Reset } from './View';
 
@@ -72,8 +73,8 @@ export function Goto({ book, epub, count, from: start, counting, zoom, onCountin
     <Box name={tr`Ir para`} className="inset-x-0 mx-auto w-[520px] backdrop:bg-black/25" onClose={onClose}>
       <div className="flex items-center gap-2">
         <h2 className="title flex-1">{tr`Ir para`}</h2>
-        <Reset epub={epub} zoom={zoom} onZoom={onZoom} />
-        <button className="btn" onClick={onClose}>{tr`Fechar`}</button>
+        {zoom !== 1 && <Reset epub={epub} zoom={zoom} onZoom={onZoom} />}
+        <IconButton picture="close" name={tr`Fechar`} onClick={onClose} />
       </div>
       <div>
         <p className="flex gap-3 text-sm" data-along><span className="tabular-nums whitespace-nowrap">{said}</span><span className="flex-1 min-w-0 truncate text-muted">{title}</span></p>

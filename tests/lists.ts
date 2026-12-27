@@ -12,3 +12,5 @@ export const hits = () => b.run<string[]>('[...document.querySelectorAll("[data-
 export const current = () => b.run<string>('document.querySelector("[data-hit][aria-current]")?.innerText ?? ""');
 export const listed = () => b.run<{ key: string; text: string }[]>('[...document.querySelectorAll("[data-listed]")].map((e) => ({ key: e.dataset.listed, text: e.innerText }))');
 export const listScroll = () => b.run<number>('document.querySelector("aside > :last-child").scrollTop');
+/** Opens what filters the highlights, which is closed until it is asked for. */
+export const filters = () => b.run(`(() => { const e = [...document.querySelectorAll('aside button[aria-expanded]')].find((e) => e.innerText.startsWith('Filtrar')); if (e?.getAttribute('aria-expanded') === 'false') e.click(); })()`);

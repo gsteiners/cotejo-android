@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pack } from './book';
 import { wait } from './browser';
-import { listed, searchFor } from './lists';
+import { filters, listed, searchFor } from './lists';
 import { add, at, b, fine, folder, library, press, settled, text } from './setup';
 import { addPack, arrives, connectTo, inTheComputer, mark, open, panel, read, syncNow, zotero } from './zotero';
 
@@ -17,7 +17,7 @@ beforeEach(async () => {
 const STAR = `[...document.querySelectorAll('aside button')].find((e) => e.innerText.trim() === 'Essencial' && e.getClientRects().length)`;
 const starred = () => b.run<string>(`${STAR}.getAttribute('aria-pressed')`);
 const tagsOf = (key: string) => zotero.items.get(key)!.tags;
-const filter = () => b.run<string>(`(() => { const e = [...document.querySelectorAll('aside button')].find((e) => e.innerText.trim().startsWith('Só essenciais')); return e ? e.innerText.trim() + (e.getAttribute('aria-pressed') === 'true' ? ' ✓' : '') : ''; })()`);
+const filter = async () => (await filters(), b.run<string>(`(() => { const e = [...document.querySelectorAll('aside button')].find((e) => e.innerText.trim().startsWith('Só essenciais')); return e ? e.innerText.trim() + (e.getAttribute('aria-pressed') === 'true' ? ' ✓' : '') : ''; })()`));
 /** Four highlights, the third of them inside the PDF. */
 async function withFour() {
   const marked = { 0: { color: '#ff6666', comment: 'Ver também a Ação', tags: ['cod: luz/lente'] }, 1: { tags: ['cod: terra'] }, 2: { comment: 'De outro programa' } };
@@ -160,10 +160,11 @@ test('on a phone the star is seen without scrolling, and the filters are all on 
       expect([width, star.inside, star.height >= 40]).toEqual([width, true, true]);
       await press('Essencial');
       await b.shot(`essential-phone-${width}`);
-      await b.run('[...document.querySelectorAll("aside button")].find((e) => e.innerText === "Fechar").click()');
+      await b.run('[...document.querySelectorAll("aside button")].find((e) => e.ariaLabel === "Fechar").click()');
       await wait(200);
-      await b.run('[...document.querySelectorAll("header button")].find((e) => e.innerText.includes("Painel") || e.innerText.includes("☰")).click()');
+      await b.run('[...document.querySelectorAll("header button")].find((e) => e.innerText.includes("Painel")).click()');
       await press('Destaques');
+      await filters();
       await b.run('document.querySelector("aside select").scrollIntoView({ block: "start" })');
       for (const what of ['document.querySelector("aside select")', '[...document.querySelectorAll("aside button")].find((e) => e.innerText === "Com comentário")', '[...document.querySelectorAll("aside button")].find((e) => e.innerText.includes("Só essenciais"))']) {
         const { inside, height } = await seen(what);

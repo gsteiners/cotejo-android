@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { Picture } from './icons';
 import { tr } from './lang';
 import { useSync } from './sync';
 
@@ -15,7 +16,7 @@ export function Connection({ small = false }: { /** Only the sign, over the corn
   const said = online ? tr`Sincronizando` : tr`Sem internet`;
   const sign = online
     ? <span className="block w-3 h-3 rounded-full border-2 border-accent border-t-transparent animate-spin" />
-    : <svg className="block w-4 h-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M8 5.2A4.6 4.6 0 0 1 14.6 8.6 3.4 3.4 0 0 1 16.6 14M13 15H6a3.7 3.7 0 0 1-.6-7.3M3 3l14 14" /></svg>;
+    : <Picture name="offline" className="block w-4 h-4" />;
   return small
     ? <span data-connection={state} className={`absolute -top-1.5 -right-1.5 rounded-full bg-card border border-line p-0.5 text-muted ${online ? 'late' : ''}`}>{sign}<span className="sr-only"> · {said}</span></span>
     : <span data-connection={state} className={`inline-flex items-center gap-1.5 text-sm text-muted whitespace-nowrap ${online ? 'late' : ''}`}>{sign}{said}</span>;

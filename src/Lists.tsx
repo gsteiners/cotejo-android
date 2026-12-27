@@ -2,6 +2,7 @@ import { ReactNode, RefObject, useEffect, useMemo, useRef, useState } from 'reac
 import type { Book } from './book';
 import { Code, allCodes, isCode, isEssential, keyOf, pathOf } from './codes';
 import { useConfirm } from './Confirm';
+import { Act, Clear, IconButton, Picture } from './icons';
 import { Asked } from './Correct';
 import { many, number as n, tr } from './lang';
 import { CaptionedFigures } from './Captioned';
@@ -18,7 +19,7 @@ import { SOURCE_KINDS, STANCES, pageLabel } from './types';
 export interface Kept {
   search: { said: string; whole: boolean; shown: number };
   /** While `picking`, a touch chooses a highlight instead of opening it. Those in `picked` stay so whatever the list is asked, as what is asked is how one finds them. */
-  marks: MarkFilter & { shown: number; picking: boolean; picked: string[] };
+  marks: MarkFilter & { shown: number; /** What filters it is open. It is only to choose: what was asked counts all the same. */ filters: boolean; picking: boolean; picked: string[] };
   cited: CitedFilter & { everywhere: boolean; shown: number };
   /**
    * The tree of the codes, and which of them are open in it. While `picking`, a touch chooses one more, and those chosen are the ones that the list
@@ -32,7 +33,7 @@ export interface Kept {
   fresh: boolean;
 }
 export const SOME = 50; // of a list at a time
-export const nothingAsked = (): Kept => ({ search: { said: '', whole: false, shown: SOME }, marks: { ...ALL_MARKS, shown: SOME, picking: false, picked: [] }, cited: { ...ALL_CITED, everywhere: false, shown: SOME }, codes: { said: '', open: new Set(), picking: false, made: [], look: '', cleared: 0, shown: SOME }, scrolled: {}, fresh: false });
+export const nothingAsked = (): Kept => ({ search: { said: '', whole: false, shown: SOME }, marks: { ...ALL_MARKS, shown: SOME, filters: false, picking: false, picked: [] }, cited: { ...ALL_CITED, everywhere: false, shown: SOME }, codes: { said: '', open: new Set(), picking: false, made: [], look: '', cleared: 0, shown: SOME }, scrolled: {}, fresh: false });
 
 /** Something of `Kept`, for the list that shows it. Asking something else shows the beginning again. */
 export function useAsked<K extends 'search' | 'marks' | 'cited' | 'codes'>(kept: RefObject<Kept>, which: K): [Kept[K], (change: Partial<Kept[K]>) => void] {
@@ -58,17 +59,30 @@ export function Field({ name, value, onSay, fresh }: { name: string; value: stri
     return () => { clearTimeout(waiting.current.timer); waiting.current.say(); }; // it is there when the list comes back
   }, []);
   return (
-    <div className="flex gap-2">
-      <input ref={input} className="field !text-base h-11 min-w-0" enterKeyHint="search" autoComplete="off" autoCapitalize="none" aria-label={name} placeholder={name} value={typed}
+    <div className="relative">
+      <input ref={input} className="field !text-base h-11 !pr-11" enterKeyHint="search" autoComplete="off" autoCapitalize="none" aria-label={name} placeholder={name} value={typed}
         onChange={(e) => say(e.target.value)} onKeyDown={(e) => { if (e.key !== 'Enter') return; clearTimeout(waiting.current.timer); waiting.current.say(); e.currentTarget.blur(); }} />
-      {typed && <button className="btn !text-sm h-11 !px-4" onClick={() => { say('', 0); input.current!.focus(); }}>{tr`Limpar`}</button>}
+      {typed && <Clear onClick={() => { say('', 0); input.current!.focus(); }} />}
     </div>
   );
 }
 
 export const Chip = ({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) =>
   <button className={`btn !text-sm min-h-10 !px-3 ${on ? '!border-accent !text-white' : ''}`} aria-pressed={on} onClick={onClick}>{children}</button>;
-export const Count = ({ children }: { children: ReactNode }) => <p className="text-xs text-muted my-3" data-count aria-live="polite">{children}</p>;
+export const Count = ({ className = 'my-3', children }: { className?: string; children: ReactNode }) => <p className={`text-xs text-muted ${className}`} data-count aria-live="polite">{children}</p>;
+
+/** The two ways of seeing the highlights, one after the other or by the codes they have, with what else each one puts in the same line. */
+export type Views = (more?: ReactNode) => ReactNode;
+export const MarkViews = ({ codes, onCodes, children }: { codes: boolean; onCodes: (codes: boolean) => void; children?: ReactNode }) => (
+  <div className="flex items-center gap-2 mb-2">
+    <div className="flex-1 flex gap-2" role="group" aria-label={tr`Ver os destaques`}>
+      <Chip on={!codes} onClick={() => onCodes(false)}>{tr`Lista`}</Chip>
+      <Chip on={codes} onClick={() => onCodes(true)}>{tr`Códigos`}</Chip>
+    </div>
+    {children}
+  </div>
+);
+
 const More = ({ shown, total, onMore }: { shown: number; total: number; onMore: (shown: number) => void }) =>
   shown < total && <button className="btn !text-sm min-h-11 w-full mt-3" onClick={() => onMore(shown + SOME)}>{tr`Mostrar mais ${Math.min(SOME, total - shown)}`}</button>;
 const ROW = 'row block w-full min-h-11 text-left py-2.5 border-b border-line';
@@ -112,10 +126,12 @@ export function Search({ book, finder, kept, current, onGo }: { book: Book; find
 
 // --------------------------------------------------------------------------- the highlights
 
+/** What is done with all of the list, at the end of the line that counts it. */
+const OF_LIST = '!grow-0 !basis-auto !min-w-14 !h-12 text-muted';
 const SEVERAL = '//'; // in the list to choose from: no code has this key
-const KINDS: Record<string, string> = { underline: tr`sublinhado`, note: tr`nota na página`, text: tr`texto na página`, image: tr`recorte`, ink: tr`desenho` };
+export const KINDS: Record<string, string> = { underline: tr`sublinhado`, note: tr`nota na página`, text: tr`texto na página`, image: tr`recorte`, ink: tr`desenho` };
 
-export function MarkList({ book, file, crops, codes, coding, kept, onChoose, onCode, onCopy, onCards, onReview, onEssential, onKeep, onDelete }: { /** Copies these as cards for Excalidraw. */ onCards: (marks: Listed[]) => void; /** Goes over these, one after the other. */ onReview: (keys: string[]) => void; onEssential: (keys: string[], on: boolean) => void; /** The old ones stay as they are. */ onKeep: (keys: string[]) => void; onDelete: (keys: string[]) => void; book: Book; /** An EPUB has the pictures. */ file: Blob; /** None in an EPUB. */ crops: Crops | null; codes: Code[]; /** To put codes on those that are chosen. */ coding: Coding; kept: RefObject<Kept>; onChoose: (key: string, page: number, offset: number | null, box?: Crop['box']) => void; /** Opens a code, to be changed; undefined when they cannot be. */ onCode?: (key: string) => void; onCopy: (text: string) => void }) {
+export function MarkList({ views, book, file, crops, codes, coding, kept, onChoose, onCode, onCopy, onCards, onReview, onEssential, onKeep, onDelete }: { views: Views; /** Copies these as cards for Excalidraw. */ onCards: (marks: Listed[]) => void; /** Goes over these, one after the other. */ onReview: (keys: string[]) => void; onEssential: (keys: string[], on: boolean) => void; /** The old ones stay as they are. */ onKeep: (keys: string[]) => void; onDelete: (keys: string[]) => void; book: Book; /** An EPUB has the pictures. */ file: Blob; /** None in an EPUB. */ crops: Crops | null; codes: Code[]; /** To put codes on those that are chosen. */ coding: Coding; kept: RefObject<Kept>; onChoose: (key: string, page: number, offset: number | null, box?: Crop['box']) => void; /** Opens a code, to be changed; undefined when they cannot be. */ onCode?: (key: string) => void; onCopy: (text: string) => void }) {
   const [asked, ask] = useAsked(kept, 'marks');
   const all = useMemo(() => marksOf(book.contents, book.review), [book.contents, book.review]);
   const colors = useMemo(() => { const own = new Set(all.map((l) => l.mark.color)); return [...COLORS.filter(([c]) => own.delete(c)), ...[...own].map((c): [string, string] => [c, tr`cor ${c}`])]; }, [all]);
@@ -149,35 +165,46 @@ export function MarkList({ book, file, crops, codes, coding, kept, onChoose, onC
   const queue = found.some((l) => l.standing === 'todo') ? found.filter((l) => l.standing === 'todo') : todo;
   /** The highlights whose codes are being chosen: a code may take them out of the list, as with *Sem código*, but not from here. */
   const [coded, setCoded] = useState<{ keys: string[]; changed: boolean } | null>(null);
-  if (!all.length && !chosen.length) return <p className="text-sm text-muted">{tr`Este livro ainda não tem destaques. Segure o dedo sobre uma palavra, ou risque com a caneta, para escolher um trecho.`}</p>;
+  if (!all.length && !chosen.length) return <>{views()}<p className="text-sm text-muted">{tr`Este livro ainda não tem destaques. Segure o dedo sobre uma palavra, ou risque com a caneta, para escolher um trecho.`}</p></>;
+  /** How many of the filters are on: with them closed, this is what says that there are some. */
+  const on = [filter.colors.length, filter.codes.length, filter.commented, filter.essential, filter.standing].filter(Boolean).length;
   return (
     <section aria-label={tr`Destaques do livro`} data-said={asked.said}>
+      {views(
+        <button className={`btn !text-sm min-h-10 !px-3 inline-flex items-center gap-1.5 ${on ? '!border-accent !text-white' : ''}`} aria-expanded={asked.filters} onClick={() => ask({ filters: !asked.filters, shown: asked.shown })}>
+          <Picture name="filter" />{tr`Filtrar`}{on > 0 && ` · ${on}`}
+        </button>,
+      )}
       <Field name={tr`Buscar no trecho ou no comentário`} value={asked.said} onSay={(said) => ask({ said })} />
-      {colors.length > 1 && (
-        <div className="flex flex-wrap mt-2" role="group" aria-label={tr`Filtrar por cor`}>
-          {colors.map(([c, name]) => {
-            const on = filter.colors.includes(c);
-            return <button key={c} className="w-10 h-10 flex items-center justify-center" aria-label={tr`Só ${name}`} aria-pressed={on} onClick={() => ask({ colors: on ? filter.colors.filter((o) => o !== c) : [...filter.colors, c] })}><span className={`w-6 h-6 rounded-full ${on ? 'outline-2 outline-offset-2 outline-white' : filter.colors.length ? 'opacity-40' : ''}`} style={{ background: c }} /></button>;
-          })}
+      {asked.filters && (
+        <div role="group" aria-label={tr`Filtros`}>
+          {colors.length > 1 && (
+            <div className="flex flex-wrap mt-2" role="group" aria-label={tr`Filtrar por cor`}>
+              {colors.map(([c, name]) => {
+                const on = filter.colors.includes(c);
+                return <button key={c} className="w-10 h-10 flex items-center justify-center" aria-label={tr`Só ${name}`} aria-pressed={on} onClick={() => ask({ colors: on ? filter.colors.filter((o) => o !== c) : [...filter.colors, c] })}><span className={`w-6 h-6 rounded-full ${on ? 'outline-2 outline-offset-2 outline-white' : filter.colors.length ? 'opacity-40' : ''}`} style={{ background: c }} /></button>;
+              })}
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2 mt-2">
+            {used.length > 0 && (
+              <select className="field !text-sm h-10 min-w-32 flex-1" aria-label={tr`Filtrar por código`} value={filter.codes.length > 1 ? SEVERAL : filter.codes[0] ?? ''} onChange={(e) => { if (e.target.value !== SEVERAL) ask({ codes: e.target.value ? [e.target.value] : [] }); }}>
+                <option value="">{tr`Todos os códigos`}</option>
+                {filter.codes.length > 1 && <option value={SEVERAL}>{tr`${filter.codes.length} códigos escolhidos`}</option>}
+                <option value={NO_CODE}>{tr`Sem código`}</option>
+                {used.map((t) => <option key={keyOf(t)} value={keyOf(t)}>{pathOf(t).split('/').join(' › ')}</option>)}
+              </select>
+            )}
+            <Chip on={filter.commented} onClick={() => ask({ commented: !filter.commented })}>{tr`Com comentário`}</Chip>
+            {/* When it is on and none is left, it stays to be turned off. */}
+            {(essential > 0 || filter.essential) && <Chip on={filter.essential} onClick={() => ask({ essential: !filter.essential })}><span className="inline-flex items-center gap-1.5"><Star full={filter.essential} />{tr`Só essenciais`} · {n(essential)}</span></Chip>}
+            {(todo.length > 0 || filter.standing === 'todo') && <Chip on={filter.standing === 'todo'} onClick={() => ask({ standing: filter.standing === 'todo' ? '' : 'todo' })}>{tr`A rever`} · {n(todo.length)}</Chip>}
+            {((book.review?.old.size && fresh.length > 0) || filter.standing === 'new') && <Chip on={filter.standing === 'new'} onClick={() => ask({ standing: filter.standing === 'new' ? '' : 'new' })}>{tr`Novos`} · {n(fresh.length)}</Chip>}
+          </div>
         </div>
       )}
-      <div className="flex flex-wrap gap-2 mt-2">
-        {used.length > 0 && (
-          <select className="field !text-sm h-10 min-w-32 flex-1" aria-label={tr`Filtrar por código`} value={filter.codes.length > 1 ? SEVERAL : filter.codes[0] ?? ''} onChange={(e) => { if (e.target.value !== SEVERAL) ask({ codes: e.target.value ? [e.target.value] : [] }); }}>
-            <option value="">{tr`Todos os códigos`}</option>
-            {filter.codes.length > 1 && <option value={SEVERAL}>{tr`${filter.codes.length} códigos escolhidos`}</option>}
-            <option value={NO_CODE}>{tr`Sem código`}</option>
-            {used.map((t) => <option key={keyOf(t)} value={keyOf(t)}>{pathOf(t).split('/').join(' › ')}</option>)}
-          </select>
-        )}
-        <Chip on={filter.commented} onClick={() => ask({ commented: !filter.commented })}>{tr`Com comentário`}</Chip>
-        {/* When it is on and none is left, it stays to be turned off. */}
-        {(essential > 0 || filter.essential) && <Chip on={filter.essential} onClick={() => ask({ essential: !filter.essential })}><span className="inline-flex items-center gap-1.5"><Star full={filter.essential} />{tr`Só essenciais`} · {n(essential)}</span></Chip>}
-        {(todo.length > 0 || filter.standing === 'todo') && <Chip on={filter.standing === 'todo'} onClick={() => ask({ standing: filter.standing === 'todo' ? '' : 'todo' })}>{tr`A rever`} · {n(todo.length)}</Chip>}
-        {((book.review?.old.size && fresh.length > 0) || filter.standing === 'new') && <Chip on={filter.standing === 'new'} onClick={() => ask({ standing: filter.standing === 'new' ? '' : 'new' })}>{tr`Novos`} · {n(fresh.length)}</Chip>}
-      </div>
       {todo.length > 0 && !picking && <button className="btn btn-primary !text-sm min-h-11 w-full mt-3" onClick={() => onReview(queue.map((l) => l.mark.key))}>{queue.length === todo.length ? tr`Rever um a um` : tr`Rever um a um estes ${queue.length}`}</button>}
-      {filter.codes.length > 1 && (
+      {(filter.codes.length > 1 || filter.codes[0] === NO_CODE) && (
         <ul className="flex flex-wrap gap-2 mt-3" aria-label={tr`Com qualquer destes códigos`}>
           {filter.codes.map((key) => {
             const code = chosen.find((c) => c.key === key);
@@ -196,28 +223,29 @@ export function MarkList({ book, file, crops, codes, coding, kept, onChoose, onC
           <div className="flex items-center gap-2">
             <Dot color={one.color} /><span className="flex-1 min-w-0 flex"><Path path={one.path} /></span>
             {onCode && <button className="btn !text-sm min-h-10 !px-3" onClick={() => onCode(one.key)}>{tr`Editar o código`}</button>}
+            <IconButton picture="close" name={tr`Tirar ${one.path.split('/').join(' › ')} da escolha`} onClick={() => ask({ codes: [] })} />
           </div>
           {one.memo && <p className="text-muted whitespace-pre-line break-words">{one.memo}</p>}
         </div>
       )}
-      <div className="flex items-center gap-2 mt-2">
+      <div className="flex items-center mt-1">
         <div className="flex-1"><Count>{found.length === all.length ? many(all.length, tr`destaque`, tr`destaques`) : tr`${n(found.length)} de ${n(all.length)} destaques`}</Count></div>
-        {!picking && found.some((l) => !l.mark.embedded) && <button className="btn !text-sm min-h-10 !px-3" aria-label={tr`Selecionar destaques`} onClick={() => pick([])}>{tr`Selecionar`}</button>}
-        {!picking && found.length > 0 && <button className="btn !text-sm min-h-10 !px-3" aria-label={tr`Copiar estes destaques`} onClick={() => onCopy(asText(book, found))}>{tr`Copiar`}</button>}
-        {!picking && found.length > 0 && <button className="btn !text-sm min-h-10 !px-3" aria-label={tr`Copiar estes destaques como cartões`} onClick={() => onCards(found)}>{tr`Cartões`}</button>}
+        {!picking && found.some((l) => !l.mark.embedded) && <Act picture="select" name={tr`Selecionar`} label={tr`Selecionar destaques`} className={OF_LIST} onClick={() => pick([])} />}
+        {!picking && found.length > 0 && <Act picture="copy" name={tr`Copiar`} label={tr`Copiar estes destaques`} className={OF_LIST} onClick={() => onCopy(asText(book, found))} />}
+        {!picking && found.length > 0 && <Act picture="card" name={tr`Cartões`} label={tr`Copiar estes destaques como cartões`} className={OF_LIST} onClick={() => onCards(found)} />}
       </div>
       {picking && (
         <div role="group" aria-label={tr`Destaques selecionados`} className="sticky -top-4 z-10 -mx-4 px-4 py-2 bg-card border-y border-line flex flex-wrap items-center gap-2 [&_.btn]:min-h-10 [&_.btn]:!text-sm [&_.btn]:!px-3">
           <p className="grow text-sm" data-picked-marks={picked.length} aria-live="polite">{!picked.length ? tr`Toque nos destaques` : many(picked.length, tr`selecionado`, tr`selecionados`)}{away > 0 && <span className="text-muted"> · {tr`${n(away)} fora desta lista`}</span>}</p>
           <div className="flex grow justify-end gap-2">
             {(here.length > 0 || picked.length > 0) && <button className="btn" onClick={() => pick(whole || !here.length ? [] : [...new Set([...picked, ...here])])}>{whole || !here.length ? tr`Nenhum` : tr`Todos`}</button>}
-            <button className="btn" aria-label={tr`Terminar a seleção`} onClick={() => pick([], false)}>✕</button>
+            <IconButton picture="close" name={tr`Terminar a seleção`} onClick={() => pick([], false)} />
           </div>
-          <div className={`w-full grid gap-2 ${todo.length ? 'grid-cols-2' : 'grid-cols-3'}`}>
-            <button className="btn btn-primary" disabled={!picked.length} onClick={() => setCoded({ keys: picked, changed: false })}>{tr`Códigos…`}</button>
-            <button className="btn inline-flex items-center justify-center gap-1.5" aria-pressed={starred} disabled={!picked.length} onClick={() => act((keys) => onEssential(keys, !starred))}><Star full={starred} />{tr`Essencial`}</button>
-            {todo.length > 0 && <button className="btn" disabled={!stay.length} onClick={() => act(onKeep, stay)}>{tr`Manter assim`}{stay.length > 0 && stay.length < picked.length && ` · ${n(stay.length)}`}</button>}
-            <button className="btn btn-danger" disabled={!picked.length} onClick={removeAll}>{tr`Excluir`}</button>
+          <div className="w-full flex">
+            <Act picture="code" name={tr`Códigos…`} on={picked.length > 0} disabled={!picked.length} onClick={() => setCoded({ keys: picked, changed: false })} />
+            <Act picture="star" name={tr`Essencial`} full={starred} pressed={starred} disabled={!picked.length} onClick={() => act((keys) => onEssential(keys, !starred))} />
+            {todo.length > 0 && <Act picture="keep" name={`${tr`Manter`}${stay.length > 0 && stay.length < picked.length ? ` · ${n(stay.length)}` : ''}`} label={tr`Manter assim`} disabled={!stay.length} onClick={() => act(onKeep, stay)} />}
+            <Act picture="trash" name={tr`Excluir`} danger disabled={!picked.length} onClick={removeAll} />
           </div>
         </div>
       )}
@@ -275,7 +303,7 @@ export function CitedList({ here, title, citations, kept, doubts, asked: request
   const all = useMemo(() => inOrder(citations), [citations]);
   const found = useMemo(() => (everywhere ? filterCited(all, { said, state, primary }) : here), [all, here, everywhere, said, state, primary]);
   const counts = useMemo(() => ({ doubtful: all.filter(doubtful).length, here: all.filter(lookedAtHere).length, primary: all.filter(isPrimary).length }), [all]);
-  const check = doubts > 0 && <button className="btn !py-2.5 !text-sm" onClick={onCheck}>{doubts === 1 ? tr`Conferir a duvidosa deste livro` : tr`Conferir as ${doubts} duvidosas deste livro`}</button>;
+  const check = doubts > 0 && <button className="btn !py-2.5 !text-sm" onClick={onCheck}>{doubts === 1 ? tr`Conferir a duvidosa` : tr`Conferir as ${doubts} duvidosas`}</button>;
   const sent = (
     <>
       <Asked count={requests} copy={tr`a cópia de segurança, que se faz na biblioteca,`} />

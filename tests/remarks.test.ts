@@ -36,7 +36,7 @@ test('each comment has a sign beside its line, those of neighbours are one, and 
   }
   await b.shot('remarks');
   await b.tap(all[0]);
-  expect(await card()).toBe('O primeiro | Editar');
+  expect(await card()).toBe('O primeiro');
   const [box, line] = [await boxOf('[data-remarks]'), await at(6, 0, 1, 0.5, 1)];
   expect(box.top - line.y).toBeWithin(0, 30); // right under its passage
   expect(await quote()).toBe(''); // and the panel is as it was
@@ -44,7 +44,7 @@ test('each comment has a sign beside its line, those of neighbours are one, and 
   await b.shot('remarks-open');
   // Another one takes its place; the same one closes it.
   await b.tap(await sign('MARK0003 MARK0004'));
-  expect(await card()).toBe('Line 10 is here | O segundo, | em duas linhas | Editar | Line 11 is here | O vizinho | Editar');
+  expect(await card()).toBe('Line 10 is here | O segundo, | em duas linhas | Line 11 is here | O vizinho');
   await b.shot('remarks-two');
   await b.tap(await sign('MARK0003 MARK0004'));
   expect(await card()).toBe('');
@@ -149,7 +149,7 @@ test('on a phone, and with the column as wide as the screen, the signs are at it
     const s = await shown();
     expect((await at(1, -1, 1, 1)).x - s.left).toBeLessThan(20); // little of it is over the text
     await b.tap(await sign('MARK0002'));
-    expect(await card()).toBe('O primeiro | Editar');
+    expect(await card()).toBe('O primeiro');
     await b.shot(`remarks-phone-column-${width}`);
     // The last word of a line is right beside the sign, and a tap on it is on what is there.
     await wait(400);
@@ -163,7 +163,7 @@ test('on a phone, and with the column as wide as the screen, the signs are at it
     await press('Editar');
     await wait(300);
     expect([await panel(), await quote()]).toEqual([true, 'Line 6 is here']);
-    await b.run('[...document.querySelectorAll("aside button")].find((e) => e.innerText === "Fechar").click()');
+    await b.run('[...document.querySelectorAll("aside button")].find((e) => e.ariaLabel === "Fechar").click()');
     await wait(200);
     await press('Aparência');
     await press('Ajustar à largura');
@@ -201,7 +201,7 @@ test('in an EPUB they are beside the lines, whatever the size of the letters, an
   await ready();
   expect(Math.abs((await own()).y - (await where(1, 'Parágrafo 2 do')).y)).toBeLessThan(8);
   await b.tap(await own());
-  expect(await card()).toBe('Sobre o ensaio | Editar');
+  expect(await card()).toBe('Sobre o ensaio');
   await b.shot('remarks-epub-open');
   fine();
 });

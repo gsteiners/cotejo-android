@@ -81,7 +81,7 @@ export function listed(): { path: string; size: number; hash: string }[] {
 export const box = () => b.run<string>('document.querySelector("[aria-label=Tradução]")?.innerText ?? ""');
 export const step = async (name: string, ms = 15000) => {
   try { await b.until(`the step ${name}`, () => b.run(`!!document.querySelector("[data-translation=${name}]")`), ms); }
-  catch (e) { throw new Error(`${(e as Error).message}, and it says: ${(await box()).split('✕').pop()} (${mozilla.asked.length} asked)`); }
+  catch (e) { throw new Error(`${(e as Error).message}, and it says: ${await box()} (${mozilla.asked.length} asked)`); }
 };
 export const says = (what: string) => b.until(what, async () => (await box()).includes(what), 15000);
 export const pick = (name: string, value: string) => b.run(`(() => { const e = document.querySelector('[aria-label="${name}"]'); e.value = '${value}'; e.dispatchEvent(new Event('change', { bubbles: true })); })()`);

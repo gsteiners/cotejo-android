@@ -1,4 +1,5 @@
 import { ReactNode, RefObject, useEffect, useRef } from 'react';
+import { Act } from './icons';
 import { tr } from './lang';
 
 /** The paper that a book is read on. Its colours are in `index.css`, by `data-theme`, and nothing else knows of them: with another one, nothing is painted, drawn or measured again. */
@@ -22,7 +23,7 @@ export function Box({ name, className, first, onClose, children }: { name: strin
 }
 
 /** What of the reading is seldom changed: the paper, the size, hiding the bar, and what the program measured. */
-export function View({ epub, theme, zoom, onTheme, onZoom, onFocus, onDivide, divided, onCrop, remarks, onRemarks, onMeasures, onClose }: { epub: boolean; /** Missing where there is nothing to divide. */ onDivide?: () => void; divided: boolean; /** Missing where nothing can be cropped. */ onCrop?: () => void; /** Whether the signs of the comments are shown. */ remarks: boolean; /** Missing where there are no highlights. */ onRemarks?: (on: boolean) => void; theme: Theme; zoom: number; onTheme: (theme: Theme) => void; onZoom: (zoom: number) => void; onFocus: () => void; onMeasures: () => void; onClose: () => void }) {
+export function View({ epub, theme, zoom, onTheme, onZoom, onFocus, onDivide, divided, onCrop, remarks, onRemarks, onIcons, onMeasures, onClose }: { epub: boolean; /** Missing where there is nothing to divide. */ onDivide?: () => void; divided: boolean; /** Missing where nothing can be cropped. */ onCrop?: () => void; /** Whether the signs of the comments are shown. */ remarks: boolean; /** Missing where there are no highlights. */ onRemarks?: (on: boolean) => void; theme: Theme; zoom: number; onTheme: (theme: Theme) => void; onZoom: (zoom: number) => void; onFocus: () => void; /** What the pictures of the buttons are. */ onIcons: () => void; onMeasures: () => void; onClose: () => void }) {
   return (
     <Box name={tr`Aparência`} className="left-auto right-2 w-[340px] backdrop:bg-transparent" onClose={onClose}>
       <div role="group" aria-label={tr`Fundo da página`}>
@@ -43,14 +44,16 @@ export function View({ epub, theme, zoom, onTheme, onZoom, onFocus, onDivide, di
         </div>
       </div>
       {onRemarks && <label className="flex items-center gap-3 min-h-10 text-sm"><input type="checkbox" className="w-5 h-5 shrink-0" checked={remarks} onChange={(e) => onRemarks(e.target.checked)} />{tr`Mostrar na margem onde há comentário`}</label>}
-      <div className="flex flex-wrap gap-2">
-        {/* Its button is in the bar, but on a phone that stands there is no room for it. */}
-        {onCrop && <button className="btn grow hidden small:portrait:block" onClick={onCrop}>{tr`Recortar`}</button>}
-        {onDivide && <button className="btn grow" onClick={onDivide}>{divided ? tr`Fechar a divisão` : tr`Dividir a tela`}</button>}
-        <button className="btn grow" onClick={onFocus}>{tr`Ocultar a barra`}</button>
-        <button className="btn" onClick={onMeasures}>{tr`Medidas`}</button>
+      <div>
+        <div className="flex gap-2 [&_button]:border [&_button]:border-line [&_button]:bg-raised">
+          {/* Its button is in the bar, but on a phone that stands there is no room for it. */}
+          {onCrop && <Act picture="crop" name={tr`Recortar`} className="!hidden small:portrait:!flex" onClick={onCrop} />}
+          {onDivide && <Act picture="beside" name={divided ? tr`Fechar a divisão` : tr`Dividir a tela`} onClick={onDivide} />}
+          <Act picture="bar" name={tr`Ocultar a barra`} onClick={onFocus} />
+        </div>
+        <p className="text-xs text-muted mt-2 text-right">{tr`Um toque fora do texto também a oculta e mostra.`}</p>
       </div>
-      <p className="text-xs text-muted">{tr`Um toque numa parte da página sem texto também oculta e mostra a barra.`}</p>
+      <p className="!mt-1 -mb-2 flex gap-4 [&_button]:min-h-10 [&_button]:text-sm"><button className="link" aria-haspopup="dialog" onClick={onIcons}>{tr`O que é cada ícone`}</button><button className="link ml-auto" onClick={onMeasures}>{tr`Medidas`}</button></p>
     </Box>
   );
 }
