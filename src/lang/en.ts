@@ -207,6 +207,8 @@ export const EN: Record<string, string> = {
   // CropPicture.tsx
   'Recorte da página': 'Crop of the page',
   'Não consegui desenhar este recorte.': 'I could not draw this crop.',
+  'Não consegui desenhar esta figura.': 'I could not draw this picture.',
+  'Ampliar a figura': 'Enlarge the picture',
 
   // Goto.tsx
   'Parte': 'Part',

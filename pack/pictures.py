@@ -7,6 +7,7 @@ The reader of `looks.py` finds them in the HTML. The tablet has the EPUB itself,
   width, height  in pixels, 16 to an `em`, as the book asks for or as the picture is
   alt     what the book says that it is, if it says
   data    [where its entry begins in the file, how many bytes it has there, whether they are compressed], and its type in `type`
+  caption only when it has one: where that begins and ends in the text of the page. Cotejo says which it is (`epub_pictures.py`), and only it has that rule
 
 Drawings made in the HTML itself (`<svg>` without a picture inside) are left out, and so are the ones of a point or two, which only make space.
 """
@@ -14,8 +15,13 @@ Drawings made in the HTML itself (`<svg>` without a picture inside) are left out
 import posixpath
 import re
 import zipfile
+from collections import defaultdict
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import unquote
+
+import cotejo  # noqa: F401, first: it is what lets `app` be found
+from app.services import epub_pictures
 
 import looks
 
@@ -69,7 +75,18 @@ def _pixels(said: str) -> float:
     return float(found[1]) if found else 0
 
 
-def pictures(z: zipfile.ZipFile, book: looks.Book) -> Dict[int, List[Dict[str, Any]]]:
+def _captioned(file: Path, num: int, text: str, found: List[Dict[str, Any]]) -> None:
+    """Gives those of a page the captions that Cotejo found for them. It may put one a little off, as it counts sizes in another way: they are paired by their files."""
+    captions = defaultdict(list)
+    for p in epub_pictures.pictures(file, num, text):
+        captions[p["name"]].append(p["caption"])
+    for p in found:
+        of_file = captions[p.pop("name")]
+        if of_file and (caption := of_file.pop(0)):
+            p["caption"] = list(caption)
+
+
+def pictures(z: zipfile.ZipFile, book: looks.Book, file: Path) -> Dict[int, List[Dict[str, Any]]]:
     """Those of each page, by its number."""
     entries = {i.filename: i for i in z.infolist()}
     known: Dict[str, Optional[Tuple[str, int, int]]] = {}
@@ -110,9 +127,10 @@ def pictures(z: zipfile.ZipFile, book: looks.Book) -> Dict[int, List[Dict[str, A
                 at = len(text) if end < 0 else end + 1
             entry = entries[source]
             found.setdefault(num, []).append({
-                "at": at, "width": round(width), "height": round(height), "type": TYPES[kind], "data": [entry.header_offset, entry.compress_size, entry.compress_type == zipfile.ZIP_DEFLATED],
+                "name": source, "at": at, "width": round(width), "height": round(height), "type": TYPES[kind], "data": [entry.header_offset, entry.compress_size, entry.compress_type == zipfile.ZIP_DEFLATED],
                 **({"inline": True} if inline else {}), **({"alt": p["alt"].strip()} if p["alt"].strip().lower() not in ("", "image", "img") else {}),
             })
         if num in found:
             found[num].sort(key=lambda p: p["at"])  # those moved to after their paragraph; the others keep their order
+            _captioned(file, num, text, found[num])
     return found

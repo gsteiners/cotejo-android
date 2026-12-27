@@ -60,9 +60,10 @@ export interface Marked { key: string; text: string; cfi: string; sort: string; 
 /** Printed pages begin at every tenth paragraph: 11 to 14 in the first chapter, and 21 and 22 in the second. The last chapter, of the notes, has no addresses.
  * With `pictures`: a map before the third paragraph, a sign inside the fifth, five maps after the notes, and a page more, with only a map.
  * Without `printed`, the book has none of those pages.
+ * With `captions`, beside `pictures`: the third paragraph is the caption of the map before it.
  * With `unnumbered`: the notes have no numbers, in the text or in themselves, and only the passages of their citations are known.
  * With `look`: how the first chapter looks, with a heading, an item of a list, a link to the second chapter, and an empty line inside a paragraph. */
-export function epubPack(size: number, { marks = [], title = 'An Invented EPUB', made = '2026-01-01T00:00:00Z', pictures = false, look = false, printed = true, unnumbered = false }: { marks?: Marked[]; title?: string; made?: string; pictures?: boolean; look?: boolean; printed?: boolean; unnumbered?: boolean } = {}): Uint8Array {
+export function epubPack(size: number, { marks = [], title = 'An Invented EPUB', made = '2026-01-01T00:00:00Z', pictures = false, look = false, printed = true, unnumbered = false, captions = false }: { marks?: Marked[]; title?: string; made?: string; pictures?: boolean; look?: boolean; printed?: boolean; unnumbered?: boolean; captions?: boolean } = {}): Uint8Array {
   const notes: any[] = [];
   const pages = TITLES.map((title, i) => {
     const num = i + 1;
@@ -112,7 +113,8 @@ export function epubPack(size: number, { marks = [], title = 'An Invented EPUB',
   }
   if (pictures) {
     const { text } = pages[0];
-    Object.assign(pages[0], { pictures: [{ ...MAP, at: text.indexOf('Parágrafo 3 do'), alt: 'Mapa do arco' }, { ...SIGN, at: text.indexOf(' Rui Sá.5') }] });
+    const at = text.indexOf('Parágrafo 3 do');
+    Object.assign(pages[0], { pictures: [{ ...MAP, at, alt: 'Mapa do arco', ...(captions && { caption: [at, text.indexOf('\n', at)] }) }, { ...SIGN, at: text.indexOf(' Rui Sá.5') }] });
     Object.assign(pages[2], { pictures: Array(5).fill({ ...MAP, at: pages[2].text.length }) });
     pages.push({ ...pages[2], page_num: 4, printed_page: '', text: '', body: [0, 0], format: { title: 'Notas', marks: [], breaks: [] }, highlights: [], pictures: [{ ...MAP, at: 0 }] } as typeof pages[number]);
   }

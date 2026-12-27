@@ -1,6 +1,7 @@
 import { tr } from './lang';
 import type { Look, Citation, Note, OutlineEntry, PageContent } from './types';
 import type { Addresses } from './address';
+import type { Figure } from './figures';
 import { keyed } from './marks';
 import type { Old, Packed } from './old';
 import type { Picture } from './pictures';
@@ -52,6 +53,8 @@ interface Bundle {
   /** Which highlights are old, and which of them stay as they are: see `Packed`. */
   old?: Packed['old'];
   kept?: Packed['kept'];
+  /** Those of a PDF, with their captions. Not in the first packages, nor when there are none. An EPUB has them in `pictures`. */
+  figures?: Figure[];
 }
 
 export interface Book extends Omit<Bundle, 'pages' | 'citations'> {

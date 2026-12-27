@@ -583,7 +583,7 @@ def of(file: Path, pages: Sequence[Any]) -> Dict[int, Dict[str, Any]]:
     try:
         with zipfile.ZipFile(file) as z:
             book = Book(z, {p.num: p.text for p in pages})
-            figures = pictures.pictures(z, book)
+            figures = pictures.pictures(z, book, file)
     except (zipfile.BadZipFile, KeyError, StopIteration, ElementTree.ParseError, OSError):
         return {}
     marks = {p.num: [m for m in (p.format or {}).get("marks", []) if m[2] == "note"] for p in pages}

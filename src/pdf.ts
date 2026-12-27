@@ -52,8 +52,8 @@ export async function openPdf(file: Blob, failed: (e: unknown) => void) {
 export const letGo = async (doc: PDFDocumentProxy, num: number) => { try { (await doc.getPage(num)).cleanup(); } catch { /* the book was closed */ } };
 
 type Size = { width: number; height: number };
-/** Draws a page, or the part of it that `frame` says, in a canvas of its own. The function returned gives up. */
-function render(doc: PDFDocumentProxy, num: number, frame: (size: Size) => { scale: number; left: number; top: number; width: number; height: number }, done: (canvas: HTMLCanvasElement, size: Size, ms: number) => void, failed: (e: unknown) => void) {
+/** Draws a page, or the part of it that `frame` says, in a canvas of its own. `turn` is by how many quarters it is turned, as the hands of a clock go. The function returned gives up. */
+function render(doc: PDFDocumentProxy, num: number, frame: (size: Size) => { scale: number; left: number; top: number; width: number; height: number; turn?: number }, done: (canvas: HTMLCanvasElement, size: Size, ms: number) => void, failed: (e: unknown) => void) {
   let stop = () => {};
   let given = false;
   const start = performance.now();
@@ -61,11 +61,11 @@ function render(doc: PDFDocumentProxy, num: number, frame: (size: Size) => { sca
     const page = await doc.getPage(num);
     if (given) return;
     const size = page.getViewport({ scale: 1 });
-    const { scale, left, top, width, height } = frame(size);
+    const { scale, left, top, width, height, turn = 0 } = frame(size);
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.floor(width));
     canvas.height = Math.max(1, Math.floor(height));
-    const task = page.render({ canvas, viewport: page.getViewport({ scale, offsetX: -left, offsetY: -top }) });
+    const task = page.render({ canvas, viewport: page.getViewport({ scale, rotation: (page.rotate + 90 * turn + 360) % 360, offsetX: -left, offsetY: -top }) });
     stop = () => task.cancel();
     await task.promise;
     if (!given) done(canvas, { width: size.width, height: size.height }, performance.now() - start);
@@ -79,8 +79,12 @@ export const draw = (doc: PDFDocumentProxy, num: number, width: number, ...then:
   return { scale, left: 0, top: 0, width: size.width * scale, height: size.height * scale };
 }, ...then);
 
-/** Draws only a rectangle of a page as it is seen, this many pixels wide. `whole` is the width of the page in the units of the rectangle. */
-export const drawPart = (doc: PDFDocumentProxy, num: number, [x0, y0, x1, y1]: number[], whole: number, width: number, ...then: [Parameters<typeof render>[3], Parameters<typeof render>[4]]) => render(doc, num, (size) => {
-  const by = Math.min(width / (x1 - x0), Math.sqrt(MAX_PIXELS / ((x1 - x0) * (y1 - y0))));
-  return { scale: (by * whole) / size.width, left: x0 * by, top: y0 * by, width: (x1 - x0) * by, height: (y1 - y0) * by };
+/**
+ * Draws only a rectangle of a page as it is seen, this many pixels wide. `whole` is the size of the page in the units of the rectangle. What is read
+ * upwards (`turn` 1) or downwards (-1) is turned, and `width` is then of what comes out.
+ */
+export const drawPart = (doc: PDFDocumentProxy, num: number, [x0, y0, x1, y1]: number[], whole: Size, turn: 0 | 1 | -1, width: number, ...then: [Parameters<typeof render>[3], Parameters<typeof render>[4]]) => render(doc, num, (size) => {
+  const [left, top, right, bottom] = turn > 0 ? [whole.height - y1, x0, whole.height - y0, x1] : turn < 0 ? [y0, whole.width - x1, y1, whole.width - x0] : [x0, y0, x1, y1];
+  const by = Math.min(width / (right - left), Math.sqrt(MAX_PIXELS / ((right - left) * (bottom - top))));
+  return { scale: (by * whole.width) / size.width, left: left * by, top: top * by, width: (right - left) * by, height: (bottom - top) * by, turn };
 }, ...then);

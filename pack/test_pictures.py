@@ -70,6 +70,24 @@ class TestPictures(unittest.TestCase):
             seen.append(zlib.decompress(data, -15) if compressed else data)
         self.assertEqual(set(seen), {IMAGES[n] for n in ("capa.png", "mapa do arco.jpg", "sinal.png", "letra.png", "desenho.svg")})
 
+    def test_the_captions_are_those_that_cotejo_finds(self):
+        image, sign = '<img src="i/capa.png"/>', '<img src="i/sinal.png"/>'
+        body = (
+            f'<p>{image}</p><p>Figura 1. O palco.</p><p>Texto {sign} do livro.</p><div class="figure">{image}{image}<p class="caption">Os dois lados.</p></div>'
+            f'<p>Mais texto.</p><p>{image}</p><p>Sem legenda.</p>'
+        )
+        with zipfile.ZipFile(self.file) as z:
+            kept = {name: z.read(name) for name in z.namelist() if name.startswith("O/i/")}
+        out = io.BytesIO(files.epub({"c": body}))
+        with zipfile.ZipFile(out, "a") as z:
+            for name, data in kept.items():
+                z.writestr(name, data)
+        self.file.write_bytes(out.getvalue())
+        self.pages = epub.read_epub(self.file)["pages"]
+        text, found = self.pages[0].text, self.found()[1]
+        self.assertEqual([text[slice(*p["caption"])] if "caption" in p else None for p in found], ["Figura 1. O palco.", None, "Os dois lados.", "Os dois lados.", None])
+        self.assertFalse(any("name" in p for p in found))
+
     def test_a_text_that_is_not_the_one_read_has_none(self):
         self.pages[0].text = "Outro texto."
         self.assertEqual(list(self.found()), [2])

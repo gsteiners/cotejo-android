@@ -12,8 +12,10 @@ has the works that may be the one cited, and the requests that Cotejo has alread
 If the user chose the day when the new readings began (`services/reviewing.py` there), it says which highlights are from before it, `old`, and which of
 those were said to stay as they are, `kept`, for the tablet to go over the rest. What Zotero has says the rest of it: a code, a comment, the star.
 
+It also says where the figures are and which caption is of each (`captions.py`): only Cotejo can find them, and the tablet draws them from the PDF.
+
 An EPUB is text, and has no words with boxes: its pages, each a file of the book, say how the text is formatted, what gives the places of
-Zotero (`addresses.py`), how the book wants it to look (`looks.py`) and where the pictures are in the file (`pictures.py`).
+Zotero (`addresses.py`), how the book wants it to look (`looks.py`) and where the pictures are in the file, with their captions (`pictures.py`).
 """
 
 import gzip
@@ -34,6 +36,7 @@ from app.services.llm_provider import get_settings
 from app.services.pages import load_pages
 
 import addresses
+import captions
 import looks
 
 FORMAT = 2  # raise it when the reader of the tablet could no longer open the file
@@ -95,7 +98,7 @@ def bundle(conn: sqlite3.Connection, work_id: int) -> Dict[str, Any]:
     pages = load_pages(conn, doc["id"])
     if not pages:
         raise ValueError("As citações desta obra ainda não foram lidas.")
-    file = resolve_document(conn, doc) if epub else None
+    file = resolve_document(conn, doc)
     if epub and not file:
         raise ValueError("O EPUB não está no caminho indicado, e preciso dele para dizer onde ficam os destaques.")
     work = conn.execute(
@@ -122,6 +125,7 @@ def bundle(conn: sqlite3.Connection, work_id: int) -> Dict[str, Any]:
                 on_page.setdefault(page.num, []).append({**about, **place})
 
     seen = looks.of(file, pages) if epub else {}
+    figures = [] if epub else captions.of(conn, doc, file, pages)
 
     def shown(p: Any) -> Dict[str, Any]:
         if epub:
@@ -151,6 +155,7 @@ def bundle(conn: sqlite3.Connection, work_id: int) -> Dict[str, Any]:
         ],
         "library": library(conn, work_id),
         "answered": answered(conn, work_id),
+        **({"figures": figures} if figures else {}),
         **reviewed(conn, marks),
     }
 

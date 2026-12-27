@@ -17,7 +17,7 @@ export const onText = (m: Mark) => TEXT.includes(m.kind);
 type Stretch = [start: number, end: number];
 export type Box = [x0: number, y0: number, x1: number, y1: number];
 /** A rectangle of a page of a PDF, which Zotero keeps as an image: it has no text, and its picture is that of the page. */
-export interface Crop { page: number; box: Box }
+export interface Crop { page: number; box: Box; /** Of a figure that lies on its side, and is turned to be seen: 1 if it is read upwards, and -1 downwards. */ turn?: 1 | -1 }
 export const isCrop = (m: Pick<Mark, 'kind'>) => m.kind === 'image';
 export const MIN_CROP = 10; // points, as in Cotejo: the reader of Zotero cannot take hold of a smaller one
 

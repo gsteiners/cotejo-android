@@ -11,6 +11,8 @@ export interface Picture {
   type: string;
   /** Its entry in the file: where it begins, how many bytes of the picture it has, and whether they are compressed. */
   data: [start: number, length: number, compressed: boolean];
+  /** Where its caption is in the text of the page. Not in the first packages, nor where the book marks none. */
+  caption?: [start: number, end: number];
 }
 
 /** The bytes of a picture. The file is not opened whole: it may have hundreds of them. */

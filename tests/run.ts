@@ -5,7 +5,7 @@ import { cpus } from 'node:os';
 const runs = readdirSync(import.meta.dir).filter((f) => f.endsWith('.test.ts')).map((f): [string, string[]] => [f, ['bun', 'test', `./tests/${f}`]]);
 // What makes the packages, and takes them to Koofr, runs with the Python of Cotejo, where it is.
 const cotejo = `${process.env.COTEJO_DIR ?? `${import.meta.dir}/../../cotejo`}/backend`;
-if (existsSync(cotejo)) for (const f of ['pack/test_bundle.py', 'pack/test_koofr.py', 'pack/test_looks.py', 'pack/test_pictures.py', 'pack/test_send.py']) runs.push([f, ['uv', 'run', '--frozen', '--project', cotejo, 'python', f]]);
+if (existsSync(cotejo)) for (const f of ['pack/test_bundle.py', 'pack/test_captions.py', 'pack/test_koofr.py', 'pack/test_looks.py', 'pack/test_pictures.py', 'pack/test_send.py']) runs.push([f, ['uv', 'run', '--frozen', '--project', cotejo, 'python', f]]);
 else console.log('Without Cotejo here, the test of the packages was left out.');
 // The longest first, as they are about as long as their files, or the end would wait for one of them alone. More than six leave no room for other work in the same computer, and then some give up waiting.
 const lengthOf = ([f]: [string, string[]]) => statSync(`${import.meta.dir}/../${f.endsWith('.py') ? f : `tests/${f}`}`).size;

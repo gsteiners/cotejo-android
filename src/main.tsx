@@ -16,6 +16,7 @@ import { Connection } from './Connection';
 import { Move, NO_CODES, applied, hasUnder, movedKey, movedState, movesOf } from './edits';
 import { Correct, Create } from './Correct';
 import { Corners, CropBar, Cropping } from './Crop';
+import { CaptionedFigures } from './Captioned';
 import { CropPicture } from './CropPicture';
 import { Crops } from './crops';
 import { Enlarged } from './Enlarged';
@@ -1083,7 +1084,7 @@ function Reader({ opened, arriving, onClose }: { opened: Opened; /** The highlig
             {panel && <div key={listed} ref={list} data-panel className="relative z-10 bg-card flex-1 min-h-0 overflow-y-auto p-4" onScroll={(e) => { if (panel !== 'detail') lists.current.scrolled[listed!] = e.currentTarget.scrollTop; }}>
               {touched?.making ? <Create text={textOf(pages, touched.making)} note={noteOf(book!.notes, touched.making)} citations={citations} library={book!.library ?? NONE} onCancel={() => setTouched(null)}
                   onSave={(cited: CitedWork) => { const passage = passageAt(touched.making!); if (passage) makeOne(-Date.now(), { cited, passage }); }} />
-              : touched ? <Detail book={book!} crops={crops} touched={touched} changes={changes} coding={coding} writing={writing}
+              : touched ? <Detail book={book!} file={opened.file} crops={crops} touched={touched} changes={changes} coding={coding} writing={writing}
                   onMark={(key, what) => { change(key, what && { ...states.get(key)!, ...what }, what?.comment === undefined ? 'change' : 'comment'); if (what?.color) setColor(what.color); }}
                   same={touched.citations.length === 1 ? alike(touched.citations[0]).length : 0} onWish={say} onResize={resize}
                   queue={queue && { ...queue, of: queue.ids.length, onStep: (by) => check(queue.ids, queue.at + by) }}
@@ -1099,7 +1100,7 @@ function Reader({ opened, arriving, onClose }: { opened: Opened; /** The highlig
               : tab === 'marks' || tab === 'codes' ? (
                 <>
                   <MarkViews codes={tab === 'codes'} onCodes={(on) => setTab(on ? 'codes' : 'marks')} />
-                  {tab === 'marks' ? <MarkList book={book!} crops={crops} codes={codes} coding={coding} kept={lists} onChoose={(key, page, offset, box) => { setTouched({ citations: [], note: null, mark: key }); pointed(key); visit(page, offset, box); }}
+                  {tab === 'marks' ? <MarkList book={book!} file={opened.file} crops={crops} codes={codes} coding={coding} kept={lists} onChoose={(key, page, offset, box) => { setTouched({ citations: [], note: null, mark: key }); pointed(key); visit(page, offset, box); }}
                       onReview={beginReview} onCards={card} onEssential={star} onKeep={keep} onDelete={removeMany}
                       onCode={blocked ? undefined : (key) => setCoded({ key })} onCopy={(text) => copy(text).then((done) => setNotice(done ? tr`Destaques copiados` : tr`Não consegui copiar os destaques`))} />
                     : <Catalogue book={book!} codes={codes} kept={lists} hide={hideEmpty} blocked={blocked} waiting={library.edits.length} onOpen={setCoded}
@@ -1135,7 +1136,7 @@ const ofCitation = (book: Book, c: Said): Touched => ({ citations: [c], note: bo
 
 type MarkChange = Partial<Pick<Mark, 'kind' | 'color' | 'comment' | 'tags'>> | null;
 
-function MarkForm({ mark, picture, stuck, coding, writing, standing, onKeep, onNoted, onCard, onChange }: { mark: Mark; /** It goes to the reading note. */ onNoted: () => void; /** It is copied as a card for Excalidraw. */ onCard: () => void; /** Whether it is an old one still to go over, or one that was said to stay as it is. */ standing: Standing | 'kept'; onKeep: (on: boolean) => void; /** That of a crop. */ picture: ReactNode; stuck: Change | undefined; coding: Coding; writing: RefObject<string>; onChange: (change: MarkChange) => void }) {
+function MarkForm({ mark, picture, figures, stuck, coding, writing, standing, onKeep, onNoted, onCard, onChange }: { mark: Mark; /** It goes to the reading note. */ onNoted: () => void; /** It is copied as a card for Excalidraw. */ onCard: () => void; /** Whether it is an old one still to go over, or one that was said to stay as it is. */ standing: Standing | 'kept'; onKeep: (on: boolean) => void; /** That of a crop. */ picture: ReactNode; /** Those whose caption it has. */ figures: ReactNode; stuck: Change | undefined; coding: Coding; writing: RefObject<string>; onChange: (change: MarkChange) => void }) {
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { // each time, as it may be open already
     if (writing.current !== mark.key) return;
@@ -1146,6 +1147,7 @@ function MarkForm({ mark, picture, stuck, coding, writing, standing, onKeep, onN
   if (mark.embedded) return (
     <section className="border-l-4 pl-3 space-y-2" style={{ borderColor: mark.color }}>
       {picture ?? <p className="quote">{mark.text}</p>}
+      {figures}
       {mark.comment && <p className="text-sm whitespace-pre-line break-words">{mark.comment}</p>}
       <p className="text-xs text-muted">{tr`Este destaque está dentro do arquivo PDF, feito em outro programa, e não pode ser mudado aqui. No Zotero do computador, abra o PDF e use Arquivo → Importar anotações.`}</p>
       <div className="flex flex-wrap gap-2">
@@ -1164,6 +1166,7 @@ function MarkForm({ mark, picture, stuck, coding, writing, standing, onKeep, onN
       </div>
       {picture}
       {stuck ? <Stuck change={stuck} /> : mark.text && <p className="quote">{mark.text}</p>}
+      {figures}
       <div className="flex flex-wrap" role="group" aria-label={tr`Cor`}>
         {COLORS.map(([c, name]) => (
           <button key={c} className="w-1/8 h-10 flex items-center justify-center" aria-label={tr`Mudar para ${name}`} aria-pressed={mark.color === c} onClick={() => mark.color !== c && onChange({ color: c })}>
@@ -1187,18 +1190,18 @@ function MarkForm({ mark, picture, stuck, coding, writing, standing, onKeep, onN
 /** The picture of a crop in the panel. A touch shows it alone, to be made larger. */
 function CropShown({ crops, crop }: { crops: Crops; crop: Crop }) {
   const [enlarged, setEnlarged] = useState(false);
-  const area = crops.areaOf(crop);
-  if (!area) return <CropPicture crops={crops} crop={crop} />; // it says so
+  const sides = crops.sidesOf(crop);
+  if (!sides) return <CropPicture crops={crops} crop={crop} />; // it says so
   return (
     <>
       <button className="block w-full" aria-label={tr`Ampliar o recorte`} onClick={() => setEnlarged(true)}><CropPicture crops={crops} crop={crop} tall="30vh" /></button>
-      {enlarged && <Enlarged name={tr`Recorte da página`} picture={{ width: area[2] - area[0], height: area[3] - area[1] }} onClose={() => setEnlarged(false)}>{(style) => <CropPicture crops={crops} crop={crop} style={style} />}</Enlarged>}
+      {enlarged && <Enlarged name={tr`Recorte da página`} picture={sides} onClose={() => setEnlarged(false)}>{(style) => <CropPicture crops={crops} crop={crop} style={style} />}</Enlarged>}
     </>
   );
 }
 
 const NONE: never[] = [];
-function Detail({ book, crops, touched, changes, coding, writing, same: alike, queue, onWish, onResize, onMark, onKeep, onNoted, onCard, onGo, onChoose, onTurn, onNote, divided, close, onClose }: { /** To the highlight, or to what is under it. */ onTurn: (under: boolean) => void; /** Shows the note in the second view. */ onNote: (note: Note) => void; divided: boolean; /** What the button that lets go of it says. */ close: string; same: number; queue: { at: number; of: number; onStep: (by: number) => void } | null; onWish: (c: Said, want: Wish | null, everywhere: boolean) => void; onResize: (c: Said, range: null) => void; book: Book; /** None in an EPUB. */ crops: Crops | null; touched: Touched; changes: Map<string, Change>; coding: Coding; /** The highlight whose comment takes the focus. */ writing: RefObject<string>; onMark: (key: string, change: MarkChange) => void; onKeep: (key: string, on: boolean) => void; onNoted: (key: string) => void; onCard: (key: string) => void; onGo: (page: number, offset: number | null) => void; onChoose: (c: Said, /** It is one of those that were touched. */ here: boolean) => void; onClose: () => void }) {
+function Detail({ book, file, crops, touched, changes, coding, writing, same: alike, queue, onWish, onResize, onMark, onKeep, onNoted, onCard, onGo, onChoose, onTurn, onNote, divided, close, onClose }: { /** To the highlight, or to what is under it. */ onTurn: (under: boolean) => void; /** Shows the note in the second view. */ onNote: (note: Note) => void; divided: boolean; /** What the button that lets go of it says. */ close: string; same: number; queue: { at: number; of: number; onStep: (by: number) => void } | null; onWish: (c: Said, want: Wish | null, everywhere: boolean) => void; onResize: (c: Said, range: null) => void; book: Book; /** An EPUB has the pictures. */ file: Blob; /** None in an EPUB. */ crops: Crops | null; touched: Touched; changes: Map<string, Change>; coding: Coding; /** The highlight whose comment takes the focus. */ writing: RefObject<string>; onMark: (key: string, change: MarkChange) => void; onKeep: (key: string, on: boolean) => void; onNoted: (key: string) => void; onCard: (key: string) => void; onGo: (page: number, offset: number | null) => void; onChoose: (c: Said, /** It is one of those that were touched. */ here: boolean) => void; onClose: () => void }) {
   const { citations, note, mark: markKey } = touched;
   const [both, marked] = [hasBoth(touched), markIn(touched) !== null];
   const mark = markKey === null ? null : findMark(book.contents, markKey);
@@ -1232,7 +1235,7 @@ function Detail({ book, crops, touched, changes, coding, writing, same: alike, q
       </div>
       {/* What is not seen stays as it is, also what was being written in it. */}
       {markKey !== null && <div hidden={!marked}>
-        {mark ? <MarkForm key={mark.key} mark={mark} picture={crop && <CropShown key={[crop.page, ...crop.box].join('|')} crops={crops!} crop={crop} />} stuck={change && isStuck(change) ? change : undefined} coding={coding} writing={writing} onChange={(what) => onMark(mark.key, what)}
+        {mark ? <MarkForm key={mark.key} mark={mark} picture={crop && <CropShown key={[crop.page, ...crop.box].join('|')} crops={crops!} crop={crop} />} figures={<CaptionedFigures key={mark.key} book={book} file={file} crops={crops} passage={rangeOfMark(book.contents, mark.key)} />} stuck={change && isStuck(change) ? change : undefined} coding={coding} writing={writing} onChange={(what) => onMark(mark.key, what)}
             standing={book.review?.kept.has(mark.key) ? 'kept' : standing(mark, book.review ?? null)} onKeep={(on) => onKeep(mark.key, on)} onNoted={() => onNoted(mark.key)} onCard={() => onCard(mark.key)} />
           : <p className="text-sm text-muted">{tr`Destaque excluído.`}</p>}
       </div>}
@@ -1256,6 +1259,7 @@ function Detail({ book, crops, touched, changes, coding, writing, same: alike, q
         <section>
           <p className="text-xs text-muted">{tr`Trecho`}</p>
           <p className="quote">{one.quote_passage}</p>
+          <div className="mt-2 empty:hidden"><CaptionedFigures key={one.id} cited book={book} file={file} crops={crops} passage={passage} /></div>
           {one.resized && <p className="text-sm mt-1" role="status">{tr`Você mudou este trecho.`} <span className="text-muted">{one.resized.theirs ? tr`Foi em outro aparelho.` : tr`O Cotejo ainda vai receber.`}</span></p>}
           {passage && !one.gone && (one.made || !!one.origins?.length) && <p className="text-xs text-muted mt-1">{tr`Arraste as alças, na página, para mudar onde ele começa e termina.`}</p>}
           <div className="flex flex-wrap gap-2 mt-2 [&_.btn]:!py-2 [&_.btn]:!text-sm">

@@ -1,4 +1,4 @@
-// The pictures of the crops of a PDF, taken from its pages: Zotero sends only where each one is.
+// The pictures of the crops of a PDF, taken from its pages: Zotero sends only where each one is. Also those of its figures, of which the package says the same.
 import type { Line } from './line';
 import type { Box, Crop } from './marks';
 import { PDFDocumentProxy, drawPart, letGo } from './pdf';
@@ -28,6 +28,14 @@ export class Crops {
     return area[2] > area[0] && area[3] > area[1] ? area : null;
   }
 
+  /** The size of what is seen, in points: a figure that lies on its side is turned. */
+  sidesOf(crop: Crop): { width: number; height: number } | null {
+    const area = this.areaOf(crop);
+    if (!area) return null;
+    const [across, down] = [area[2] - area[0], area[3] - area[1]];
+    return crop.turn ? { width: down, height: across } : { width: across, height: down };
+  }
+
   /**
    * Gives the picture of a crop, this many pixels wide. If there is one that is not so sharp it comes first, and `last` says that no other will.
    * The function returned gives up.
@@ -35,8 +43,10 @@ export class Crops {
   ask(crop: Crop, width: number, done: (picture: Blob, last: boolean) => void, failed: () => void): () => void {
     const area = this.areaOf(crop);
     if (!area) { failed(); return () => {}; }
-    const key = [crop.page, ...area].join('|');
-    const wide = area[2] - area[0];
+    const { turn = 0 } = crop;
+    const [x0, y0, x1, y1] = area;
+    const key = [crop.page, ...area, turn].join('|');
+    const { width: wide, height: high } = this.sidesOf(crop)!;
     const wanted = Math.min(width, wide * SHARPEST);
     let [gone, given, leave] = [false, 0, () => {}];
     const give = ({ blob, width, most }: Kept) => {
@@ -67,17 +77,22 @@ export class Crops {
       if (there <= given) return enough;
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(Math.min(there, Math.max(wanted, LEAST))));
-      canvas.height = Math.max(1, Math.round((canvas.width * (area[3] - area[1])) / wide));
+      canvas.height = Math.max(1, Math.round((canvas.width * high) / wide));
       const pen = canvas.getContext('2d')!;
       pen.imageSmoothingQuality = 'high';
-      pen.drawImage(page, area[0] * by, area[1] * by, there, (area[3] - area[1]) * by, 0, 0, canvas.width, canvas.height);
+      // From the points of the page to the picture.
+      const [across, down] = [canvas.width / wide, canvas.height / high];
+      if (turn > 0) pen.setTransform(0, down, -across, 0, y1 * across, -x0 * down);
+      else if (turn < 0) pen.setTransform(0, -down, across, 0, -y0 * across, x1 * down);
+      else pen.setTransform(across, 0, 0, down, -x0 * across, -y0 * down);
+      pen.drawImage(page, x0 * by, y0 * by, (x1 - x0) * by, (y1 - y0) * by, x0, y0, x1 - x0, y1 - y0);
       make(canvas, false).catch(wrong);
       return enough;
     };
     if (!copied()) leave = this.line.ask({ onScreen: true, after: 0, aside: true }, (ended) => {
       if (copied()) { ended(); return () => {}; } // the page was drawn meanwhile
       const asked = Math.min(wide * SHARPEST, Math.max(wanted, LEAST));
-      const stop = drawPart(this.doc, crop.page, area, this.sizes[crop.page - 1].width, asked, (canvas) => {
+      const stop = drawPart(this.doc, crop.page, area, this.sizes[crop.page - 1], turn, asked, (canvas) => {
         ended();
         this.rest(crop.page);
         make(canvas, asked === wide * SHARPEST || canvas.width < Math.floor(asked)).catch(wrong);

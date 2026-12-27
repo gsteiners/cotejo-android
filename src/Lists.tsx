@@ -4,9 +4,10 @@ import { Code, allCodes, isCode, isEssential, keyOf, pathOf } from './codes';
 import { useConfirm } from './Confirm';
 import { Asked } from './Correct';
 import { many, number as n, tr } from './lang';
+import { CaptionedFigures } from './Captioned';
 import { CropPicture } from './CropPicture';
 import type { Crops } from './crops';
-import { COLORS, Crop, isCrop } from './marks';
+import { COLORS, Crop, isCrop, rangeOfMark } from './marks';
 import { Coding, Dot, Path, Picker, Star } from './Picker';
 import { Said, doubtful } from './requests';
 import { ALL_CITED, ALL_MARKS, CitedFilter, Finder, Hit, Listed, MarkFilter, NO_CODE, SHORTEST, around, asText, filterCited, filterMarks, inOrder, isPrimary, labelAt, lookedAtHere, marksOf, noteAt } from './search';
@@ -114,7 +115,7 @@ export function Search({ book, finder, kept, current, onGo }: { book: Book; find
 const SEVERAL = '//'; // in the list to choose from: no code has this key
 const KINDS: Record<string, string> = { underline: tr`sublinhado`, note: tr`nota na página`, text: tr`texto na página`, image: tr`recorte`, ink: tr`desenho` };
 
-export function MarkList({ book, crops, codes, coding, kept, onChoose, onCode, onCopy, onCards, onReview, onEssential, onKeep, onDelete }: { /** Copies these as cards for Excalidraw. */ onCards: (marks: Listed[]) => void; /** Goes over these, one after the other. */ onReview: (keys: string[]) => void; onEssential: (keys: string[], on: boolean) => void; /** The old ones stay as they are. */ onKeep: (keys: string[]) => void; onDelete: (keys: string[]) => void; book: Book; /** None in an EPUB. */ crops: Crops | null; codes: Code[]; /** To put codes on those that are chosen. */ coding: Coding; kept: RefObject<Kept>; onChoose: (key: string, page: number, offset: number | null, box?: Crop['box']) => void; /** Opens a code, to be changed; undefined when they cannot be. */ onCode?: (key: string) => void; onCopy: (text: string) => void }) {
+export function MarkList({ book, file, crops, codes, coding, kept, onChoose, onCode, onCopy, onCards, onReview, onEssential, onKeep, onDelete }: { /** Copies these as cards for Excalidraw. */ onCards: (marks: Listed[]) => void; /** Goes over these, one after the other. */ onReview: (keys: string[]) => void; onEssential: (keys: string[], on: boolean) => void; /** The old ones stay as they are. */ onKeep: (keys: string[]) => void; onDelete: (keys: string[]) => void; book: Book; /** An EPUB has the pictures. */ file: Blob; /** None in an EPUB. */ crops: Crops | null; codes: Code[]; /** To put codes on those that are chosen. */ coding: Coding; kept: RefObject<Kept>; onChoose: (key: string, page: number, offset: number | null, box?: Crop['box']) => void; /** Opens a code, to be changed; undefined when they cannot be. */ onCode?: (key: string) => void; onCopy: (text: string) => void }) {
   const [asked, ask] = useAsked(kept, 'marks');
   const all = useMemo(() => marksOf(book.contents, book.review), [book.contents, book.review]);
   const colors = useMemo(() => { const own = new Set(all.map((l) => l.mark.color)); return [...COLORS.filter(([c]) => own.delete(c)), ...[...own].map((c): [string, string] => [c, tr`cor ${c}`])]; }, [all]);
@@ -236,6 +237,7 @@ export function MarkList({ book, crops, codes, coding, kept, onChoose, onCode, o
               <span className="block text-xs text-muted">{[isEssential(mark.tags) && tr`★ essencial`, labelAt(book, page, offset ?? 0), KINDS[mark.kind], mark.embedded && tr`dentro do PDF`, standing === 'todo' && tr`a rever`].filter(Boolean).join(' · ')}</span>
               {mark.text && <span className="quote break-words line-clamp-4">{mark.text}</span>}
               {box && crops && <CropPicture key={`${page}|${box}`} crops={crops} crop={{ page, box }} tall="6rem" />}
+              <CaptionedFigures small book={book} file={file} crops={crops} passage={rangeOfMark(book.contents.slice(page - 1, page + 1), mark.key)} />
               {mark.comment.trim() && <span className="text-sm text-muted whitespace-pre-line break-words line-clamp-3">{mark.comment.trim()}</span>}
               {own.length > 0 && (
                 <span className="flex flex-wrap gap-1.5">
