@@ -18,7 +18,7 @@ export interface Spot { page: number; part: number }
  * Sheets, one under the other, of which only those near the screen exist: the pages of a PDF, or stretches of an EPUB. It has the scroll and
  * the pinch, and keeps what is being read where it is when the sizes change.
  */
-export function Scroller({ view, onView, width, tops, total, zoom, target, topOf, start, onPlace, onZoom, onSheet, onTap, onTwice, second, room, acrossOf, onBeside, onShown, sheet, over }: {
+export function Scroller({ view, onView, width, tops, total, zoom, target, topOf, start, onPlace, onZoom, onSheet, onTap, onTwice, second, room, carried, acrossOf, onBeside, onShown, sheet, over }: {
   view: View;
   onView: (view: View) => void;
   /** That of the sheets. */
@@ -44,6 +44,8 @@ export function Scroller({ view, onView, width, tops, total, zoom, target, topOf
   second?: RefObject<Second | null>;
   /** How wide what scrolls is at least, if not as what is seen of it: see `room` in `Pages`. */
   room?: number;
+  /** Two fingers also move the pages, as one of them does something else. */
+  carried?: boolean;
   /** From where to where the target is across, in pixels from the side of its sheet. */
   acrossOf?: () => [left: number, right: number] | null;
   /** A tap that was not on a sheet. */
@@ -74,7 +76,7 @@ export function Scroller({ view, onView, width, tops, total, zoom, target, topOf
 
   // The point that stays where it is on the screen when the size changes: under the fingers, or a third of the way down.
   const held = useRef({ page: 0, part: 0, x: 0.5, atX: 0, atY: start ? NaN : 0, ...start });
-  const pinch = useRef<{ distance: number; ratio: number } | null>(null);
+  const pinch = useRef<{ distance: number; ratio: number; x: number; y: number } | null>(null);
   const hold = (atX: number, atY: number) => {
     const el = box.current!;
     const page = sheetAt(el.scrollTop + atY);
@@ -99,8 +101,8 @@ export function Scroller({ view, onView, width, tops, total, zoom, target, topOf
   const aside = Math.max(8, (whole - width) / 2);
   useLayoutEffect(() => { if (view.width) onShown?.(); });
 
-  const now = useRef({ hold, zoom, onZoom });
-  now.current = { hold, zoom, onZoom };
+  const now = useRef({ hold, zoom, onZoom, carried, onPlace, view });
+  now.current = { hold, zoom, onZoom, carried, onPlace, view };
   useEffect(() => { // not through React, whose listeners cannot stop the browser from scrolling
     const el = box.current!;
     const between = (e: TouchEvent) => {
@@ -113,22 +115,34 @@ export function Scroller({ view, onView, width, tops, total, zoom, target, topOf
       e.preventDefault();
       const { distance, x, y } = between(e);
       now.current.hold(x, y);
-      pinch.current = { distance, ratio: 1 };
+      pinch.current = { distance, ratio: 1, x, y };
       inner.current!.style.transformOrigin = `${el.scrollLeft + x}px ${el.scrollTop + y}px`;
     };
     const move = (e: TouchEvent) => {
       if (!pinch.current || e.touches.length !== 2) return;
       e.preventDefault();
-      const wanted = now.current.zoom * (between(e).distance / pinch.current.distance);
+      const { distance, x, y } = between(e);
+      const wanted = now.current.zoom * (distance / pinch.current.distance);
       pinch.current.ratio = Math.min(4, Math.max(0.5, wanted)) / now.current.zoom;
       inner.current!.style.transform = `scale(${pinch.current.ratio})`;
+      if (!now.current.carried) return;
+      const { scrollLeft, scrollTop } = el;
+      el.scrollBy(pinch.current.x - x, pinch.current.y - y);
+      Object.assign(pinch.current, { x, y });
+      // What was under the fingers goes with them.
+      held.current.atX -= el.scrollLeft - scrollLeft;
+      held.current.atY -= el.scrollTop - scrollTop;
     };
     const end = () => {
       if (!pinch.current) return;
       const { ratio } = pinch.current;
       pinch.current = null;
-      if (Math.abs(ratio - 1) < 0.02) inner.current!.style.transform = '';
-      else now.current.onZoom(now.current.zoom * ratio);
+      if (Math.abs(ratio - 1) >= 0.02) return now.current.onZoom(now.current.zoom * ratio);
+      inner.current!.style.transform = '';
+      if (!now.current.carried) return;
+      const { hold, onPlace, view } = now.current; // the scroll said nothing of it meanwhile
+      hold(view.width / 2, view.height / 3);
+      onPlace({ page: held.current.page, part: held.current.part });
     };
     el.addEventListener('touchstart', start, { passive: false });
     el.addEventListener('touchmove', move, { passive: false });

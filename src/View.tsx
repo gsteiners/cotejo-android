@@ -22,7 +22,7 @@ export function Box({ name, className, first, onClose, children }: { name: strin
 }
 
 /** What of the reading is seldom changed: the paper, the size, hiding the bar, and what the program measured. */
-export function View({ epub, theme, zoom, onTheme, onZoom, onFocus, onDivide, divided, onMeasures, onClose }: { epub: boolean; /** Missing where there is nothing to divide. */ onDivide?: () => void; divided: boolean; theme: Theme; zoom: number; onTheme: (theme: Theme) => void; onZoom: (zoom: number) => void; onFocus: () => void; onMeasures: () => void; onClose: () => void }) {
+export function View({ epub, theme, zoom, onTheme, onZoom, onFocus, onDivide, divided, onCrop, onMeasures, onClose }: { epub: boolean; /** Missing where there is nothing to divide. */ onDivide?: () => void; divided: boolean; /** Missing where nothing can be cropped. */ onCrop?: () => void; theme: Theme; zoom: number; onTheme: (theme: Theme) => void; onZoom: (zoom: number) => void; onFocus: () => void; onMeasures: () => void; onClose: () => void }) {
   return (
     <Box name={tr`Aparência`} className="left-auto right-2 w-[340px] backdrop:bg-transparent" onClose={onClose}>
       <div role="group" aria-label={tr`Fundo da página`}>
@@ -43,6 +43,8 @@ export function View({ epub, theme, zoom, onTheme, onZoom, onFocus, onDivide, di
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
+        {/* Its button is in the bar, but on a phone that stands there is no room for it. */}
+        {onCrop && <button className="btn grow hidden small:portrait:block" onClick={onCrop}>{tr`Recortar`}</button>}
         {onDivide && <button className="btn grow" onClick={onDivide}>{divided ? tr`Fechar a divisão` : tr`Dividir a tela`}</button>}
         <button className="btn grow" onClick={onFocus}>{tr`Ocultar a barra`}</button>
         <button className="btn" onClick={onMeasures}>{tr`Medidas`}</button>

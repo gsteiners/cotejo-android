@@ -19,6 +19,7 @@ export type Box = [x0: number, y0: number, x1: number, y1: number];
 /** A rectangle of a page of a PDF, which Zotero keeps as an image: it has no text, and its picture is that of the page. */
 export interface Crop { page: number; box: Box }
 export const isCrop = (m: Pick<Mark, 'kind'>) => m.kind === 'image';
+export const MIN_CROP = 10; // points, as in Cotejo: the reader of Zotero cannot take hold of a smaller one
 
 function without([start, end]: Stretch, holes: Stretch[]): Stretch[] {
   const kept: Stretch[] = [];
@@ -159,6 +160,29 @@ export function newMark(pages: Page[], range: Range, kind: Kind, color: string):
   if (!placed.length || !placed.every((p) => p.page.layout)) return { ...about, places: placed.map(({ page, boxes }) => ({ page: page.page_num, boxes })) };
   const { page } = placed[0];
   return { ...about, ...located(placed, page.page_num === range[0][0] ? range[0][1] : page.layout!.body[0]) };
+}
+
+/**
+ * Where a crop is for Zotero, as `_crop` of Cotejo says it: a rectangle in points of the page as it is seen, of which only what is on the page is
+ * taken. Null is that it is too small. The page has to have a `layout`.
+ */
+export function cropAt(page: Page, box: Box): Pick<Saved, 'text' | 'label' | 'sort' | 'position'> | null {
+  const { width, height } = page.layout!;
+  const between = (a: number, b: number, most: number) => [a, b].map((v) => Math.min(Math.max(v, 0), most)).sort((x, y) => x - y);
+  const [[x0, x1], [y0, y1]] = [between(box[0], box[2], width), between(box[1], box[3], height)];
+  if (Math.min(x1 - x0, y1 - y0) < MIN_CROP - 0.01) return null;
+  // Its place in the reading order is that of the closest letter, as in Zotero.
+  let [offset, nearest] = [0, Infinity];
+  for (const [start, end, wx0, wy0, wx1, wy1] of page.words) {
+    const letter = (wx1 - wx0) / (end - start);
+    for (let n = 0; n < end - start; n++) {
+      const left = wx0 + n * letter;
+      const away = Math.max(left - x1, x0 - left - letter, 0) ** 2 + Math.max(wy0 - y1, y0 - wy1, 0) ** 2;
+      if (away < nearest) [offset, nearest] = [start + n, away];
+    }
+    if (!nearest) break;
+  }
+  return { text: '', ...located([{ page, boxes: [[x0, y0, x1, y1]] }], offset) };
 }
 
 // --------------------------------------------------------------------------- the highlights of the package or of Zotero, and what was done to them here

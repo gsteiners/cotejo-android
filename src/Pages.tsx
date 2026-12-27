@@ -30,7 +30,7 @@ const fitting = (wide: number, part: number) => Math.min(LARGEST, Math.max(SMALL
 export type Over = (box: RefObject<HTMLDivElement | null>, gesture: RefObject<Gesture | null>, geometry: Geometry) => ReactNode;
 
 /** The pages of a PDF, one under the other. */
-export function Pages({ doc, book, sizes, zoom, target, touched, found, start, onPlace, onZoom, onSize, onPage, onTouch, onTwice, second, room, onDrawn, over, line: given, lead }: {
+export function Pages({ doc, book, sizes, zoom, target, touched, found, start, onPlace, onZoom, onSize, onPage, onTouch, onTwice, second, room, carried, onDrawn, over, line: given, lead }: {
   doc: PDFDocumentProxy;
   book: Book | null;
   sizes: Size[];
@@ -52,6 +52,7 @@ export function Pages({ doc, book, sizes, zoom, target, touched, found, start, o
   second: ComponentProps<typeof Scroller>['second'];
   /** On a small screen, how wide it is, whatever the panel takes of it: the pages keep their size, and one moves them to see the rest. Otherwise 0. */
   room: number;
+  carried?: boolean;
   onDrawn: (page: number, ms: number) => void;
   over: Over;
   /** Where the pages wait to be drawn, when another view of the same PDF has it too. */
@@ -99,7 +100,7 @@ export function Pages({ doc, book, sizes, zoom, target, touched, found, start, o
     return { zoom: next, width: widthAt(wide, next), across: from * widthAt(wide, next), wide };
   };
   return (
-    <Scroller room={room} second={second} onTwice={closer} acrossOf={acrossOf} view={view} onView={setView} width={width} tops={tops} total={total} zoom={zoom} target={target} topOf={topOf} start={start} onPlace={onPlace} onZoom={onZoom} onSheet={(i) => { line.turn(); onPage(i + 1); }}
+    <Scroller room={room} carried={carried} second={second} onTwice={closer} acrossOf={acrossOf} view={view} onView={setView} width={width} tops={tops} total={total} zoom={zoom} target={target} topOf={topOf} start={start} onPlace={onPlace} onZoom={onZoom} onSheet={(i) => { line.turn(); onPage(i + 1); }}
       onTap={(i, x, y) => onTouch(book?.contents[i] ?? null, x / scaleOf(i), y / scaleOf(i), scaleOf(i))} onBeside={() => onTouch(null, 0, 0, 1)}
       sheet={(i, onScreen, after) => <Sheet key={i} line={line} after={after} doc={doc} num={i + 1} size={sizes[i]} content={book?.contents[i]} book={book} width={width} top={tops[i]} onScreen={onScreen} touched={touched} found={found?.[0][0] === i + 1 ? found : null} onSize={onSize} onDrawn={onDrawn} />}
       over={(box, gesture, left, sheetAt) => over(box, gesture, { left, tops, view, sheetAt, scaleOf, sheetOf: ([page]) => page - 1, pageOf: (i) => book!.contents[i], most: 1 })} />

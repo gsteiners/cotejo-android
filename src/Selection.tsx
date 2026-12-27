@@ -11,15 +11,25 @@ const EDGE = 48; // how near the edge of the screen a selection scrolls the page
 /** A hand that rests on the screen, and not a finger. */
 export const isPalm = (e: { pointerType: string; width: number; height: number }) => e.pointerType === 'touch' && Math.max(e.width, e.height) > 90;
 
+/**
+ * How fast the pages scroll with a finger that is at `at` along the screen, from `low` to `high`, and began at `began`. Only towards an edge it
+ * went to, or a line chosen near the edge would run away.
+ */
+export function towards(at: number, began: number, low: number, high: number) {
+  const past = at > high - EDGE ? at - (high - EDGE) : at < low + EDGE ? at - (low + EDGE) : 0;
+  return past && Math.sign(past) === Math.sign(at - began) && Math.abs(at - began) > 24 ? Math.max(-14, Math.min(14, past / 4)) : 0;
+}
+
 type Word = Page['words'][number];
 /** `sheet` is what of the pages the word is on: see `Geometry`. */
 interface Found { page: Page; word: Word; sheet: number }
 
+/** What a finger or a pen is doing to the pages. With a pen, or once it is `on`, another finger makes no pinch. */
+export interface Holding { pen: boolean; on: boolean }
+
 /** A finger or a pen on the pages that may be selecting. A finger only selects after it holds still; until then it scrolls. */
-export interface Gesture {
+export interface Gesture extends Holding {
   id: number;
-  pen: boolean;
-  on: boolean;
   /** What stays: the word where it began or, with a handle, the one at the other end. */
   from: Found;
   /** The end that a handle does not move (0 or 1), unless they cross: it may be inside a word, and stays there. */
@@ -70,13 +80,15 @@ const same = (a: Range | null, b: Range) => !!a && a.flat().join() === b.flat().
  * Choosing a passage with a finger or a pen, and the bar that says what to do with it. A highlight or a citation that was touched has the same
  * handles, and no bar: what can be done with it is in the side panel. It is drawn over the pages, inside what scrolls.
  */
-export function Selection({ box, gesture, geometry, color, selected, onBegin, onMark, onAdjust, onCopy, onCite, translation }: {
+export function Selection({ box, gesture, geometry, color, selected, children, onBegin, onMark, onAdjust, onCopy, onCite, translation }: {
   box: RefObject<HTMLDivElement | null>;
   gesture: RefObject<Gesture | null>;
   geometry: Geometry;
   /** The last colour used, which underlining takes. */
   color: string;
   selected: Selected | null;
+  /** What is there while no passage is: the handles of a crop. */
+  children?: ReactNode;
   /** A passage is being chosen, or a handle moves. */
   onBegin: () => void;
   onAdjust: (of: Selected, range: Range) => void;
@@ -153,12 +165,7 @@ export function Selection({ box, gesture, geometry, color, selected, onBegin, on
       if (!g?.on) return;
       frame = requestAnimationFrame(scroll);
       const rect = el.getBoundingClientRect();
-      // Only towards an edge the pointer went to, or a line chosen near the edge would run away.
-      const speed = (at: number, began: number, low: number, high: number) => {
-        const past = at > high - EDGE ? at - (high - EDGE) : at < low + EDGE ? at - (low + EDGE) : 0;
-        return past && Math.sign(past) === Math.sign(at - began) && Math.abs(at - began) > 24 ? Math.max(-14, Math.min(14, past / 4)) : 0;
-      };
-      const [byX, byY] = [speed(g.x, g.startX, rect.left, rect.right), speed(g.y, g.startY, rect.top, rect.bottom)];
+      const [byX, byY] = [towards(g.x, g.startX, rect.left, rect.right), towards(g.y, g.startY, rect.top, rect.bottom)];
       if (!byX && !byY) return;
       const { scrollLeft, scrollTop } = el;
       el.scrollBy(byX, byY);
@@ -322,7 +329,7 @@ export function Selection({ box, gesture, geometry, color, selected, onBegin, on
     return () => grown.disconnect();
   }, [chosen, moving, translating, geometry.tops, geometry.view]);
 
-  if (!head || !tail) return null;
+  if (!head || !tail) return children;
   const mark = (kind: Kind, with_: string) => { onMark(chosen!, kind, with_); setChosen(null); };
   return (
     <>

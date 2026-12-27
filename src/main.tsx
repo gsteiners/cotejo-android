@@ -11,6 +11,7 @@ import { codesOf, isCode, isEssential, keyOf, otherTags, withCode, withEssential
 import { Connection } from './Connection';
 import { Move, NO_CODES, applied, hasUnder, movedKey, movedState, movesOf } from './edits';
 import { Correct, Create } from './Correct';
+import { Corners, CropBar, Cropping } from './Crop';
 import { CropPicture } from './CropPicture';
 import { Crops } from './crops';
 import { Enlarged } from './Enlarged';
@@ -19,7 +20,7 @@ import { exchange, sendSoon, startAsking, watchRequests } from './koofr';
 import { Before, Cited as CitedWork, Making, Name, Passage, Request, Said, Wish, backTo, changedSince, citedOf, doubtful, make, makingOf, namesOf, noteOf, sameCited, wish, wishes, withRequests } from './requests';
 import { Library, said } from './Library';
 import { Cited, CitedList, Kept, MarkList, SOME, Search, nothingAsked } from './Lists';
-import { COLORS, Crop, Kind, completed, cropOf, findMark, isCrop, lostFrom, newKey, newMark, onText, printedAt, rangeOfMark, statesOf, textOf, withChanges, withMoves, withZotero } from './marks';
+import { Box, COLORS, Crop, Kind, completed, cropAt, cropOf, findMark, isCrop, lostFrom, newKey, newMark, onText, printedAt, rangeOfMark, statesOf, textOf, withChanges, withMoves, withZotero } from './marks';
 import { Chapters } from './Chapters';
 import { Beside, Divider, Division, EDGE } from './Division';
 import { Line } from './line';
@@ -114,6 +115,11 @@ function App() {
   return wait ? <p className="min-h-dvh flex items-center justify-center text-muted text-base">{tr`Abrindo…`}</p> : <Library problem={problem} update={update} onOpen={open} />;
 }
 
+/** What the foot of the pages says of a highlight that was made, or of one that was there and was deleted. */
+const saidOf = (now: Saved | null, before: Saved | undefined) => {
+  if (now) return isCrop(now) ? tr`Recorte criado` : now.kind === 'underline' ? tr`Sublinhado##feito` : tr`Destacado`;
+  return before && isCrop(before) ? tr`Recorte excluído` : tr`Destaque excluído`;
+};
 const NO_PLACE = tr`Não dá para destacar neste capítulo`;
 const MAX_RECENT = 8;
 const MAX_PASSAGE = 6000; // characters: that of a citation in Cotejo
@@ -265,6 +271,11 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
     if (zoom === own) setZoom(was);
   };
   const noteBeside = (n: Note) => divide({ note: n, target: { page: n.start_page, offset: n.start_pos, top: true } }, targetOf(calledFrom(n, citations)?.at));
+  /** The next rectangle that is drawn on a page is a crop. What is opened meanwhile, as from a list, ends it. */
+  const [cropping, setCropping] = useState(false);
+  if (cropping && touched) setCropping(false);
+  /** Not in an EPUB, where Zotero has no areas, nor without a package, which is what says where things are in the file. */
+  const mayCrop = !!doc && pages.some((p) => p.layout);
   const panel = touched ? 'detail' : alone ? null : side;
   const show = (which: Side) => { setSide(side === which ? null : which); setTouched(null); setQueue(null); };
   const showSearch = () => { lists.current.fresh = true; show('search'); };
@@ -327,7 +338,7 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
     if (what === 'comment' && last && 'key' in last && last.what === what && last.key === key) setPast([...past.slice(0, -1), { ...last, after: now }]);
     else setPast([...past, step]);
     put(key, now);
-    if (what === 'add' || !now) setTold({ step, said: now ? (now.kind === 'underline' ? tr`Sublinhado##feito` : tr`Destacado`) : tr`Destaque excluído`, made: now ? key : undefined });
+    if (what === 'add' || !now) setTold({ step, said: saidOf(now, states.get(key)), made: now ? key : undefined });
   };
   const code = (key: string, tag: string, on: boolean) => {
     const now = states.get(key)!;
@@ -504,11 +515,43 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
     setColor(color);
     setTouched((t) => (t?.mark ? null : t));
   };
-  const over: Over = (box, gesture, geometry) => book && (
+  const turnCropping = () => {
+    setCropping(!cropping);
+    setTold(null);
+    setTouched(null);
+    setQueue(null);
+    if (phone && !cropping) setSide(null); // it leaves too little of the page to draw on
+  };
+  /** A crop at a rectangle that was drawn, or null after saying why there cannot be one. */
+  const placeCrop = (page: number, box: Box | null) => {
+    const place = box && cropAt(pages[page - 1], box);
+    if (!place) setNotice(box ? tr`O recorte é pequeno demais. Desenhe um retângulo maior.` : tr`Não dá para recortar nesta página`);
+    return place;
+  };
+  const crop = (page: number, box: Box | null) => {
+    const place = placeCrop(page, box);
+    if (!place) return;
+    setCropping(false);
+    change(newKey(), { kind: 'image', color, comment: '', tags: [], ...place }, 'add');
+  };
+  /** The crop that was touched, if its corners can be dragged. */
+  const cornered = useMemo(() => {
+    const key = markIn(touched);
+    const at = key !== null && doc && !findMark(pages, key)?.embedded ? cropOf(pages, key) : null;
+    return at && pages[at.page - 1].layout ? { key: key!, at } : null;
+  }, [touched, pages]);
+  const reshape = (box: Box) => {
+    const { key, at } = cornered!;
+    const place = placeCrop(at.page, box);
+    if (place) change(key, { ...states.get(key)!, ...place }, 'adjust');
+  };
+  const over: Over = (box, gesture, geometry) => book && (cropping ? <Cropping box={box} holding={gesture} geometry={geometry} onBegin={() => setNotice('')} onCrop={crop} /> :
     <Selection box={box} gesture={gesture} geometry={geometry} color={color} selected={selected} onBegin={() => setTold(null)} onAdjust={adjust} onMark={mark} onCite={cite}
       onCopy={(range) => copy(textOf(pages, range)).then((done) => setNotice(done ? tr`Trecho copiado` : tr`Não consegui copiar o trecho`))}
       translation={(range, onClose) => <Translation key={range.flat().join()} pages={pages} range={range} epub={epub} onClose={onClose}
-        onCopy={(text) => copy(text).then((done) => setNotice(done ? tr`Tradução copiada` : tr`Não consegui copiar a tradução`))} />} />
+        onCopy={(text) => copy(text).then((done) => setNotice(done ? tr`Tradução copiada` : tr`Não consegui copiar a tradução`))} />}>
+      {cornered && <Corners key={cornered.key} box={box} holding={gesture} geometry={geometry} crop={cornered.at} onBegin={() => setTold(null)} onReshape={reshape} />}
+    </Selection>
   );
   /** What the panel had before a tap, for when another one follows it at once. */
   const had = useRef({ side, tab });
@@ -529,7 +572,7 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
     return { citations: about ? [about] : [], note, mark: null };
   }, [touched, beside?.note, citations]);
   const touchedAt = (content: Page | null, x: number, y: number, scale: number) => {
-    if (touched?.making) return; // a slip of the finger must not lose what was written
+    if (touched?.making || cropping) return; // a slip of the finger must not lose what was written
     had.current = { side, tab };
     const found = content && touch(book!, content, x, y, 18 / scale);
     const t = found && turned(touched, found);
@@ -638,6 +681,7 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
         <p className="flex-1 min-w-24 small:min-w-0 truncate text-sm text-muted" role="status">{(!phone && notice) || (book?.work.title ?? shelved.title)}</p>
         <button className="btn tabular-nums" onClick={() => { left.current = false; setBox('goto'); }}>{label ? <>{tr`p. ${label}`}<span className="small:portrait:hidden"> · {page}/{count}</span></> : <><span className="small:portrait:hidden">{epub ? tr`Parte` : 'PDF'} · </span>{page}/{count}</>}</button>
         {book && <button className="btn" aria-label={tr`Buscar no livro`} aria-pressed={side === 'search'} onClick={showSearch}><svg className="w-5 h-5" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="8.5" cy="8.5" r="5.5" /><path d="M13 13l4.5 4.5" /></svg></button>}
+        {mayCrop && <button className="btn small:portrait:hidden" aria-label={tr`Recortar`} title={tr`Recortar`} aria-pressed={cropping} onClick={turnCropping}><svg className="w-5 h-5" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5.5 1.5v13h13" /><path d="M1.5 5.5h13v13" /></svg></button>}
         {book && <button className="btn" aria-pressed={side === 'lists'} onClick={() => show('lists')}><span className="small:portrait:sr-only">{tr`Painel`}</span><span aria-hidden className="hidden small:portrait:inline">☰</span></button>}
         {book && <button className="btn relative" aria-pressed={side === 'zotero'} onClick={() => show('zotero')}><span className="small:portrait:sr-only">Zotero</span><span aria-hidden className="hidden small:portrait:inline">Z</span>{waiting > 0 && ` · ${waiting}`}{stuck > 0 && <span className="text-[#ffb4b4]"> · {stuck}<span className="small:sr-only"> {tr`para escolher`}</span></span>}<Connection small /></button>}
         <button className="btn" aria-label={tr`Aparência`} aria-haspopup="dialog" onClick={() => setBox('view')}>Aa</button>
@@ -649,7 +693,7 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
         <div className="relative flex-1 min-w-0 min-h-0 flex" onClickCapture={(e) => { tapped.current = { x: e.clientX, y: e.clientY }; }}>
           {!doc ? <Chapters room={beside ? 0 : phone} second={second} file={opened.file} book={book!} zoom={zoom} target={target} touched={painted} found={side === 'search' ? found : null} start={shelved.place} onPlace={(place) => later({ place })} onZoom={setZoom} onPlaceSeen={(page, from, to) => { setPage(page); setStretch([from, to]); }} onPrinted={setPrinted}
             onDrawn={(n, ms) => { drawn.current.push({ page: n, ms }); }} onTouch={touchedAt} over={over} />
-          : <Pages line={line} room={beside ? 0 : phone} second={second} onTwice={twice} doc={doc} book={book} sizes={sizes} zoom={zoom} target={target} touched={painted} found={side === 'search' ? found : null} start={shelved.place} onPlace={(place) => later({ place })} onZoom={setZoom} onPage={setPage}
+          : <Pages line={line} carried={cropping} room={beside ? 0 : phone} second={second} onTwice={twice} doc={doc} book={book} sizes={sizes} zoom={zoom} target={target} touched={painted} found={side === 'search' ? found : null} start={shelved.place} onPlace={(place) => later({ place })} onZoom={setZoom} onPage={setPage}
             onSize={(n, s) => setSizes((all) => (all[n - 1].width === s.width && all[n - 1].height === s.height ? all : all.with(n - 1, { ...s, label: '' })))}
             onDrawn={(n, ms) => { drawn.current.push({ page: n, ms }); }}
             onTouch={touchedAt} over={over} />}
@@ -657,7 +701,8 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
           {alone && <button className="absolute left-0 top-0 z-20 w-11 h-11 flex items-center justify-center" aria-label={tr`Mostrar a barra`} onClick={turnAlone}><span className="w-8 h-8 rounded-full bg-raised border border-muted text-white text-sm leading-[30px] text-center opacity-60">▾</span></button>}
           <div className="absolute inset-x-2 bottom-4 z-20 flex flex-col items-center gap-2 pointer-events-none">
             {(alone || phone > 0) && notice && <p className="card px-4 py-2 text-sm shadow-xl" role="status">{notice}</p>}
-            {toast && <Toast key={past.length} said={toast.said} onUndo={undo} onGone={() => setTold(null)}
+            {cropping && <CropBar onCancel={() => setCropping(false)} />}
+            {toast && !cropping && <Toast key={past.length} said={toast.said} onUndo={undo} onGone={() => setTold(null)}
               onCodes={toast.made ? () => { setTold(null); setPicking(toast.made!); } : undefined} onComment={toast.made ? () => comment(toast.made!) : undefined} />}
           </div>
         </div>
@@ -709,6 +754,7 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
         uses={async (key) => new Set([...(await marksWith(key)), ...[...states].filter(([, s]) => hasUnder(s.tags, key)).map(([k]) => `${shelved.id}/${k}`)]).size}
         onEdit={editCodes} />}
       {box === 'view' && <View epub={epub} theme={theme} zoom={zoom} onTheme={(t) => { setTheme(t); setSetting('theme', t).catch(() => {}); }} onZoom={enlarge} onClose={() => setBox(null)}
+        onCrop={mayCrop && !cropping ? () => { setBox(null); turnCropping(); } : undefined}
         divided={!!beside} onDivide={book ? () => (beside ? unite() : divide({ note: null, target: spot() }, null)) : undefined}
         onFocus={() => { setBox(null); turnAlone(); setNotice(tr`A barra volta com um toque fora do texto`); }} onMeasures={() => { setBox(null); show('measures'); }} />}
       {box === 'goto' && <Goto book={book} epub={epub} count={count} from={spot()} counting={counting} zoom={zoom} onCounting={setCounting} onGo={look} onZoom={enlarge} onClose={() => setBox(null)} />}

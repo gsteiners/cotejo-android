@@ -68,6 +68,9 @@ class Zotero {
       if (old && old.version > sent.version) return fail(412, `Item has been modified since specified version (expected ${sent.version}, found ${old.version})`);
       if (!old && sent.version > 0) return fail(404, "Item doesn't exist");
       if (!old && sent.itemType !== 'note' && (sent.itemType !== 'annotation' || sent.parentItem !== this.attachment)) return fail(400, 'Annotation must have a parent item');
+      const kind = sent.annotationType ?? old?.annotationType;
+      if ('annotationText' in sent && !['highlight', 'underline'].includes(kind)) return fail(400, "Field 'annotationText' can only be set for highlight and underline annotations");
+      if (kind === 'image' && this.epub) return fail(400, 'Image annotations are only for PDFs');
       if ('annotationSortIndex' in sent && !(this.epub ? /^\d{5}\|\d{8}$/ : /^\d{5}\|\d{6}\|\d{5}$/).test(sent.annotationSortIndex)) return fail(400, `Invalid sortIndex '${sent.annotationSortIndex}'`);
       if (sent.annotationColor && !/^#[0-9a-f]{6}$/.test(sent.annotationColor)) return fail(400, 'annotationColor must be a hex color');
       if (sent.tags?.some((t: Data) => !t.tag || [...t.tag].length > 255)) return fail(413, 'Tag too long');
