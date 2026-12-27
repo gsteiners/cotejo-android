@@ -9,7 +9,7 @@ import type { Crops } from './crops';
 import { COLORS, Crop, isCrop } from './marks';
 import { Coding, Dot, Path, Picker, Star } from './Picker';
 import { Said, doubtful } from './requests';
-import { ALL_CITED, ALL_MARKS, CitedFilter, Finder, Hit, MarkFilter, NO_CODE, SHORTEST, around, asText, filterCited, filterMarks, inOrder, isPrimary, labelAt, lookedAtHere, marksOf, noteAt } from './search';
+import { ALL_CITED, ALL_MARKS, CitedFilter, Finder, Hit, Listed, MarkFilter, NO_CODE, SHORTEST, around, asText, filterCited, filterMarks, inOrder, isPrimary, labelAt, lookedAtHere, marksOf, noteAt } from './search';
 import type { Range } from './text';
 import { SOURCE_KINDS, STANCES, pageLabel } from './types';
 
@@ -114,7 +114,7 @@ export function Search({ book, finder, kept, current, onGo }: { book: Book; find
 const SEVERAL = '//'; // in the list to choose from: no code has this key
 const KINDS: Record<string, string> = { underline: tr`sublinhado`, note: tr`nota na página`, text: tr`texto na página`, image: tr`recorte`, ink: tr`desenho` };
 
-export function MarkList({ book, crops, codes, coding, kept, onChoose, onCode, onCopy, onReview, onEssential, onKeep, onDelete }: { /** Goes over these, one after the other. */ onReview: (keys: string[]) => void; onEssential: (keys: string[], on: boolean) => void; /** The old ones stay as they are. */ onKeep: (keys: string[]) => void; onDelete: (keys: string[]) => void; book: Book; /** None in an EPUB. */ crops: Crops | null; codes: Code[]; /** To put codes on those that are chosen. */ coding: Coding; kept: RefObject<Kept>; onChoose: (key: string, page: number, offset: number | null, box?: Crop['box']) => void; /** Opens a code, to be changed; undefined when they cannot be. */ onCode?: (key: string) => void; onCopy: (text: string) => void }) {
+export function MarkList({ book, crops, codes, coding, kept, onChoose, onCode, onCopy, onCards, onReview, onEssential, onKeep, onDelete }: { /** Copies these as cards for Excalidraw. */ onCards: (marks: Listed[]) => void; /** Goes over these, one after the other. */ onReview: (keys: string[]) => void; onEssential: (keys: string[], on: boolean) => void; /** The old ones stay as they are. */ onKeep: (keys: string[]) => void; onDelete: (keys: string[]) => void; book: Book; /** None in an EPUB. */ crops: Crops | null; codes: Code[]; /** To put codes on those that are chosen. */ coding: Coding; kept: RefObject<Kept>; onChoose: (key: string, page: number, offset: number | null, box?: Crop['box']) => void; /** Opens a code, to be changed; undefined when they cannot be. */ onCode?: (key: string) => void; onCopy: (text: string) => void }) {
   const [asked, ask] = useAsked(kept, 'marks');
   const all = useMemo(() => marksOf(book.contents, book.review), [book.contents, book.review]);
   const colors = useMemo(() => { const own = new Set(all.map((l) => l.mark.color)); return [...COLORS.filter(([c]) => own.delete(c)), ...[...own].map((c): [string, string] => [c, tr`cor ${c}`])]; }, [all]);
@@ -203,6 +203,7 @@ export function MarkList({ book, crops, codes, coding, kept, onChoose, onCode, o
         <div className="flex-1"><Count>{found.length === all.length ? many(all.length, tr`destaque`, tr`destaques`) : tr`${n(found.length)} de ${n(all.length)} destaques`}</Count></div>
         {!picking && found.some((l) => !l.mark.embedded) && <button className="btn !text-sm min-h-10 !px-3" aria-label={tr`Selecionar destaques`} onClick={() => pick([])}>{tr`Selecionar`}</button>}
         {!picking && found.length > 0 && <button className="btn !text-sm min-h-10 !px-3" aria-label={tr`Copiar estes destaques`} onClick={() => onCopy(asText(book, found))}>{tr`Copiar`}</button>}
+        {!picking && found.length > 0 && <button className="btn !text-sm min-h-10 !px-3" aria-label={tr`Copiar estes destaques como cartões`} onClick={() => onCards(found)}>{tr`Cartões`}</button>}
       </div>
       {picking && (
         <div role="group" aria-label={tr`Destaques selecionados`} className="sticky -top-4 z-10 -mx-4 px-4 py-2 bg-card border-y border-line flex flex-wrap items-center gap-2 [&_.btn]:min-h-10 [&_.btn]:!text-sm [&_.btn]:!px-3">

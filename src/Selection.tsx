@@ -91,7 +91,7 @@ const same = (a: Range | null, b: Range) => !!a && a.flat().join() === b.flat().
  * Choosing a passage with a finger or a pen, and the bar that says what to do with it. A highlight or a citation that was touched has the same
  * handles, and no bar: what can be done with it is in the side panel. It is drawn over the pages, inside what scrolls.
  */
-export function Selection({ box, gesture, geometry, color, selected, children, onBegin, onMark, onAdjust, onCopy, onCite, onNote, translation }: {
+export function Selection({ box, gesture, geometry, color, selected, children, onBegin, onMark, onAdjust, onCopy, onCite, onNote, onCard, translation }: {
   box: RefObject<HTMLDivElement | null>;
   gesture: RefObject<Gesture | null>;
   geometry: Geometry;
@@ -109,6 +109,8 @@ export function Selection({ box, gesture, geometry, color, selected, children, o
   onCite: (range: Range) => void;
   /** Takes the passage to the reading note. */
   onNote: (range: Range) => void;
+  /** Copies it as a card for Excalidraw. */
+  onCard: (range: Range) => void;
   /** What takes the place of the bar when the passage is to be translated. */
   translation: (range: Range, onClose: () => void) => ReactNode;
 }) {
@@ -366,6 +368,7 @@ export function Selection({ box, gesture, geometry, color, selected, children, o
             </Tool>
             <Tool name={tr`Levar para a nota`} onClick={() => { onNote(chosen); setChosen(null); }}><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6" /><path d="M8 12h4M8 16h7M18 2v7M15 6l3 3.2L21 6" /></Tool>
             <Tool name={tr`Copiar`} onClick={() => { onCopy(chosen); setChosen(null); }}><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15H4a1 1 0 0 1-1-1V5a2 2 0 0 1 2-2h9a1 1 0 0 1 1 1v1" /></Tool>
+            <Tool name={tr`Copiar como cartão`} onClick={() => { onCard(chosen); setChosen(null); }}><rect x="8" y="8" width="13" height="13" rx="1.5" /><path d="M11.5 12.5h6M11.5 16.5h4M16 4.5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h.5" /></Tool>
             <Tool name={tr`Traduzir`} onClick={() => setTranslating(true)}><path d="M2.5 5.5h11M8 3v2.5M11 5.5c-.8 3.5-4 7-8 8.5M5 8.5c1.2 2.5 3.5 4.5 6 5.5" /><path d="M12 21l4.5-10L21 21M13.6 17.5h5.8" /></Tool>
             <Tool name={tr`Cancelar`} onClick={() => setChosen(null)}><path d="M6 6l12 12M18 6L6 18" /></Tool>
           </div>

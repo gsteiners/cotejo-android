@@ -5,12 +5,13 @@ import { completed } from './marks';
 import { countToReview, reviewOf } from './old';
 import { useConfirm } from './Confirm';
 import { Connection } from './Connection';
-import { Downloads, Wanted, useKoofr } from './Downloads';
+import { Downloads, InKoofr, Wanted, useKoofr } from './Downloads';
 import { Asked } from './Correct';
 import { Koofr, packageOf, sendSoon, there, watchRequests } from './koofr';
 import { many, mb, number, tr, trn, when } from './lang';
 import { Field } from './Lists';
 import { isNoteStuck } from './notes';
+import { MarkLink, holding } from './links';
 import { MANY, ORDERS, Order, arrange, progressOf, sizeOf } from './shelf';
 import { Settings } from './Settings';
 import { useSync } from './sync';
@@ -223,7 +224,26 @@ const Gear = () => (
 /** Chrome offers to install by an event, which has no type yet. */
 type Offer = Event & { prompt: () => Promise<unknown> };
 
-export function Library({ problem, update, onOpen }: { problem: string; update: (() => void) | null; onOpen: (book: Shelved) => void }) {
+/** The highlight of a link from outside, as that of a card, whose book is not here: which one it is, if Koofr has it, and how to bring it. */
+function Sought({ link, koofr: { who, there, found, asking }, busy, onDownload, onSettings, onGiveUp }: { link: MarkLink; koofr: InKoofr; busy: boolean; onDownload: (from: Koofr, wanted: Wanted) => void; onSettings: () => void; onGiveUp: () => void }) {
+  const book = found.find((w) => w.attachment === link.file);
+  return (
+    <section className="card p-3 space-y-3 text-sm" aria-label={tr`O destaque do link`} data-sought={link.file}>
+      <p>{book ? (book.whole ? tr`O destaque deste link está em “${book.title}”, que não está neste aparelho.` : tr`O destaque deste link está em “${book.title}”, que aqui está sem o pacote.`)
+        : who === null ? tr`O livro deste link não está neste aparelho. Para procurá-lo no Koofr, conecte a sua conta nas configurações.`
+        : there ? tr`O livro deste link não está neste aparelho, nem no Koofr. Envie a obra ao tablet pelo Cotejo.`
+        : who === undefined || asking ? tr`O livro deste link não está neste aparelho. Procurando no Koofr…`
+        : tr`O livro deste link não está neste aparelho, e não consegui procurá-lo no Koofr.`}</p>
+      <div className="flex flex-wrap gap-2">
+        {book && who && <button className="btn btn-primary" disabled={busy || asking} onClick={() => onDownload(who, book)}>{tr`Baixar e abrir`} · {mb(book.package.size + (book.whole ? book.pdf.size : 0))}</button>}
+        {who === null && <button className="btn" onClick={onSettings}>{tr`Abrir as configurações`}</button>}
+        <button className="btn" disabled={busy} onClick={onGiveUp}>{tr`Agora não`}</button>
+      </div>
+    </section>
+  );
+}
+
+export function Library({ problem, update, wanted, onGiveUp, onOpen }: { problem: string; update: (() => void) | null; /** What a link asks for, in a book that is not here. */ wanted: MarkLink | null; onGiveUp: () => void; onOpen: (book: Shelved, to?: MarkLink) => void }) {
   const [shelf, setShelf] = useState<Shelf | null>(null);
   const [busy, setBusy] = useState('');
   const [said_, setSaid] = useState<string[]>(problem ? [problem] : []);
@@ -274,6 +294,13 @@ export function Library({ problem, update, onOpen }: { problem: string; update: 
     return [tr`A cópia foi para os downloads do aparelho: ${file.name}`];
   });
 
+  const bring = (from: Koofr, wanted: Wanted[]) => run(tr`Baixando…`, async () => { showAll(); await navigator.storage.persist(); return download(from, wanted, setBusy); });
+  // However the book came, it is opened at the highlight.
+  useEffect(() => {
+    const book = wanted && !busy && shelf && holding(shelf.books, wanted.file);
+    if (book) onOpen(book, wanted);
+  }, [wanted, busy, shelf]);
+
   const news = useMemo(() => new Set(koofr.found.filter((w) => !w.whole).map((w) => w.id)), [koofr.found]);
   const crowded = !!shelf && shelf.books.length >= MANY;
   const shown = useMemo(() => (shelf ? arrange(shelf.books, crowded ? asked.said : '', crowded ? shelf.order : 'opened') : []), [shelf, asked.said]);
@@ -295,6 +322,7 @@ export function Library({ problem, update, onOpen }: { problem: string; update: 
       {update && <p className="card p-3 flex items-center gap-3 text-sm"><span className="flex-1">{tr`Há uma versão nova do leitor. Seus livros e destaques ficam como estão.`}</span><button className="btn" disabled={!!busy} onClick={update}>{tr`Atualizar`}</button></p>}
       {busy && <p className="card p-3 text-sm" role="status">{busy} {tr`Não feche o leitor.`}</p>}
       {said_.map((s, i) => <p key={i} className="card p-3 text-sm break-words" role="alert">{s}</p>)}
+      {wanted && shelf && <Sought link={wanted} koofr={koofr} busy={!!busy} onDownload={(from, book) => bring(from, [book])} onSettings={() => setSettings(true)} onGiveUp={onGiveUp} />}
       {shelf && !shelf.books.length && !busy && (
         <div className="text-muted space-y-3">
           <p>{trn`Escolha o PDF ou EPUB e o pacote ${<b>.stacks</b>} de cada livro; pode ser vários de uma vez. Eles são copiados para o leitor, e não saem do aparelho. Sem o pacote, um PDF abre sem as citações, e não há como destacar.`}</p>
@@ -312,7 +340,7 @@ export function Library({ problem, update, onOpen }: { problem: string; update: 
       <ul className="space-y-2">
         {shown.map((b) => { const pending = shelf!.pending.get(b.id)!; return <Card key={b.id} book={b} pending={pending} news={news.has(b.id)} busy={!!busy} onOpen={() => onOpen(b)} onRemove={() => remove(b, pending)} />; })}
       </ul>
-      {shelf && <Downloads koofr={koofr} busy={!!busy} onDownload={(from, wanted) => run(tr`Baixando…`, async () => { showAll(); await navigator.storage.persist(); return download(from, wanted, setBusy); })} />}
+      {shelf && <Downloads koofr={koofr} busy={!!busy} onDownload={bring} />}
       {shelf && <Synced />}
       {shelf && shelf.asked > 0 && <section className="card p-3" aria-label={tr`Correções`}><Asked count={shelf.asked} copy={tr`a cópia de segurança, abaixo,`} /></section>}
       {shelf && shelf.total > 0 && (

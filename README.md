@@ -7,6 +7,7 @@ A reader of PDF and EPUB for Android tablets and phones, companion of [Cotejo](h
 - **Citations:** marked in the text, each beside its note. You confirm or correct one, change its passage, say that it is not a citation or make a new one, and Cotejo receives that. With Koofr, your other devices show it too.
 - **Highlights:** with a finger or a pen, with colours and comments. They go to your Zotero account and come from it, in Zotero's own format.
 - **Codes:** the themes you give to the highlights, in a tree, with colours and memos. They are the same as in Cotejo and in the Zotero plugin [QDA Codes](https://github.com/gsteiners/zotero-qda-codes).
+- **Cards for Excalidraw:** copy a highlight, or those of a list, and paste them in a drawing, as one of Obsidian. Each card has links that open the highlight here, in Cotejo and in Zotero.
 - **Search:** in the whole text of the book, and in the lists of its highlights and citations, with filters.
 - **Translation:** of a chosen passage, done on the device, between Portuguese, English, Spanish, French, German and Italian.
 - **Reading:** white, sepia or night paper, and two taps to make a column of a PDF as wide as the screen.
