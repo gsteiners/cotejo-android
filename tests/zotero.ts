@@ -151,6 +151,20 @@ export async function write(comment: string) {
   await b.send('Input.insertText', { text: comment });
   await wait(100);
 }
+/** Waits for something in Zotero, asking the page meanwhile: a browser without a window that nobody asks anything may sleep, and its timers with it. */
+export const arrives = (what: string, get: () => unknown) => b.until(what, async () => { await b.run('0'); return get(); }, 20000);
+/** The next thing sent arrives in Zotero, but its answer comes late, when it is let `go`, or never comes. */
+export function unanswered(how: 'late' | 'lost') {
+  let [came, go] = [false, () => {}];
+  const held = new Promise<void>((r) => { go = r; });
+  zotero.after = async (method) => {
+    if (method !== 'POST' || came) return;
+    came = true;
+    if (how === 'lost') return false;
+    await held;
+  };
+  return { arrived: async () => { await arrives('it to arrive', () => came); await wait(150); }, go };
+}
 export const only = () => { if (zotero.items.size !== 1) throw new Error(`${zotero.items.size} highlights in Zotero`); return [...zotero.items.values()][0]; };
 
 /** Puts the codebook in the library, in place of the one there. */

@@ -1,6 +1,6 @@
 import { beforeEach, expect, test } from 'bun:test';
 import { agree, at, b, fine, library, press, text } from './setup';
-import { RED, YELLOW, addPack, connectTo, inTheComputer, mark, marks, only, open, panel, read, still, syncNow, write, zotero } from './zotero';
+import { RED, YELLOW, addPack, arrives, connectTo, inTheComputer, mark, marks, only, open, panel, read, still, syncNow, unanswered, write, zotero } from './zotero';
 
 beforeEach(async () => {
   await open();
@@ -95,6 +95,84 @@ test('what is done while it is being sent, or changes there at that moment, is n
   await panel();
   await still();
   expect(await stuck()).toBe(0);
+  fine();
+});
+
+for (const how of ['late', 'lost'] as const) test(`what is taken back before the answer comes is taken back in Zotero too: the answer is ${how}`, async () => {
+  inTheComputer('MARK0002', [1, 8, 0, 3]);
+  await addPack([[1, 8, 0, 3]]);
+  await connectTo();
+  await read();
+  const old = () => zotero.items.get('MARK0002')!;
+  // Made, and deleted.
+  let sent = unanswered(how);
+  await mark(6);
+  await sent.arrived();
+  const made = [...zotero.items.keys()].find((k) => k !== 'MARK0002')!;
+  await b.tap(await at(6, 1));
+  await press('Excluir');
+  sent.go();
+  await arrives('the trash', () => zotero.items.get(made)!.deleted);
+  await still();
+  expect([await marks(RED), await marks(YELLOW)]).toEqual([0, 1]);
+  // Another colour, and undone.
+  sent = unanswered(how);
+  await b.tap(await at(8, 1));
+  await press('Mudar para vermelho');
+  await sent.arrived();
+  expect(old().annotationColor).toBe('#ff6666');
+  await press('Desfazer');
+  sent.go();
+  await arrives('the yellow', () => old().annotationColor === '#ffd400');
+  await still();
+  expect([await marks(RED), await marks(YELLOW)]).toEqual([0, 1]);
+  // Deleted, and undone.
+  sent = unanswered(how);
+  await b.tap(await at(8, 1));
+  await press('Excluir');
+  await sent.arrived();
+  expect(old().deleted).toBe(true);
+  await press('Desfazer');
+  sent.go();
+  await arrives('it to leave the trash', () => !old().deleted);
+  await still();
+  expect([await marks(RED), await marks(YELLOW)]).toEqual([0, 1]);
+  // Nothing is left to send or to choose.
+  const posts = zotero.posts().length;
+  await panel();
+  await syncNow();
+  expect(zotero.posts()).toHaveLength(posts);
+  expect(await text()).not.toContain('espera o envio');
+  expect(await stuck()).toBe(0);
+  fine();
+});
+
+test('what was taken back and only waits for the answer is not said to be waiting, and what changed there is not replaced', async () => {
+  await addPack();
+  await connectTo();
+  await read();
+  const sent = unanswered('lost');
+  await mark(6);
+  await sent.arrived();
+  zotero.before = async () => false;
+  await b.tap(await at(6, 1));
+  await press('Excluir');
+  await panel();
+  await syncNow();
+  expect(await text()).toContain('Sem internet');
+  expect(await text()).not.toContain('espera o envio');
+  // Meanwhile somebody writes in it.
+  zotero.edit(only().key, { annotationComment: 'importante' });
+  zotero.before = async () => {};
+  await syncNow();
+  expect(await stuck()).toBe(1);
+  expect(await text()).toContain('ele mudou no Zotero');
+  expect(only().deleted).toBeUndefined();
+  await press('Ficar com o daqui');
+  await b.until('none', async () => (await stuck()) === 0);
+  await syncNow();
+  expect(only().deleted).toBe(true);
+  expect(await marks(RED)).toBe(0);
   fine();
 });
 

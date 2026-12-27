@@ -3,7 +3,7 @@ import type { Codebook } from './codes';
 import { Edit, Move, NewEdit, hasUnder, movedChange, movedState, movesOf } from './edits';
 import type { Koofr } from './koofr';
 import { tr } from './lang';
-import { Change, Saved, There, chosen, merge, nextChange, plan, same, settled } from './states';
+import { Change, Saved, There, chosen, compared, isNothing, isUndone, merge, nextChange, settled } from './states';
 import { Request, joined } from './requests';
 import type { Order } from './shelf';
 import type { Language } from './translate';
@@ -142,6 +142,8 @@ const movedThere = (there: There | undefined, moves: Move[]) => there && { ...th
 /** Whether a change has all that Zotero needs. One made with a package of `FORMAT` 1 waits for a new one. */
 export const canGo = (c: Change) => ofZotero(c.key) && (!c.now || !!c.now.position);
 export const isWaiting = (c: Change) => canGo(c) && c.theirs === undefined && !c.problem;
+/** What the user is told that waits: not what was taken back, of which it is only left to know whether it had arrived. */
+export const isToSend = (c: Change) => isWaiting(c) && !isUndone(c);
 /** It did not go, and only the user can say what to do. */
 export const isStuck = (c: Change) => canGo(c) && !isWaiting(c);
 
@@ -151,20 +153,20 @@ export const keepThere = (book: string, there: There[]) => write('zotero', (s) =
 /** Looks at the changes of a book over what Zotero has: some it already has, some go over what somebody did there, and some the user must choose. */
 export const compare = (book: string) => together(async (changes, zotero, moves) => {
   for (const c of await got<Change[]>(changes.getAll(ofBook(book)))) {
-    if (!canGo(c)) continue;
-    const { theirs: _, ...rest } = c;
-    const p = plan(c, movedThere(await got<There | undefined>(zotero.get([book, c.key])), moves));
-    if (p.what === 'done') changes.delete([book, c.key]);
-    else changes.put(p.what === 'clash' ? { ...c, theirs: p.theirs } : { ...rest, was: p.was, now: p.now });
+    if (canGo(c)) put(changes, book, c.key, compared(c, movedThere(await got<There | undefined>(zotero.get([book, c.key])), moves)));
   }
 });
 
-/** About to be sent: if the answer is lost, it is known that what Zotero has came from here. */
-export const trying = (sent: Change[]) => together(async (changes, _, moves) => {
-  for (const c of sent) {
+/** Notes what is about to be sent, as the answer may never come, or the user may take it back before it does. Gives what is still to be sent: what changed since it was read is left for the next time. */
+export const trying = (these: Change[]) => together(async (changes, _, moves) => {
+  const still: Change[] = [];
+  for (const c of these) {
     const latest = await got<Change | undefined>(changes.get([c.book, c.key]));
-    if (latest && c.now) changes.put({ ...latest, tried: movedState(c.now, moves) });
+    if (latest?.at !== c.at) continue;
+    changes.put({ ...latest, tried: movedState(c.now, moves) });
+    still.push(c);
   }
+  return still;
 });
 
 /** Zotero has this now. */
@@ -174,10 +176,12 @@ export const settle = (sent: Change, there: There) => together(async (changes, z
   if (latest) put(changes, sent.book, sent.key, settled(latest, movedState(sent.now, moves), movedThere(there, moves)!));
 });
 
-/** Zotero refused this, unless it changed while it was being sent. */
+/** Zotero refused this, and does not have it. If it changed while it was being sent, it goes again as it is now. */
 export const refuse = (sent: Change, problem: string) => together(async (changes) => {
   const latest = await got<Change | undefined>(changes.get([sent.book, sent.key]));
-  if (latest?.at === sent.at) changes.put({ ...latest, problem });
+  if (!latest) return;
+  const { tried: _, ...rest } = latest;
+  if (latest.at === sent.at) changes.put({ ...rest, problem }); else put(changes, sent.book, sent.key, isNothing(rest) ? undefined : rest);
 });
 
 /** What the user decided about a change that could not go: one side or, of what was refused, to try again or to leave it as it is in Zotero. */
@@ -219,7 +223,7 @@ export const addEdits = (these: NewEdit[]) => together(async (changes, _, __, se
         const next = movedChange(c, [edit]);
         if (next === c) continue;
         edit.before.push(c);
-        put(changes, c.book, c.key, next.theirs === undefined && same(next.was, next.now) ? undefined : next);
+        put(changes, c.book, c.key, isNothing(next) ? undefined : next);
       }
     }
     all.push(edit);
@@ -229,16 +233,25 @@ export const addEdits = (these: NewEdit[]) => together(async (changes, _, __, se
   return made;
 });
 
-/** Takes these back, if Zotero has nothing of them yet: all, or none. What was done since to the highlights stays. */
+/** The note is about to be written with these. False is that one was taken back meanwhile, and none is noted. */
+export const noteGoes = (ids: string[]) => together(async (_, __, ___, settings) => {
+  const all = await allEdits(settings);
+  if (!ids.every((id) => all.some((e) => e.id === id))) return false;
+  settings.put(all.map((e) => (e.what !== 'move' && ids.includes(e.id) ? { ...e, stage: 'started' } : e)), 'edits');
+  return true;
+});
+
+/** Takes these back, if it is certain that Zotero has nothing of them: all, or none. What was done since to the highlights stays. */
 export const takeBack = (ids: string[]) => together(async (changes, _, __, settings) => {
   const all = await allEdits(settings);
   const these = all.filter((e) => ids.includes(e.id));
-  if (these.length !== ids.length || these.some((e) => e.what === 'move' && e.stage)) return false;
+  if (these.length !== ids.length || these.some((e) => e.stage)) return false;
   for (const e of these.reverse()) if (e.what === 'move') for (const old of e.before ?? []) {
     const latest = await got<Change | undefined>(changes.get([old.book, old.key]));
     const then = movedChange(old, [e]);
-    const back = (was: Saved | null, moved: Saved | null, now: Saved | null) => (was && moved && now ? merge(moved, was, now)[0] : now);
-    changes.put(!latest || latest.at === old.at ? old : { ...latest, was: back(old.was, then.was, latest.was), now: back(old.now, then.now, latest.now) });
+    const back = <S extends Saved | null | undefined>(was: S, moved: S, now: S) => (was && moved && now ? merge(moved, was, now)[0] : now);
+    const tried = back(old.tried, then.tried, latest?.tried);
+    changes.put(!latest ? old : latest.at === old.at ? { ...old, tried } : { ...latest, tried, was: back(old.was, then.was, latest.was), now: back(old.now, then.now, latest.now) });
   }
   settings.put(all.filter((e) => !ids.includes(e.id)), 'edits');
   return true;

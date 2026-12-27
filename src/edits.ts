@@ -24,7 +24,7 @@ export type NewEdit =
  */
 export type Edit = NewEdit & {
   id: string; library: string; at: number;
-  /** Of a move: Zotero may already have it in some highlights, or has it in all of them and only the note is missing. */
+  /** Zotero may already have it, in some highlights or, if it is not a move, in the note. A move that is done is in all the highlights, and only the note is missing. */
   stage?: 'started' | 'done';
   /** Of a move: the changes to highlights that it rewrote, as they were, for undoing it. */
   before?: Change[];

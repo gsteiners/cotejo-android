@@ -12,7 +12,7 @@ import { MANY, ORDERS, Order, arrange, progressOf, sizeOf } from './shelf';
 import { Settings } from './Settings';
 import { useSync } from './sync';
 import { Conflicts, Synced } from './Zotero';
-import { Shelved, allBooks, allChanges, allRequests, complete, dropFile, fileOf, forgetAnswered, idOf, isStuck, isWaiting, keepFile, kept, local, ours, putBook, removeBook, restore, safetyCopy, setSetting, setting, updateBook } from './store';
+import { Shelved, allBooks, allChanges, allRequests, complete, dropFile, fileOf, forgetAnswered, idOf, isStuck, isToSend, keepFile, kept, local, ours, putBook, removeBook, restore, safetyCopy, setSetting, setting, updateBook } from './store';
 
 export const said = (e: unknown) => (e instanceof DOMException && e.name === 'QuotaExceededError' ? tr`não há espaço no aparelho` : e instanceof Error ? e.message : String(e));
 
@@ -151,7 +151,7 @@ async function look(): Promise<Shelf> {
     if (!of) continue; // the book left, and what was done in it waits for it
     if (c.now && !c.was) of.made++;
     if (isStuck(c)) of.stuck++;
-    else if (isWaiting(c) && goes.has(c.book)) of.waiting++;
+    else if (isToSend(c) && goes.has(c.book)) of.waiting++;
   }
   const open = requests.filter((r) => !r.withdrawn);
   for (const r of open) { const of = pending.get(r.book); if (of) of[r.theirs ? 'theirs' : 'asked']++; }

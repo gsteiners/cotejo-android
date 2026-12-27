@@ -4,7 +4,7 @@ import { prefixesOf } from '../src/codes';
 import { wait } from './browser';
 import { address, b, fine, go, library, press, settled, text } from './setup';
 import { CODES, META, closed, fill, has, library4, note, offline, online, sent, shown, submit, tree } from './tree';
-import { noteOfCodes, open, zotero } from './zotero';
+import { arrives, noteOfCodes, open, unanswered, zotero } from './zotero';
 
 beforeEach(async () => {
   await open();
@@ -191,6 +191,34 @@ test('the colour and the memo change, also of those under it, and nothing writte
   noteOfCodes(note().codes, { ...note().meta, terra: { color: '#64748b', memo: 'do computador', updatedAt: Date.now() + 1000 } });
   await online();
   expect(note().meta.terra).toMatchObject({ color: '#64748b', memo: 'do computador' });
+  fine();
+});
+
+for (const how of ['late', 'lost'] as const) test(`a new code and a memo undone before the answer comes are undone in the note too: the answer is ${how}`, async () => {
+  await library4();
+  const before = ['luz 2', 'terra 1', 'vazio 0'];
+  let sent = unanswered(how);
+  await press('+ Novo');
+  await b.send('Input.insertText', { text: 'Céu' });
+  await submit();
+  await closed();
+  await sent.arrived();
+  expect(note().codes).toContain('cod: Céu');
+  await press('Desfazer');
+  sent.go();
+  await arrives('the note', () => !note().codes.includes('cod: Céu'));
+  await has(before);
+  sent = unanswered(how);
+  await press('Editar terra');
+  await fill('textarea', 'Outro memo.');
+  await submit();
+  await closed();
+  await sent.arrived();
+  expect(note().meta.terra.memo).toBe('Outro memo.');
+  await press('Desfazer');
+  sent.go();
+  await arrives('the note', () => note().meta.terra.memo === 'O chão.');
+  await b.until('the count', async () => !(await text()).includes('o envio'));
   fine();
 });
 

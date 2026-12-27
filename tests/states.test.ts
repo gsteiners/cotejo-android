@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test';
 import { openBook } from '../src/book';
 import { newMark, placesOf, rangeOfMark, withZotero } from '../src/marks';
 import { inZotero, pack } from './book';
-import { Change, Saved, There, bodyOf, chosen, merge, nextChange, plan, same, settled } from '../src/states';
+import { Change, Saved, There, bodyOf, chosen, compared, isNothing, isUndone, merge, nextChange, plan, same, settled } from '../src/states';
 
 const base: Saved = { kind: 'highlight', color: '#ffd400', comment: '', text: 'words', tags: ['cod: a'], label: '1', sort: '00000|000001|00010', position: '{"pageIndex":0,"rects":[[1,2,3,4]]}' };
 const there = (state: Saved, trashed = false): There => ({ book: 'b', key: 'KEY22222', state, tags: state.tags.map((tag) => ({ tag, type: 1 })), version: 7, trashed });
@@ -36,6 +36,45 @@ test('nothing that somebody did in Zotero is replaced without asking', () => {
   expect(plan(change(null, mine, { revived: true }), there(base, true)).what).toBe('send');
   // The answer was lost, and the user went on.
   expect(plan(change(base, { ...base, comment: 'more' }, { tried: mine }), there(mine))).toEqual({ what: 'send', was: mine, now: { ...base, comment: 'more' } });
+});
+
+test('what is taken back before the answer comes starts from what Zotero has', () => {
+  const about = { book: 'b', key: 'KEY22222', was: base, trashed: false };
+  const red = { ...base, color: '#ff6666' };
+  const noted = { ...base, comment: 'theirs' };
+  // It is kept until the answer comes, but nothing is said to be waiting.
+  const [made, coloured, deleted] = [change(null, red, { tried: red }), change(base, red, { tried: red }), change(base, null, { tried: null })];
+  const [unmade, uncoloured, undeleted] = [nextChange(made, about, null)!, nextChange(coloured, about, base)!, nextChange(deleted, about, base)!];
+  for (const c of [unmade, uncoloured, undeleted]) expect([isUndone(c), isNothing(c)]).toEqual([true, false]);
+  expect([isUndone(coloured), isUndone(deleted)]).toEqual([false, false]);
+
+  // It arrived: it is undone there. The second time it is compared, before it goes, says the same.
+  const twice = (c: Change, over: There | undefined) => { const once = compared(c, over)!; expect(compared(once, over)).toEqual(once); expect(once).not.toHaveProperty('tried'); return once; };
+  expect(twice(unmade, there(red))).toMatchObject({ was: red, now: null });
+  expect(twice(uncoloured, there(red))).toMatchObject({ was: red, now: base });
+  expect(twice(undeleted, there(base, true))).toMatchObject({ was: null, now: base, revived: true });
+  expect(twice(nextChange(deleted, about, red)!, there(base, true))).toMatchObject({ was: null, now: red, revived: true });
+  // It did not: there is nothing to do.
+  expect(compared(unmade, undefined)).toBeUndefined();
+  expect(compared(uncoloured, there(base))).toBeUndefined();
+  expect(compared(undeleted, there(base))).toBeUndefined();
+
+  // Somebody changed it there meanwhile: what is of another kind stays, and the same is for the user to choose.
+  expect(twice(uncoloured, there({ ...red, comment: 'theirs' }))).toMatchObject({ was: { ...red, comment: 'theirs' }, now: noted });
+  expect(compared(uncoloured, there({ ...base, color: '#2ea8e5' }))).toBeUndefined();
+  expect(twice(nextChange(coloured, about, { ...base, color: '#5fb236' })!, there({ ...base, color: '#2ea8e5' }))).toMatchObject({ was: base, theirs: { color: '#2ea8e5' } });
+  expect(twice(unmade, there({ ...red, comment: 'theirs' }))).toMatchObject({ was: red, now: null, theirs: { comment: 'theirs' } });
+  expect(compared(undeleted, there(noted))).toBeUndefined();
+  // Erased from the trash too: it can only come back as another one.
+  expect(twice(undeleted, undefined)).toMatchObject({ was: base, now: base, theirs: null });
+  // It came out of the trash, but not from here.
+  expect(twice(change(null, red, { tried: red, revived: true }), there(noted))).toMatchObject({ was: null, now: red, theirs: noted });
+
+  // The answer came late.
+  expect(settled(unmade, red, there(red))).toMatchObject({ was: red, now: null });
+  expect(settled(uncoloured, red, there(red))).toMatchObject({ was: red, now: base });
+  expect(settled(undeleted, null, there(base, true))).toMatchObject({ was: null, now: base, revived: true });
+  expect(settled(undeleted, null, there(base, true))).not.toHaveProperty('tried');
 });
 
 test('what goes is only what differs, and tags keep their type', () => {

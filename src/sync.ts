@@ -5,7 +5,7 @@ import { Edit, Move, applied, movedTag, newNote, retagged, revivals, revive, say
 import { tr } from './lang';
 import { newKey } from './marks';
 import { Annotation, bodyOf, thereOf } from './states';
-import { Account, Shelved, addEdits, allBooks, allChanges, compare, isWaiting, keepCodebook, keepThere, kept, keptCodes, moveIs, refuse, setSetting, setting, settle, trying, updateBook } from './store';
+import { Account, Shelved, addEdits, allBooks, allChanges, compare, isWaiting, keepCodebook, keepThere, kept, keptCodes, moveIs, noteGoes, refuse, setSetting, setting, settle, trying, updateBook } from './store';
 
 const API = 'https://api.zotero.org'; // with that of Koofr, the only addresses the page may reach: see the CSP in index.html
 const BATCH = 50; // the most Zotero takes at a time
@@ -82,9 +82,10 @@ async function send(account: Account, book: Shelved): Promise<boolean> {
     await compare(book.id);
     const { changes, there } = await kept(book.id);
     const known = new Map(there.map((t) => [t.key, t]));
-    const waiting = changes.filter(isWaiting).sort((a, b) => (a.at < b.at ? -1 : 1)).slice(0, BATCH);
-    if (!waiting.length) return false;
-    await trying(waiting);
+    const ready = changes.filter(isWaiting).sort((a, b) => (a.at < b.at ? -1 : 1)).slice(0, BATCH);
+    if (!ready.length) return false;
+    const waiting = await trying(ready);
+    if (!waiting.length) continue; // all of it changed at this very moment
     const answer = await ask(account.key, `/users/${account.user}/items`, { body: waiting.map((c) => bodyOf(c.key, book.attachment!, c.now, known.get(c.key))) });
     if (!answer.ok) throw new NotNow(tr`O Zotero recusou o envio (${answer.status}). O que você fez espera aqui.`);
     const report = await answer.json() as Report;
@@ -194,6 +195,7 @@ async function syncCodebook(account: Account, seen: number, again: boolean, send
     const next = applied(read, ready);
     const [note] = notes.found;
     if (ready.length && !saysTheSame(note?.data.note ?? '', next)) {
+      if (!(await noteGoes(ready.map((e) => e.id)))) { round--; continue; } // one was undone at this very moment
       const body = note ? { key: note.data.key, version: note.data.version } : newNote(newKey());
       const answer = await ask(account.key, `/users/${account.user}/items`, { body: [{ ...body, note: writeNote(next, note?.data.note) }] });
       if (!answer.ok) throw new NotNow(tr`O Zotero recusou o catálogo de códigos (${answer.status}). O que você fez espera aqui.`);

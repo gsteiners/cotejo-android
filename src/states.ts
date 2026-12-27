@@ -19,8 +19,8 @@ export interface Change {
   theirs?: Saved | null;
   /** Why Zotero refused it. */
   problem?: string;
-  /** What was last sent: if this is what Zotero has, the answer was lost on the way, and nobody else changed it. */
-  tried?: Saved;
+  /** What was sent and had no answer yet, or null if that was to delete it. Until it is known, Zotero may have it or not: see `baseOf`. */
+  tried?: Saved | null;
   /** It is in the trash of Zotero, and the user wants it out of there. */
   revived?: boolean;
 }
@@ -63,8 +63,24 @@ export function merge(base: Saved, mine: Saved, theirs: Saved, prefer: 'mine' | 
 export function nextChange(old: Change | undefined, about: { book: string; key: string; was: Saved | null; trashed: boolean }, now: Saved | null): Change | undefined {
   const { book, key } = about;
   const was = old ? old.was : about.was;
-  if (same(was, now) && old?.theirs === undefined) return undefined;
-  return { book, key, was, now, at: new Date().toISOString(), tried: old?.tried, theirs: old?.theirs, ...(old?.revived || (!old && about.trashed) ? { revived: true } : {}) };
+  const next: Change = { book, key, was, now, at: new Date().toISOString(), tried: old?.tried, theirs: old?.theirs, ...(old?.revived || (!old && about.trashed) ? { revived: true } : {}) };
+  return isNothing(next) ? undefined : next;
+}
+
+/** It was taken back. If something of it was sent, it still has to be known whether Zotero has that. */
+export const isUndone = (c: Change) => same(c.was, c.now);
+/** There is nothing to send, to ask or to choose. */
+export const isNothing = (c: Change) => isUndone(c) && c.theirs === undefined && c.tried === undefined;
+
+/** From where a change starts, given what Zotero has: what was sent and had no answer, if it did arrive. As `base_of` of Cotejo. */
+export function baseOf(c: Change, over: There | undefined): Saved | null {
+  if (c.tried === undefined) return c.was;
+  const theirs = over && !over.trashed ? over.state : null;
+  // One that is not even in the trash was erased by somebody.
+  if (!theirs || !c.tried) return !theirs && !c.tried && over ? null : c.was;
+  // One that was not there can only have come from here, by its key, unless it was in the trash.
+  const arrived = c.was ? same(merge(c.was, c.tried, theirs)[0], theirs) : !c.revived || same(c.tried, theirs);
+  return arrived ? c.tried : c.was;
 }
 
 export type Plan =
@@ -76,12 +92,22 @@ export type Plan =
 /** What to do with a change, over what Zotero has. Nothing that somebody changed there is replaced without the user choosing it. */
 export function plan(c: Change, over: There | undefined): Plan {
   const theirs = over && !over.trashed ? over.state : null;
-  const was = theirs && c.tried && same(c.tried, theirs) ? theirs : c.was;
-  if (!c.now) return !theirs ? { what: 'done' } : was && !same(was, theirs) ? { what: 'clash', theirs } : { what: 'send', was: theirs, now: null };
-  if (!theirs) return was || (over && !c.revived) ? { what: 'clash', theirs: null } : { what: 'send', was: null, now: c.now };
+  const was = baseOf(c, over);
+  if (!c.now) return !theirs ? { what: 'done' } : !same(was, theirs) ? { what: 'clash', theirs } : { what: 'send', was: theirs, now: null };
+  // From the trash comes back what was put there from here.
+  if (!theirs) return was || (over && !c.revived && c.tried !== null) ? { what: 'clash', theirs: null } : { what: 'send', was: null, now: c.now };
   if (!was) return same(c.now, theirs) ? { what: 'done' } : { what: 'clash', theirs };
   const [now, clashes] = merge(was, c.now, theirs);
   return clashes.length ? { what: 'clash', theirs } : same(now, theirs) ? { what: 'done' } : { what: 'send', was: theirs, now };
+}
+
+/** A change after it was compared with what Zotero has, just read: whether what was sent did arrive is now known. Undefined is that Zotero has it already. */
+export function compared(c: Change, over: There | undefined): Change | undefined {
+  const { theirs: _, tried: __, ...rest } = c;
+  const p = plan(c, over);
+  if (p.what === 'done') return undefined;
+  if (p.what === 'clash') return { ...rest, was: baseOf(c, over), theirs: p.theirs };
+  return { ...rest, was: p.was, now: p.now, ...(!p.was && over ? { revived: true } : {}) };
 }
 
 /** The user chose a side. The tags of both stay, whichever it is. Undefined is that Zotero already has what was chosen. */

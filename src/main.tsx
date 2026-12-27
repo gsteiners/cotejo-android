@@ -34,7 +34,7 @@ import { readUntil } from './shelf';
 import { merge, nextChange } from './states';
 import { nowReading, startSync, syncSoon, watch } from './sync';
 import { Stuck, Zotero } from './Zotero';
-import { Change, KeptCodes, Saved, Shelved, There, addEdits, allBooks, allChanges, changeRequests, complete, fileOf, forgetAnswered, isStuck, isWaiting, keepMark, kept, keptCodes, marksWith, ours, requestsOf, setSetting, setting, takeBack, updateBook } from './store';
+import { Change, KeptCodes, Saved, Shelved, There, addEdits, allBooks, allChanges, changeRequests, complete, fileOf, forgetAnswered, isStuck, isToSend, keepMark, kept, keptCodes, marksWith, ours, requestsOf, setSetting, setting, takeBack, updateBook } from './store';
 import { PDFDocumentProxy, openPdf } from './pdf';
 
 /** `doc` is null in an EPUB, whose text comes in the package. */
@@ -600,7 +600,7 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
   }, []);
   useEffect(restHidden, []);
   const enlarge = (to: number) => setZoom(Math.min(LARGEST, Math.max(SMALLEST, to)));
-  const waiting = useMemo(() => [...changes.values()].filter(isWaiting).length + library.edits.length, [changes, library.edits]);
+  const waiting = useMemo(() => [...changes.values()].filter(isToSend).length + library.edits.length, [changes, library.edits]);
   const stuck = useMemo(() => [...changes.values()].filter(isStuck).length, [changes]);
 
   // Where the reading is, kept a little after it changes, and at once when the program leaves the screen: Android may close it there.

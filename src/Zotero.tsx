@@ -4,7 +4,7 @@ import { useOnline } from './Connection';
 import { many, number, tr, trn, when } from './lang';
 import { said } from './Library';
 import { UNITS, merge } from './states';
-import { Account, Change, Saved, Shelved, allBooks, allChanges, decide, isStuck, isWaiting, keptCodes, setSetting, setting } from './store';
+import { Account, Change, Saved, Shelved, allBooks, allChanges, decide, isStuck, isToSend, keptCodes, setSetting, setting } from './store';
 import { connect, sync, syncSoon, tell, useSync } from './sync';
 
 const settle = async (c: Change, what: Parameters<typeof decide>[1]) => { await decide(c, what); tell(c.book); syncSoon(); };
@@ -96,7 +96,7 @@ function Syncing({ book, children }: { book?: string; children?: ReactNode }) {
   const [kept] = useKept(book, setProblem);
   if (!kept?.account) return null;
   const { changes, books, hidden, edits } = kept;
-  const waiting = changes.filter(isWaiting);
+  const waiting = changes.filter(isToSend);
   const old = books.filter((b) => b.packSize > 0 && b.attachment === undefined);
   const outside = books.filter((b) => b.attachment === '');
   const missing = books.filter((b) => b.attachment && b.zotero?.missing);
@@ -144,7 +144,7 @@ export function Zotero({ book }: { book?: string }) {
     try { await what(); tell(''); await load(); } catch (e) { setProblem(said(e)); }
     setBusy(false);
   };
-  const waiting = changes.filter(isWaiting);
+  const waiting = changes.filter(isToSend);
   const send = async (sending: boolean) => {
     if (sending && !(await confirm({
       title: tr`Enviar ao Zotero?`, yes: tr`Enviar`,
