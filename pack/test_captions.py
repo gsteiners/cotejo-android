@@ -64,16 +64,44 @@ class TestCaptions(ReaderCase):
         with db.db_session() as conn:
             doc = conn.execute("SELECT * FROM documents WHERE id = ?", (self.doc,)).fetchone()
             pages = captions.figures.load_pages(conn, self.doc)
-            self.assertEqual([f["page"] for f in captions.of(conn, doc, None, pages)], [5])
-            conn.execute("ALTER TABLE figure_areas RENAME TO away")
+            self.assertEqual([f["page"] for f in captions.of(conn, doc, None, pages)["figures"]], [5])
+            for table in ("figure_areas", "figure_dates"):
+                conn.execute(f"ALTER TABLE {table} RENAME TO away_{table}")
             try:
-                self.assertEqual(len(captions.of(conn, doc, bundle.main_file(conn, self.id), pages)), 4)
+                found = captions.of(conn, doc, bundle.main_file(conn, self.id), pages)
+                self.assertEqual((len(found["figures"]), list(found)), (4, ["figures"]))
             finally:
-                conn.execute("ALTER TABLE away RENAME TO figure_areas")
+                for table in ("figure_areas", "figure_dates"):
+                    conn.execute(f"ALTER TABLE away_{table} RENAME TO {table}")
+
+    def test_what_was_said_in_the_tablet_is_answered(self):
+        first = self.packed()
+        self.assertFalse({"replaced", "adjusted"} & set(first))
+        [figure, *_] = first["figures"]
+        (page, start), (_, end) = figure["caption"]
+        caption, text = ((page, start), (page, end)), first["pages"][0]["text"][start:end]
+
+        def say(at, areas, text=text, alone=False):
+            with db.db_session() as conn:
+                return captions.figures.take(conn, self.doc, *caption, text, alone, areas, f"2099-01-01T{at}:00.000Z")
+
+        self.assertTrue(say("10:00", [(1, [10, 10, 90, 90])]))
+        now = self.packed()
+        self.assertEqual((now["figures"][0]["box"], now["figures"][0]["mine"], now["replaced"]), ([10, 10, 90, 90], True, [figure]))
+        self.assertEqual(now["adjusted"], [{"caption": figure["caption"], "text": text, "at": "2099-01-01T10:00:00.000Z"}])
+        self.assertTrue(say("11:00", []))
+        now = self.packed()
+        self.assertEqual(("box" in now["figures"][0], now["replaced"]), (False, [figure]))
+        self.assertTrue(say("12:00", None))
+        now = self.packed()
+        self.assertEqual((now["figures"], "replaced" in now, now["adjusted"][0]["at"][11:16]), (first["figures"], False, "12:00"))
+        # What has no place here is answered too, or the tablet would say it for ever.
+        self.assertFalse(say("13:00", [], text="Figura 99. Outra"))
+        self.assertEqual([a["text"] for a in self.packed()["adjusted"]], [text, "Figura 99. Outra"])
 
     def test_a_book_without_figures_has_the_package_of_before(self):
         self.read_again(drawn.files.book())
-        self.assertNotIn("figures", self.packed())
+        self.assertFalse({"figures", "replaced", "adjusted"} & set(self.packed()))
 
 
 if __name__ == "__main__":

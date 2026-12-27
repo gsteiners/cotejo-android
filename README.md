@@ -76,7 +76,7 @@ To send highlights to Zotero and bring those made there, make a key at [zotero.o
 ## Your data
 
 - **There is no server of this project.** The page is only the program. Your books, highlights and notes stay on the device, and the reader sends nothing to its author.
-- **It talks to two services, and only if you connect them.** Zotero gets your highlights and codes. Koofr has the books and packages that the computer sent, and gets from the device the list of books it has and what you said of the citations, which your other devices read there.
+- **It talks to two services, and only if you connect them.** Zotero gets your highlights and codes. Koofr has the books and packages that the computer sent, and gets from the device the list of books it has and what you said of the citations, of the figures and of old highlights, which your other devices read there.
 - **The Zotero key and the Koofr password** are kept on the device. To take one back, delete it in your account of that service.
 - **Translation** downloads the translator and the languages the first time, after asking: 5 MB, and some 24 MB for each direction, or two directions between languages that are not English. After that it works without internet, and the passage does not leave the device. *Open in another app* is the exception: it gives the passage to the app you choose. The languages can be deleted in *Settings*.
 - **Safety copy:** what has not gone to Zotero or Cotejo yet exists only on the device. *Make a copy*, in the library, keeps it in a file, without the books.

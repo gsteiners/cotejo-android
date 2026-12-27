@@ -1,11 +1,12 @@
 // The books that wait in the user's Koofr. The computer leaves them there (`pack/send.py`). All that is written from here is which books this device has,
-// and what the user said of the citations: each device in files of its own, which the computer puts together. Each reads what the others said.
+// and what the user said of the citations, of the old highlights and of the figures: each device in files of its own, which the computer puts together. Each reads what the others said.
 import { useSyncExternalStore } from 'react';
 import { tr } from './lang';
 import { openBook } from './book';
+import { FigureMark, isFigureMark } from './figures';
 import type { KeptMark } from './old';
 import type { Request } from './requests';
-import { Shelved, allBooks, allKept, allRequests, deviceHere, fileOf, keepAnswered, leaving, ours, setSetting, setting, takeKept, takeRequests } from './store';
+import { Shelved, allBooks, allFigures, allKept, allRequests, deviceHere, fileOf, keepAnswered, leaving, ours, setSetting, setting, takeFigures, takeKept, takeRequests } from './store';
 
 const API = 'https://app.koofr.net'; // with that of Zotero, the only addresses the page may reach: see the CSP in index.html
 const FOLDER = '/Leitor do Stacks';
@@ -127,18 +128,22 @@ export const useAsking = () => useSyncExternalStore((f) => { watching.add(f); re
 /** Leaves there all the requests of this device that Cotejo has not answered, in place of the last ones. False is that they did not go. */
 async function send(k: Koofr, id: string): Promise<boolean> {
   const last = await setting('asked');
-  const marks = async () => (await allKept()).flatMap(({ theirs, ...m }) => (theirs ? [] : m));
+  /** What was said here of the old highlights and of the figures. */
+  const marks = async () => {
+    const mine = <T extends { theirs?: boolean }>(all: T[]) => all.flatMap(({ theirs, ...m }) => (theirs ? [] : m));
+    return { kept: mine(await allKept()), figures: mine(await allFigures()) };
+  };
   const now = async () => {
-    const kept = await marks();
-    return `${id} ${k.user} ${JSON.stringify(ours(await allRequests()).map((r) => [r.id, !!r.withdrawn]).sort())}${kept.length ? JSON.stringify(kept.map((m) => [m.key, m.at])) : ''}`;
+    const { kept, figures } = await marks();
+    return `${id} ${k.user} ${JSON.stringify(ours(await allRequests()).map((r) => [r.id, !!r.withdrawn]).sort())}${[kept, figures].map((of) => (of.length ? JSON.stringify(of.map((m) => [m.key, m.at])) : '')).join('')}`;
   };
   const these = await now();
   if (last === these || (!last && these.endsWith(' []'))) { say('sent'); return true; }
   say('waiting');
   try {
-    const kept = await marks();
+    const { kept, figures } = await marks();
     // Beside the requests and not among them, as a Cotejo that does not know of them would refuse the whole file.
-    await put(k, `pedidos-${id}.json`, { requests: await leaving(), ...(kept.length && { kept }) });
+    await put(k, `pedidos-${id}.json`, { requests: await leaving(), ...(kept.length && { kept }), ...(figures.length && { figures }) });
     await setSetting('asked', these);
     if (await now() === these) say('sent'); else sendSoon();
     return true;
@@ -151,7 +156,7 @@ async function send(k: Koofr, id: string): Promise<boolean> {
 
 interface Listed { name: string; type: string; size: number; modified?: number; hash?: string }
 /** What each of the other devices asks, as it was last read: a file that did not change is not read again. */
-const heard = new Map<string, { as: string; requests: Request[]; kept: KeptMark[] }>();
+const heard = new Map<string, { as: string; requests: Request[]; kept: KeptMark[]; figures: FigureMark[] }>();
 const KINDS: Request['what'][] = ['confirm', 'reject', 'update', 'resize', 'create'];
 const changing = new Set<(books: string[]) => void>();
 /** Says in which books something came from another device. */
@@ -166,8 +171,8 @@ async function receive(k: Koofr, id: string) {
     const as = JSON.stringify([k.user, size, modified, hash]);
     if (heard.get(name)?.as === as) continue;
     try {
-      const said = json(await read(k, name)) as { format: number; requests: Request[]; kept?: KeptMark[] };
-      if (said.format === 1) heard.set(name, { as, kept: (said.kept ?? []).filter((m) => m.book && m.key && m.at && typeof m.kept === 'boolean'), requests: said.requests.filter((r) => r.id && r.book && Array.isArray(r.of) && KINDS.includes(r.what)) });
+      const said = json(await read(k, name)) as { format: number; requests: Request[]; kept?: KeptMark[]; figures?: FigureMark[] };
+      if (said.format === 1) heard.set(name, { as, kept: (said.kept ?? []).filter((m) => m.book && m.key && m.at && typeof m.kept === 'boolean'), figures: (said.figures ?? []).filter(isFigureMark), requests: said.requests.filter((r) => r.id && r.book && Array.isArray(r.of) && KINDS.includes(r.what)) });
     } catch (e) {
       if (e instanceof Refused && e.again) throw e; // the others wait for the internet too
     } // it was being written, and is read the next time
@@ -175,7 +180,8 @@ async function receive(k: Koofr, id: string) {
   const theirs = [...heard.values()].flatMap((h) => h.requests);
   const books = new Set(theirs.map((r) => r.book));
   for (const b of await allBooks()) if (books.has(b.id) && b.packSize && !b.answered) await keepAnswered(b.id, b.made, (await openBook(await fileOf(b.id, 'stacks'))).answered ?? []).catch(() => {});
-  const changed = [...new Set([...await takeRequests(theirs), ...await takeKept([...heard.values()].flatMap((h) => h.kept))])];
+  const all = [...heard.values()];
+  const changed = [...new Set([...await takeRequests(theirs), ...await takeKept(all.flatMap((h) => h.kept)), ...await takeFigures(all.flatMap((h) => h.figures))])];
   if (changed.length) changing.forEach((f) => f(changed));
 }
 

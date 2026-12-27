@@ -99,7 +99,7 @@ test('what the first version kept is there after the database changes', async ()
   await go(address());
   await settled();
   expect(await marks(RED)).toBe(1);
-  expect(await b.run('indexedDB.databases().then((all) => all.find((d) => d.name === "stacks-leitor").version)')).toBe(5);
+  expect(await b.run('indexedDB.databases().then((all) => all.find((d) => d.name === "stacks-leitor").version)')).toBe(6);
   fine();
 });
 

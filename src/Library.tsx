@@ -16,11 +16,11 @@ import { MANY, ORDERS, Order, arrange, progressOf, sizeOf } from './shelf';
 import { Settings } from './Settings';
 import { useSync } from './sync';
 import { Conflicts, Synced } from './Zotero';
-import { Shelved, allBooks, allChanges, allKept, allRequests, allThere, allWritten, complete, dropFile, fileOf, forgetAnswered, forgetKept, idOf, isStuck, isToSend, keepFile, kept, local, ours, putBook, removeBook, restore, safetyCopy, setSetting, setting, updateBook } from './store';
+import { Shelved, allBooks, allChanges, allFigures, allKept, allRequests, allThere, allWritten, complete, dropFile, fileOf, forgetAnswered, forgetFigures, forgetKept, idOf, isStuck, isToSend, keepFile, kept, local, ours, putBook, removeBook, restore, safetyCopy, setSetting, setting, updateBook } from './store';
 
 export const said = (e: unknown) => (e instanceof DOMException && e.name === 'QuotaExceededError' ? tr`não há espaço no aparelho` : e instanceof Error ? e.message : String(e));
 
-interface Pack { file: File; title: string; authors: string; year: number; pages: number; epub: boolean; pdfSize: number; attachment?: string; made?: string; answered?: string[]; review?: Shelved['review'] }
+interface Pack { file: File; title: string; authors: string; year: number; pages: number; epub: boolean; pdfSize: number; attachment?: string; made?: string; answered?: string[]; review?: Shelved['review']; adjusted?: Shelved['adjusted'] }
 
 /** Why a package cannot take the place of the one of a book that is here. */
 const refused = (old: Shelved | undefined, pack: Pack | null) =>
@@ -30,9 +30,9 @@ const refused = (old: Shelved | undefined, pack: Pack | null) =>
 
 async function packOf(file: File): Promise<Pack> {
   const book = await openBook(file);
-  return { file, title: book.work.title, authors: book.work.authors ?? '', year: book.work.year, pages: book.contents.length, epub: isEpub(book), pdfSize: book.file.size, attachment: book.file.attachment, made: book.made, answered: book.answered, review: reviewOf(book) };
+  return { file, title: book.work.title, authors: book.work.authors ?? '', year: book.work.year, pages: book.contents.length, epub: isEpub(book), pdfSize: book.file.size, attachment: book.file.attachment, made: book.made, answered: book.answered, review: reviewOf(book), adjusted: book.adjusted };
 }
-const aboutPack = (p: Pack) => ({ title: p.title, authors: p.authors, year: p.year, pages: p.pages, epub: p.epub, packSize: p.file.size, attachment: p.attachment, made: p.made, answered: p.answered ?? [], review: p.review });
+const aboutPack = (p: Pack) => ({ title: p.title, authors: p.authors, year: p.year, pages: p.pages, epub: p.epub, packSize: p.file.size, attachment: p.attachment, made: p.made, answered: p.answered ?? [], review: p.review, adjusted: p.adjusted });
 const fresh = (id: string, title: string, pdfSize: number): Shelved => ({ id, title, authors: '', year: 0, pages: 0, pdfSize, packSize: 0, added: new Date().toISOString(), opened: '', place: null, zoom: 1 });
 
 /** Puts a package in its place, and gives to what was done here before what this one has and the old one did not. */
@@ -40,6 +40,7 @@ async function keepPack(id: string, pack: Pack) {
   await keepFile(id, 'stacks', local(pack.file), () => {});
   await forgetAnswered(id, pack.answered);
   if (pack.review) await forgetKept(id, pack.review);
+  if (pack.adjusted) await forgetFigures(id, { adjusted: pack.adjusted });
   sendSoon();
   if (pack.attachment !== undefined) await complete(id, completed((await openBook(pack.file)).contents, (await kept(id)).changes));
 }
@@ -150,7 +151,7 @@ const NOTHING: Pending = { made: 0, waiting: 0, stuck: 0, asked: 0, theirs: 0, t
 interface Shelf { books: Shelved[]; pending: Map<string, Pending>; /** The corrections of all the books, also of those that left. */ asked: number; order: Order; copied: string; since: number; total: number; used: number; free: number; safe: boolean }
 
 async function look(): Promise<Shelf> {
-  const [books, changes, requests, kept, written, account, order, copied, edits = [], { usage = 0, quota = 0 }, safe] = await Promise.all([allBooks(), allChanges(), allRequests(), allKept(), allWritten(), setting('account'), setting('order'), setting('copied'), setting('edits'), navigator.storage.estimate(), navigator.storage.persisted()]);
+  const [books, changes, requests, kept, figures, written, account, order, copied, edits = [], { usage = 0, quota = 0 }, safe] = await Promise.all([allBooks(), allChanges(), allRequests(), allKept(), allFigures(), allWritten(), setting('account'), setting('order'), setting('copied'), setting('edits'), navigator.storage.estimate(), navigator.storage.persisted()]);
   const pending = new Map(books.map((b) => [b.id, { ...NOTHING }]));
   const goes = new Set(books.filter((b) => b.attachment && account?.writes).map((b) => b.id));
   for (const c of changes) {
@@ -176,7 +177,7 @@ async function look(): Promise<Shelf> {
       pending.get(b.id)!.todo = countToReview(b.review!, kept.filter((m) => m.book === b.id), (key) => (whole && !now.has(key) ? null : now.get(key)));
     }
   }
-  const done = [...changes, ...ours(requests), ...kept.filter((m) => !m.theirs), ...[...edits, ...written].map((e) => ({ at: new Date(e.at).toISOString() }))];
+  const done = [...changes, ...ours(requests), ...[...kept, ...figures].filter((m) => !m.theirs), ...[...edits, ...written].map((e) => ({ at: new Date(e.at).toISOString() }))];
   return { books, pending, asked: ours(open).length, order: order ?? 'opened', copied: copied ?? '', since: done.filter((c) => c.at > (copied ?? '')).length, total: done.length, used: usage, free: quota - usage, safe };
 }
 

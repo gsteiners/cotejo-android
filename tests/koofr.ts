@@ -1,5 +1,6 @@
 // A Koofr of our own, which the browser is made to find in place of the real one, and what a test does with it.
 import { createHash } from 'node:crypto';
+import type { FigureMark } from '../src/figures';
 import type { Request } from '../src/requests';
 import { idOf } from '../src/store';
 import { pack } from './book';
@@ -18,7 +19,7 @@ const nothing = () => ({
   /** What the user said there of the citations, the same way. */
   requests: { times: 0, all: [] as Request[] },
   /** What each device wrote, by the name of the file. */
-  written: {} as Record<string, { books?: unknown[]; requests?: Request[]; moved?: boolean }>,
+  written: {} as Record<string, { books?: unknown[]; requests?: Request[]; figures?: FigureMark[]; moved?: boolean }>,
   /** Does something in the middle: gives false for the answer to be lost, or a number to answer with that error. */
   before: (() => {}) as (name: string, range?: string) => boolean | number | void,
 });

@@ -15,10 +15,11 @@ import { codesOf, isCode, isEssential, keyOf, nameOf, otherTags, pathOf, withCod
 import { Connection } from './Connection';
 import { Move, NO_CODES, applied, hasUnder, movedKey, movedState, movesOf } from './edits';
 import { Correct, Create } from './Correct';
-import { Corners, CropBar, Cropping } from './Crop';
+import { Corners, CropBar, Cropping, FrameBar } from './Crop';
 import { CaptionedFigures } from './Captioned';
 import { CropPicture } from './CropPicture';
 import { Crops } from './crops';
+import { FigureMark, Framed, automaticOf, captionedBy, framedNow, withFigures } from './figures';
 import { Enlarged } from './Enlarged';
 import { Coding, MarkCodes, Picker, Star } from './Picker';
 import { Remark, Remarked } from './Remarks';
@@ -29,7 +30,7 @@ import { MarkLink, holding, linkIn } from './links';
 import { giveWay, takeOver } from './tabs';
 import { MOST, asCopied, cardOf, draw as drawCards, saysSomething, withPicture } from './cards';
 import { Cited, CitedList, Kept, MarkList, SOME, Search, nothingAsked } from './Lists';
-import { Box, COLORS, Crop, Kind, completed, cropAt, cropOf, findMark, isCrop, lostFrom, newKey, newMark, onText, placesOf, printedAt, rangeOfMark, statesOf, textOf, withChanges, withMoves, withZotero } from './marks';
+import { Box, COLORS, Crop, Kind, MIN_CROP, completed, cropAt, cropOf, findMark, isCrop, lostFrom, newKey, newMark, onText, placesOf, printedAt, rangeOfMark, statesOf, textOf, withChanges, withMoves, withZotero } from './marks';
 import { Chapters } from './Chapters';
 import { Beside, Divider, Division, EDGE } from './Division';
 import { Line } from './line';
@@ -49,11 +50,11 @@ import { readUntil } from './shelf';
 import { merge, nextChange } from './states';
 import { nowReading, startSync, syncSoon, watch } from './sync';
 import { Stuck, Zotero } from './Zotero';
-import { Change, KeptCodes, Saved, Shelved, There, addEdits, allBooks, allChanges, changeRequests, complete, fileOf, forgetAnswered, forgetKept, isStuck, isToSend, keepAsIs, keepMarks, kept, keptCodes, keptOf, marksWith, ours, requestsOf, setSetting, setting, takeBack, updateBook } from './store';
+import { Change, KeptCodes, Saved, Shelved, There, addEdits, allBooks, allChanges, changeRequests, complete, figuresSaid, fileOf, forgetAnswered, forgetFigures, forgetKept, isStuck, isToSend, keepAsIs, keepMarks, kept, keptCodes, keptOf, marksWith, ours, requestsOf, sayFigure, setSetting, setting, takeBack, updateBook } from './store';
 import { PDFDocumentProxy, openPdf } from './pdf';
 
 /** `doc` is null in an EPUB, whose text comes in the package. */
-interface Opened { file: File; doc: PDFDocumentProxy | null; count: number; book: Book | null; changes: Change[]; there: There[]; requests: Request[]; said: KeptMark[]; library: KeptCodes; shelved: Shelved; theme: Theme; hideEmpty: boolean; remarks: boolean; awake: boolean; share: number; warning: string; bytesRead: () => number; ms: number }
+interface Opened { file: File; doc: PDFDocumentProxy | null; count: number; book: Book | null; changes: Change[]; there: There[]; requests: Request[]; said: KeptMark[]; drawn: FigureMark[]; library: KeptCodes; shelved: Shelved; theme: Theme; hideEmpty: boolean; remarks: boolean; awake: boolean; share: number; warning: string; bytesRead: () => number; ms: number }
 
 /** The clipboard proper may be refused. */
 async function copy(text: string) {
@@ -78,6 +79,7 @@ async function openShelved(shelved: Shelved): Promise<Opened> {
   // The same with requests that Cotejo had answered.
   const requests = await forgetAnswered(shelved.id, book?.answered);
   const marks = book?.old ? await forgetKept(shelved.id, book) : await keptOf(shelved.id);
+  const drawn = await forgetFigures(shelved.id, book ?? {});
   const { changes, there } = await kept(shelved.id);
   const { doc, bytesRead } = shelved.epub ? { doc: null, bytesRead: () => 0 } : await openPdf(file, (e) => alert(tr`Não consegui ler o PDF: ${said(e)}. Feche o livro e abra-o de novo.`));
   if (doc && book && book.sizes.length !== doc.numPages) {
@@ -89,7 +91,7 @@ async function openShelved(shelved: Shelved): Promise<Opened> {
     book && book.file.size !== file.size && (doc ? tr`O PDF não é igual ao que o Cotejo leu. As marcas podem estar fora do lugar.` : tr`O EPUB não é igual ao que o Cotejo leu. Os destaques podem sair do lugar no Zotero.`),
     lost > 0 && (lost === 1 ? tr`Você mudou um destaque que não está mais neste pacote. O que você fez continua guardado, mas não aparece.` : tr`Você mudou ${lost} destaques que não estão mais neste pacote. O que você fez continua guardado, mas não aparece.`),
   ].filter(Boolean).join(' ');
-  return { file, doc, count: doc?.numPages ?? book!.contents.length, book, changes, there, requests, said: marks, library: await keptCodes(), shelved, theme: (await setting('theme')) ?? 'white', hideEmpty: !!(await setting('hideEmpty')), remarks: (await setting('remarks')) ?? true, awake: !!(await setting('awake')), share: (await setting('share')) ?? 0.5, bytesRead, warning, ms: performance.now() - start };
+  return { file, doc, count: doc?.numPages ?? book!.contents.length, book, changes, there, requests, said: marks, drawn, library: await keptCodes(), shelved, theme: (await setting('theme')) ?? 'white', hideEmpty: !!(await setting('hideEmpty')), remarks: (await setting('remarks')) ?? true, awake: !!(await setting('awake')), share: (await setting('share')) ?? 0.5, bytesRead, warning, ms: performance.now() - start };
 }
 
 /** How many times in a row a book is opened again by itself without getting there. */
@@ -115,7 +117,7 @@ function App() {
       const o = await openShelved(book);
       setOpened(o);
       // Only a book that did open is opened again by itself, or a broken one would close the way to the others.
-      await updateBook(book.id, { opened: new Date().toISOString(), pages: o.count, ...(o.book?.old && !book.review && { review: reviewOf(o.book) }) }); // the package may have come before the reader kept this
+      await updateBook(book.id, { opened: new Date().toISOString(), pages: o.count, ...(o.book?.old && !book.review && { review: reviewOf(o.book) }), ...(o.book?.adjusted && !book.adjusted && { adjusted: o.book.adjusted }) }); // the package may have come before the reader kept this
       await Promise.all([setSetting('reading', book.id), setSetting('tries', 0)]);
     } catch (e) {
       await setSetting('reading', '').catch(() => {});
@@ -185,6 +187,8 @@ const MAX_PASSAGE = 6000; // characters: that of a citation in Cotejo
 type Step = { marks: { key: string; before: Saved | null; after: Saved | null }[]; what: string; /** The reading note after the highlight that was made went to it. */ brought?: Doc } | { of: Before; after: Before } | { made: number; was: Making | null; now: Making | null } | { edits: string[]; back: Parameters<OnEdit>[2]; past: Step[] }
   /** Some old highlights that stay as they are, or no longer. */
   | { kept: string[]; on: boolean }
+  /** Where the figure of a caption is: how it was said to be, and how it was left. */
+  | { framed: Framed; left: Framed }
   /** A highlight that was there already went to the reading note, which is as it was left. */
   | { noted: Doc };
 /** What the panel shows: the lists of the book, each in its tab, or something else that a button of the bar opens. What is touched goes over any of them. */
@@ -223,7 +227,10 @@ function Reader({ opened, arriving, onClose }: { opened: Opened; /** The highlig
   /** What was said of the old highlights, here and in the other devices, over what the package has of them. */
   const [saidKept, setSaidKept] = useState(opened.said);
   const old = useMemo(() => oldOf(opened.book ?? {}, saidKept), [opened, saidKept]);
-  const book = useMemo(() => opened.book && { ...opened.book, contents: pages, citations, review: old }, [opened, pages, citations, old]);
+  /** The same of the figures: where the user drew them, here and in the other devices. */
+  const [saidFigures, setSaidFigures] = useState(opened.drawn);
+  const figures = useMemo(() => opened.book && withFigures(opened.book, saidFigures), [opened, saidFigures]);
+  const book = useMemo(() => opened.book && { ...opened.book, contents: pages, citations, review: old, figures: figures ?? undefined }, [opened, pages, citations, old, figures]);
   const tags = useMemo(() => [...new Set([...states.values()].flatMap((s) => s.tags))].filter(isCode).sort().join('\n'), [states]);
   const codes = useMemo(() => codesOf({ library: '', version: 0, at: '', hidden: false, ...applied(library.book ?? NO_CODES, library.edits) }, [...library.waiting, ...tags.split('\n')]), [library, tags]);
   /** The box of a code, or of a new one. */
@@ -351,8 +358,22 @@ function Reader({ opened, arriving, onClose }: { opened: Opened; /** The highlig
   if (cropping && touched) setCropping(false);
   /** Not in an EPUB, where Zotero has no areas, nor without a package, which is what says where things are in the file. */
   const mayCrop = !!doc && pages.some((p) => p.layout);
+  /** The passage whose figures are shown: that of the highlight or, without one, of the only citation. */
+  const captioned = useMemo((): { key: string; passage: Range; cited: boolean } | null => {
+    const mark = touched && markIn(touched);
+    const [c, other] = touched?.citations ?? [];
+    const passage = !mayCrop || !touched || touched.making ? null : mark ? rangeOfMark(pages, mark) : c && !other && !c.gone ? passageOf(c) : null;
+    return passage && pages[passage[0][0] - 1]?.layout ? { key: `${mark ? 'h' : 'c'}${passage.flat().join('.')}`, passage, cited: !mark } : null;
+  }, [touched, pages, mayCrop]);
+  const figured = useMemo(() => (captioned && book ? captionedBy(book, captioned.passage, captioned.cited) : null), [book, captioned]);
+  /** Which of those figures is being drawn. After the last one comes another part of it, or the first there will be. It is of one passage: what is opened meanwhile ends it. */
+  const [framingThen, setFraming] = useState<{ of: string; at: number } | null>(null);
+  const framing = framingThen?.of === captioned?.key && !cropping ? framingThen : null;
+  if (framingThen && !framing) setFraming(null);
+  const framed = framing && figured ? figured.shown[framing.at] ?? null : null;
   const reviewing = !!review && markIn(touched) === review.at;
-  const panel = touched && !(reviewing && !review.open) ? 'detail' : alone ? null : side;
+  // On a small screen the panel leaves too little of the page to draw on, and comes back at the end.
+  const panel = framing && phone ? null : touched && !(reviewing && !review.open) ? 'detail' : alone ? null : side;
   const show = (which: Side) => { setSide(side === which ? null : which); setTouched(null); setQueue(null); };
   const showSearch = () => { lists.current.fresh = true; show('search'); };
   /** On a screen that stands, what is written in is at the top, as the keyboard covers the bottom. */
@@ -544,6 +565,16 @@ function Reader({ opened, arriving, onClose }: { opened: Opened; /** The highlig
   const undo = () => {
     const last = past.at(-1)!;
     setTold(null);
+    if ('framed' in last) {
+      const { caption, alone, areas } = last.left;
+      const now = { ...framedNow(book!, caption, !!alone), text: last.left.text };
+      if (JSON.stringify(now.areas) === JSON.stringify(areas)) keepFigure(last.framed).then((done) => { if (done) setPast((past) => past.filter((s) => s !== last)); });
+      else {
+        setPast((past) => past.filter((s) => s !== last));
+        setNotice(tr`Isto mudou depois em outro aparelho, e não dá para desfazer aqui`);
+      }
+      return;
+    }
     if ('edits' in last) { undoCodes(last); return; }
     const noted = 'noted' in last ? last.noted : 'marks' in last ? last.brought : undefined;
     // What was written since stays, and then so does the passage.
@@ -582,6 +613,19 @@ function Reader({ opened, arriving, onClose }: { opened: Opened; /** The highlig
     if (review && last.marks.length === 1) setReturning(last.marks[0].key);
   };
   const about = { book: shelved.id, about: { title: opened.book?.work.title ?? shelved.title, attachment: opened.book?.file.attachment ?? '', size: shelved.pdfSize } };
+  /** The figure of a caption is this from now on. What is seen comes from what was kept. */
+  const keepFigure = async (now: Framed) => {
+    try {
+      const all = await sayFigure(about, opened.book!, now);
+      setSaidFigures(all);
+      setTrouble('');
+      sendSoon();
+      return all;
+    } catch (e) {
+      setTrouble(tr`Não consegui guardar a figura: ${said(e)}. Tente de novo.`);
+      return null;
+    }
+  };
   /** What is seen comes from what was kept. */
   const ask = async (work: (old: Request[]) => Request[]) => {
     try {
@@ -830,7 +874,53 @@ function Reader({ opened, arriving, onClose }: { opened: Opened; /** The highlig
     const place = placeCrop(at.page, box);
     if (place) change(key, { ...states.get(key)!, ...place }, 'adjust');
   };
-  const over: Over = (box, gesture, geometry) => book && (cropping ? <Cropping box={box} holding={gesture} geometry={geometry} onBegin={() => setNotice('')} onCrop={crop} /> : <>
+  /** Shows where one of the figures of what is open is, to be drawn, or the passage, if there is none there yet. */
+  const showFrame = (at: number, from = figured!) => {
+    setCropping(false);
+    setTold(null);
+    setBox(null);
+    setFraming({ of: captioned!.key, at });
+    const figure = from.shown[at]?.crop;
+    const to: Target = figure ? { page: figure.page, offset: null, box: figure.box } : { page: captioned!.passage[0][0], offset: captioned!.passage[0][1] };
+    if (to.page !== page) leave();
+    setTarget(to);
+  };
+  const endFraming = () => {
+    tapped.current = null; // it was on the bar, and what the panel must leave to be seen is the passage
+    setFraming(null);
+  };
+  /** Says where the figure that is being drawn is now, by its caption: that of the figure, of one that was taken off or, without any, the passage itself. */
+  const frame = async (change: (areas: NonNullable<Framed['areas']>, at: number) => Framed['areas']) => {
+    const { shown, leftOut } = figured!;
+    const one = framed ?? shown.at(-1);
+    const caption = one?.caption ?? leftOut ?? captioned!.passage;
+    const alone = one ? !!one.alone : !leftOut;
+    const was = framedNow(book!, caption, alone);
+    if (was.text.length > MAX_PASSAGE) { setNotice(tr`O trecho é grande demais`); return; }
+    const parts = shown.filter((s) => s.crop && s.caption.flat().join() === caption.flat().join());
+    const now: Framed = { ...was, areas: change(parts.map(({ crop }) => ({ page: crop!.page, box: crop!.box })), framed ? parts.indexOf(framed) : parts.length) };
+    const all = await keepFigure(now);
+    if (!all || gone.current) return;
+    setPast((past) => [...past, { framed: was, left: now }]);
+    return captionedBy({ contents: pages, figures: withFigures(opened.book!, all) }, captioned!.passage, captioned!.cited).shown;
+  };
+  const drawFigure = async (num: number, box: Box | null) => {
+    if (!box || Math.min(box[2] - box[0], box[3] - box[1]) < MIN_CROP) { setNotice(box ? tr`A área é pequena demais. Desenhe um retângulo maior.` : tr`Não dá para desenhar nesta página`); return; }
+    const area = { page: num, box: box.map((v) => Math.round(v * 10) / 10) as Box }; // as Cotejo keeps it
+    const shown = await frame((areas, at) => areas.toSpliced(at, 1, area));
+    const at = shown?.findIndex(({ crop }) => crop?.page === num && crop.box.join() === area.box.join()) ?? -1;
+    if (at >= 0) setFraming((f) => f && { ...f, at });
+  };
+  const removeFigure = async () => { if (await frame((areas, at) => areas.toSpliced(at, 1))) setFraming((f) => f && { ...f, at: 0 }); };
+  const automatic = !framing ? [] : framed ? (framed.mine ? automaticOf(opened.book!, framed.caption) : []) : !figured!.shown.length && figured!.leftOut ? automaticOf(opened.book!, figured!.leftOut) : [];
+  const goAutomatic = async () => {
+    const shown = await frame(() => null);
+    if (shown) showFrame(0, { shown, leftOut: null });
+  };
+  const over: Over = (box, gesture, geometry) => book && (framing ? <>
+    <Cropping box={box} holding={gesture} geometry={geometry} onBegin={() => setNotice('')} onCrop={drawFigure} />
+    {framed?.crop && <Corners key={framing.at} framed box={box} holding={gesture} geometry={geometry} crop={framed.crop} onBegin={() => setNotice('')} onReshape={(to) => drawFigure(framed.crop!.page, to)} />}
+  </> : cropping ? <Cropping box={box} holding={gesture} geometry={geometry} onBegin={() => setNotice('')} onCrop={crop} /> : <>
     <Selection box={box} gesture={gesture} geometry={geometry} color={color} selected={selected} onBegin={() => { setTold(null); setRemarked(null); }} onAdjust={adjust} onMark={mark} onCite={cite} onNote={takeToNote} onCard={cardOfPassage}
       onCopy={(range) => copy(textOf(pages, range)).then((done) => setNotice(done ? tr`Trecho copiado` : tr`Não consegui copiar o trecho`))}
       translation={(range, onClose) => <Translation key={range.flat().join()} pages={pages} range={range} epub={epub} onClose={onClose}
@@ -840,7 +930,7 @@ function Reader({ opened, arriving, onClose }: { opened: Opened; /** The highlig
     {remarks && remarked && !touched?.making && <Remark box={box} geometry={geometry} of={remarked} onEdit={comment} />}
   </>);
   // The comments are let go of when something is gone to or opened.
-  useEffect(() => setRemarked(null), [target, touchedThen, cropping]);
+  useEffect(() => setRemarked(null), [target, touchedThen, cropping, !framing]);
   /** What the panel had before a tap, for when another one follows it at once. */
   const had = useRef({ side, tab });
   const second = useRef(null) as NonNullable<ComponentProps<typeof Pages>['second']>;
@@ -860,7 +950,7 @@ function Reader({ opened, arriving, onClose }: { opened: Opened; /** The highlig
     return { citations: about ? [about] : [], note, mark: null };
   }, [touched, beside?.note, citations]);
   const touchedAt = (content: Page | null, x: number, y: number, scale: number) => {
-    if (touched?.making || cropping) return; // a slip of the finger must not lose what was written
+    if (touched?.making || cropping || framing) return; // a slip of the finger must not lose what was written
     had.current = { side, tab };
     setRemarked(null);
     const found = content && touch(book!, content, x, y, 18 / scale);
@@ -979,7 +1069,7 @@ function Reader({ opened, arriving, onClose }: { opened: Opened; /** The highlig
   useEffect(() => {
     gone.current = false;
     const stop = watch((id) => { if (id === shelved.id) reload().catch(() => {}); else if (!id) loadCodes().catch(() => {}); });
-    const deaf = watchRequests((books) => { if (books.includes(shelved.id)) Promise.all([requestsOf(shelved.id), keptOf(shelved.id)]).then(([now, marks]) => { if (!gone.current) { setRequests(now); setSaidKept(marks); } }).catch(() => {}); });
+    const deaf = watchRequests((books) => { if (books.includes(shelved.id)) Promise.all([requestsOf(shelved.id), keptOf(shelved.id), figuresSaid(shelved.id)]).then(([now, marks, drawn]) => { if (!gone.current) { setRequests(now); setSaidKept(marks); setSaidFigures(drawn); } }).catch(() => {}); });
     loadCodes().catch(() => {});
     nowReading(shelved.id);
     exchange().catch(() => {});
@@ -993,11 +1083,12 @@ function Reader({ opened, arriving, onClose }: { opened: Opened; /** The highlig
     const said = (changes: Iterable<Change>) => JSON.stringify([...changes].sort((a, b) => (a.key < b.key ? -1 : 1)));
     const back = async () => {
       if (document.hidden) return;
-      const [now, book, requests, marks] = [await kept(shelved.id), (await allBooks()).find((b) => b.id === shelved.id), await requestsOf(shelved.id), await keptOf(shelved.id)];
+      const [now, book, requests, marks, drawn] = [await kept(shelved.id), (await allBooks()).find((b) => b.id === shelved.id), await requestsOf(shelved.id), await keptOf(shelved.id), await figuresSaid(shelved.id)];
       if (gone.current) return;
       if (said(now.changes) !== said(seen.current.changes.values()) || (book?.zotero?.at ?? '') !== (seen.current.there?.at ?? '')) await reload();
       setRequests((old) => (JSON.stringify(old) === JSON.stringify(requests) ? old : requests));
       setSaidKept((old) => (JSON.stringify(old) === JSON.stringify(marks) ? old : marks));
+      setSaidFigures((old) => (JSON.stringify(old) === JSON.stringify(drawn) ? old : drawn));
       await loadCodes();
     };
     const look = () => { back().catch(() => {}); };
@@ -1052,7 +1143,7 @@ function Reader({ opened, arriving, onClose }: { opened: Opened; /** The highlig
         <div className="relative flex-1 min-w-0 min-h-0 flex" onClickCapture={(e) => { tapped.current = { x: e.clientX, y: e.clientY }; }}>
           {!doc ? <Chapters room={beside ? 0 : phone} second={second} file={opened.file} book={book!} zoom={zoom} target={target} touched={painted} found={side === 'search' || noting ? found : null} start={shelved.place} onPlace={(place) => later({ place })} onZoom={setZoom} onPlaceSeen={(page, from, to) => { setPage(page); setStretch([from, to]); }} onPrinted={setPrinted}
             onDrawn={(n, ms) => { drawn.current.push({ page: n, ms }); }} onTouch={touchedAt} over={over} onRemark={remarks ? onRemark : undefined} />
-          : <Pages line={line} carried={cropping} room={beside ? 0 : phone} second={second} onTwice={twice} doc={doc} book={book} sizes={sizes} zoom={zoom} target={target} touched={painted} found={side === 'search' || noting ? found : null} start={shelved.place} onPlace={(place) => later({ place })} onZoom={setZoom} onPage={setPage}
+          : <Pages line={line} carried={cropping || !!framing} room={beside ? 0 : phone} second={second} onTwice={twice} doc={doc} book={book} sizes={sizes} zoom={zoom} target={target} touched={painted} found={side === 'search' || noting ? found : null} start={shelved.place} onPlace={(place) => later({ place })} onZoom={setZoom} onPage={setPage}
             onSize={(n, s) => setSizes((all) => (all[n - 1].width === s.width && all[n - 1].height === s.height ? all : all.with(n - 1, { ...s, label: '' })))}
             onDrawn={(n, ms) => { drawn.current.push({ page: n, ms }); }}
             onTouch={touchedAt} over={over} onRemark={remarks ? onRemark : undefined} />}
@@ -1061,9 +1152,11 @@ function Reader({ opened, arriving, onClose }: { opened: Opened; /** The highlig
           <div className="absolute inset-x-2 bottom-4 z-20 flex flex-col items-center gap-2 pointer-events-none">
             {(alone || phone > 0 || notice.length > LONG) && notice && <p className="card px-4 py-2 text-sm shadow-xl" role="status">{notice}</p>}
             {cropping && <CropBar onCancel={() => setCropping(false)} />}
-            {toast && !cropping && <Toast key={past.length} said={toast.said} onUndo={undo} onGone={() => setTold(null)}
+            {framing && <FrameBar at={framing.at} of={figured!.shown.length} onNext={() => showFrame((framing.at + 1) % figured!.shown.length)} onMore={() => setFraming({ ...framing, at: figured!.shown.length })}
+              onAutomatic={automatic.length ? goAutomatic : undefined} onRemove={removeFigure} onDone={endFraming} />}
+            {toast && !cropping && !framing && <Toast key={past.length} said={toast.said} onUndo={undo} onGone={() => setTold(null)}
               onCodes={toast.made ? () => { setTold(null); setPicking(toast.made!); } : undefined} onComment={toast.made ? () => comment(toast.made!) : undefined} onNote={toast.noted ? showNote : undefined} />}
-            {review && !cropping && !touched?.making && <ReviewBar left={todo.size} away={!reviewing} done={!todo.has(review.at)}
+            {review && !cropping && !framing && !touched?.making && <ReviewBar left={todo.size} away={!reviewing} done={!todo.has(review.at)}
               onCodes={() => setPicking(review.at)} onEssential={() => { star([review.at], true); onward(true); }} onKeep={async () => { if (await keep([review.at])) onward(true); }}
               onComment={() => { setReview({ ...review, open: true }); comment(review.at); }} onDelete={() => { removeMany([review.at]); onward(true); }}
               onNext={() => onward(false)} onResume={() => (todo.has(review.at) ? goOver(review.at) : onward(true))} onEnd={() => endReview()} />}
@@ -1091,7 +1184,8 @@ function Reader({ opened, arriving, onClose }: { opened: Opened; /** The highlig
                   onGo={go} onChoose={(c, here) => { setTouched({ ...ofCitation(book!, c), ...(here && { mark: touched.mark, under: true }) }); setQueue(null); }}
                   onTurn={(under) => setTouched({ ...touched, under })} onNote={noteBeside} divided={!!beside}
                   close={beside && !side ? tr`← Segunda vista` : alone || !side ? tr`Fechar` : side === 'search' ? tr`← Busca` : tab === 'marks' ? tr`← Destaques` : tab === 'codes' ? tr`← Códigos` : tab === 'notes' ? tr`← Notas` : lists.current.cited.everywhere ? tr`← Citações do livro` : tr`← Citações da página`} onClose={() => { if (reviewing) { setReview({ ...review, open: false }); return; } setTouched(null); setQueue(null); }}
-                  onKeep={(key, on) => keep([key], on)} onNoted={takeToNote} onCard={cardOfMark} />
+                  onKeep={(key, on) => keep([key], on)} onNoted={takeToNote} onCard={cardOfMark}
+                  figure={captioned && <button className="btn !py-2.5 !text-sm" aria-pressed={!!framing} onClick={() => (framing ? endFraming() : showFrame(0))}>{figured!.shown.length ? tr`Ajustar a figura` : tr`Juntar uma figura`}</button>} />
               : panel === 'search' ? <Search book={book!} finder={search} kept={lists} current={found} onGo={(range) => { setFound(range); visit(...range[0]); }} />
               : panel === 'zotero' ? <Zotero book={shelved.id} />
               : panel === 'measures' ? <Measures opened={opened} drawn={drawn.current} onClose={() => setSide(null)} />
@@ -1136,7 +1230,7 @@ const ofCitation = (book: Book, c: Said): Touched => ({ citations: [c], note: bo
 
 type MarkChange = Partial<Pick<Mark, 'kind' | 'color' | 'comment' | 'tags'>> | null;
 
-function MarkForm({ mark, picture, figures, stuck, coding, writing, standing, onKeep, onNoted, onCard, onChange }: { mark: Mark; /** It goes to the reading note. */ onNoted: () => void; /** It is copied as a card for Excalidraw. */ onCard: () => void; /** Whether it is an old one still to go over, or one that was said to stay as it is. */ standing: Standing | 'kept'; onKeep: (on: boolean) => void; /** That of a crop. */ picture: ReactNode; /** Those whose caption it has. */ figures: ReactNode; stuck: Change | undefined; coding: Coding; writing: RefObject<string>; onChange: (change: MarkChange) => void }) {
+function MarkForm({ mark, picture, figures, figure, stuck, coding, writing, standing, onKeep, onNoted, onCard, onChange }: { mark: Mark; /** It goes to the reading note. */ onNoted: () => void; /** It is copied as a card for Excalidraw. */ onCard: () => void; /** Whether it is an old one still to go over, or one that was said to stay as it is. */ standing: Standing | 'kept'; onKeep: (on: boolean) => void; /** That of a crop. */ picture: ReactNode; /** Those whose caption it has. */ figures: ReactNode; /** The button that says where they are. */ figure: ReactNode; stuck: Change | undefined; coding: Coding; writing: RefObject<string>; onChange: (change: MarkChange) => void }) {
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { // each time, as it may be open already
     if (writing.current !== mark.key) return;
@@ -1153,6 +1247,7 @@ function MarkForm({ mark, picture, figures, stuck, coding, writing, standing, on
       <div className="flex flex-wrap gap-2">
         <button className="btn !py-2.5 !text-sm" onClick={onNoted}>{tr`Levar para a nota`}</button>
         <button className="btn !py-2.5 !text-sm" onClick={onCard}>{tr`Copiar como cartão`}</button>
+        {figure}
       </div>
     </section>
   );
@@ -1181,6 +1276,7 @@ function MarkForm({ mark, picture, figures, stuck, coding, writing, standing, on
         {onText(mark) && <button className="btn !py-2.5 !text-sm" onClick={() => onChange({ kind: mark.kind === 'underline' ? 'highlight' : 'underline' })}>{mark.kind === 'underline' ? tr`Trocar por destaque` : tr`Trocar por sublinhado`}</button>}
         <button className="btn !py-2.5 !text-sm" onClick={onNoted}>{tr`Levar para a nota`}</button>
         <button className="btn !py-2.5 !text-sm" onClick={onCard}>{tr`Copiar como cartão`}</button>
+        {figure}
         <button className="btn btn-danger !py-2.5 !text-sm" onClick={() => onChange(null)}>{tr`Excluir`}</button>
       </div>
     </section>
@@ -1201,7 +1297,7 @@ function CropShown({ crops, crop }: { crops: Crops; crop: Crop }) {
 }
 
 const NONE: never[] = [];
-function Detail({ book, file, crops, touched, changes, coding, writing, same: alike, queue, onWish, onResize, onMark, onKeep, onNoted, onCard, onGo, onChoose, onTurn, onNote, divided, close, onClose }: { /** To the highlight, or to what is under it. */ onTurn: (under: boolean) => void; /** Shows the note in the second view. */ onNote: (note: Note) => void; divided: boolean; /** What the button that lets go of it says. */ close: string; same: number; queue: { at: number; of: number; onStep: (by: number) => void } | null; onWish: (c: Said, want: Wish | null, everywhere: boolean) => void; onResize: (c: Said, range: null) => void; book: Book; /** An EPUB has the pictures. */ file: Blob; /** None in an EPUB. */ crops: Crops | null; touched: Touched; changes: Map<string, Change>; coding: Coding; /** The highlight whose comment takes the focus. */ writing: RefObject<string>; onMark: (key: string, change: MarkChange) => void; onKeep: (key: string, on: boolean) => void; onNoted: (key: string) => void; onCard: (key: string) => void; onGo: (page: number, offset: number | null) => void; onChoose: (c: Said, /** It is one of those that were touched. */ here: boolean) => void; onClose: () => void }) {
+function Detail({ book, file, crops, figure, touched, changes, coding, writing, same: alike, queue, onWish, onResize, onMark, onKeep, onNoted, onCard, onGo, onChoose, onTurn, onNote, divided, close, onClose }: { /** To the highlight, or to what is under it. */ onTurn: (under: boolean) => void; /** Shows the note in the second view. */ onNote: (note: Note) => void; divided: boolean; /** What the button that lets go of it says. */ close: string; same: number; queue: { at: number; of: number; onStep: (by: number) => void } | null; onWish: (c: Said, want: Wish | null, everywhere: boolean) => void; onResize: (c: Said, range: null) => void; book: Book; /** An EPUB has the pictures. */ file: Blob; /** None in an EPUB. */ crops: Crops | null; /** The button that says where the figure of what is dealt with is. */ figure: ReactNode; touched: Touched; changes: Map<string, Change>; coding: Coding; /** The highlight whose comment takes the focus. */ writing: RefObject<string>; onMark: (key: string, change: MarkChange) => void; onKeep: (key: string, on: boolean) => void; onNoted: (key: string) => void; onCard: (key: string) => void; onGo: (page: number, offset: number | null) => void; onChoose: (c: Said, /** It is one of those that were touched. */ here: boolean) => void; onClose: () => void }) {
   const { citations, note, mark: markKey } = touched;
   const [both, marked] = [hasBoth(touched), markIn(touched) !== null];
   const mark = markKey === null ? null : findMark(book.contents, markKey);
@@ -1235,7 +1331,7 @@ function Detail({ book, file, crops, touched, changes, coding, writing, same: al
       </div>
       {/* What is not seen stays as it is, also what was being written in it. */}
       {markKey !== null && <div hidden={!marked}>
-        {mark ? <MarkForm key={mark.key} mark={mark} picture={crop && <CropShown key={[crop.page, ...crop.box].join('|')} crops={crops!} crop={crop} />} figures={<CaptionedFigures key={mark.key} book={book} file={file} crops={crops} passage={rangeOfMark(book.contents, mark.key)} />} stuck={change && isStuck(change) ? change : undefined} coding={coding} writing={writing} onChange={(what) => onMark(mark.key, what)}
+        {mark ? <MarkForm key={mark.key} mark={mark} picture={crop && <CropShown key={[crop.page, ...crop.box].join('|')} crops={crops!} crop={crop} />} figures={<CaptionedFigures key={mark.key} book={book} file={file} crops={crops} passage={rangeOfMark(book.contents, mark.key)} />} figure={marked && figure} stuck={change && isStuck(change) ? change : undefined} coding={coding} writing={writing} onChange={(what) => onMark(mark.key, what)}
             standing={book.review?.kept.has(mark.key) ? 'kept' : standing(mark, book.review ?? null)} onKeep={(on) => onKeep(mark.key, on)} onNoted={() => onNoted(mark.key)} onCard={() => onCard(mark.key)} />
           : <p className="text-sm text-muted">{tr`Destaque excluído.`}</p>}
       </div>}
@@ -1265,6 +1361,7 @@ function Detail({ book, file, crops, touched, changes, coding, writing, same: al
           <div className="flex flex-wrap gap-2 mt-2 [&_.btn]:!py-2 [&_.btn]:!text-sm">
             {passage && !from?.guessed && <button className="btn" onClick={() => onGo(...passage[0])}>{tr`Ver o trecho`}</button>}
             {one.resized && <button className="btn" onClick={() => onResize(one, null)}>{tr`Voltar ao trecho de antes`}</button>}
+            {!marked && figure}
           </div>
         </section>
       )}

@@ -13,6 +13,7 @@ If the user chose the day when the new readings began (`services/reviewing.py` t
 those were said to stay as they are, `kept`, for the tablet to go over the rest. What Zotero has says the rest of it: a code, a comment, the star.
 
 It also says where the figures are and which caption is of each (`captions.py`): only Cotejo can find them, and the tablet draws them from the PDF.
+With those come the ones that the user replaced, and when each caption was last spoken of, as they may be adjusted there too.
 
 An EPUB is text, and has no words with boxes: its pages, each a file of the book, say how the text is formatted, what gives the places of
 Zotero (`addresses.py`), how the book wants it to look (`looks.py`) and where the pictures are in the file, with their captions (`pictures.py`).
@@ -125,7 +126,7 @@ def bundle(conn: sqlite3.Connection, work_id: int) -> Dict[str, Any]:
                 on_page.setdefault(page.num, []).append({**about, **place})
 
     seen = looks.of(file, pages) if epub else {}
-    figures = [] if epub else captions.of(conn, doc, file, pages)
+    figures = {} if epub else captions.of(conn, doc, file, pages)
 
     def shown(p: Any) -> Dict[str, Any]:
         if epub:
@@ -155,7 +156,7 @@ def bundle(conn: sqlite3.Connection, work_id: int) -> Dict[str, Any]:
         ],
         "library": library(conn, work_id),
         "answered": answered(conn, work_id),
-        **({"figures": figures} if figures else {}),
+        **figures,
         **reviewed(conn, marks),
     }
 

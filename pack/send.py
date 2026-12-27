@@ -78,12 +78,14 @@ def _asked(said: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
             requests[r["id"]] = r
     if not said:
         return None
-    # What was said of the old highlights is apart: of the same one, the last word counts.
-    kept: Dict[str, Dict[str, Any]] = {}
-    for k in (k for s in said for k in s.get("kept", ())):
-        if k["key"] not in kept or k["at"] > kept[k["key"]]["at"]:
-            kept[k["key"]] = k
-    return {"format": FORMAT, "at": max(s["at"] for s in said), "requests": list(requests.values()), **({"kept": list(kept.values())} if kept else {})}
+    # What was said of the old highlights and of the figures is apart: of the same one, the last word counts.
+    last: Dict[str, Dict[Any, Dict[str, Any]]] = {"kept": {}, "figures": {}}
+    for name, some in last.items():
+        for k in (k for s in said for k in s.get(name, ())):
+            key = k["key"] if name == "kept" else (k["book"], json.dumps(k["caption"]), k["text"])
+            if key not in some or k["at"] > some[key]["at"]:
+                some[key] = k
+    return {"format": FORMAT, "at": max(s["at"] for s in said), "requests": list(requests.values()), **{name: list(some.values()) for name, some in last.items() if some}}
 
 
 class Shelf:

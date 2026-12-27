@@ -1,7 +1,7 @@
 import { tr } from './lang';
 import type { Look, Citation, Note, OutlineEntry, PageContent } from './types';
 import type { Addresses } from './address';
-import type { Figure } from './figures';
+import type { Figure, PackedFigures } from './figures';
 import { keyed } from './marks';
 import type { Old, Packed } from './old';
 import type { Picture } from './pictures';
@@ -55,6 +55,9 @@ interface Bundle {
   kept?: Packed['kept'];
   /** Those of a PDF, with their captions. Not in the first packages, nor when there are none. An EPUB has them in `pictures`. */
   figures?: Figure[];
+  /** To adjust them: see `PackedFigures`. */
+  replaced?: PackedFigures['replaced'];
+  adjusted?: PackedFigures['adjusted'];
 }
 
 export interface Book extends Omit<Bundle, 'pages' | 'citations'> {

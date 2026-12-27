@@ -289,6 +289,19 @@ class TestDevices(KoofrCase):
             highlights.review_as_said(conn, said["kept"])
             self.assertEqual([reviewing.get(conn, f"OLDMARK{n}")[1] for n in (1, 2)], [0, 1])
 
+    def test_what_is_said_of_the_figures_goes_with_the_rest(self):
+        def drawn(name, minute, *said):
+            about = {"title": "O palco", "attachment": "", "size": 5}
+            marks = [{"book": "x", "about": about, "caption": [[1, at], [1, at + 8]], "text": "Figura 1", "areas": areas, "at": f"2026-03-01T{when}:00.000Z"} for at, areas, when in said]
+            Fake.files[name] = json.dumps({"format": 1, "at": f"2026-03-01T10:{minute:02}:00Z", "requests": [], "figures": marks}).encode()
+
+        self.asked("pedidos-0000000c.json", 1)  # of a reader that does not know of them
+        self.assertNotIn("figures", self.look()["requests"])
+        drawn("pedidos-0000000a.json", 2, (0, [{"page": 1, "box": [1, 2, 30, 40]}], "10:00"), (50, None, "12:00"))
+        drawn("pedidos-0000000f.json", 3, (0, [], "11:00"), (50, [], "11:00"))
+        said = tablet_requests.understood(self.look()["requests"])
+        self.assertEqual([(f["caption"][0][1], f["areas"]) for f in said["figures"]], [(0, []), (50, None)])
+
     def test_two_that_agree_are_done_once(self):
         both = [self.ask("confirm", "Ana Prado"), self.ask("confirm", "Ana Prado")]
         for name, request in zip(("pedidos-0000000a.json", "pedidos-0000000f.json"), both):

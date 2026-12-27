@@ -166,11 +166,13 @@ export function Cropping({ box, holding, geometry, onBegin, onCrop }: {
 }
 
 /** The handles of a crop that was touched, one at each corner and out of it, so that what it covers is seen. Only they move it: in the middle a finger scrolls. */
-export function Corners({ box, holding, geometry, crop, onBegin, onReshape }: {
+export function Corners({ box, holding, geometry, crop, framed = false, onBegin, onReshape }: {
   box: RefObject<HTMLDivElement | null>;
   holding: RefObject<Holding | null>;
   geometry: Geometry;
   crop: Crop;
+  /** Its outline is shown also while nobody drags it, as that of a figure, which has no frame on the page. */
+  framed?: boolean;
   onBegin: () => void;
   onReshape: (box: Box) => void;
 }) {
@@ -191,7 +193,7 @@ export function Corners({ box, holding, geometry, crop, onBegin, onReshape }: {
   };
   return (
     <>
-      {shown && <Outline style={{ left, top, width, height }} />}
+      {(shown || framed) && <Outline style={{ left, top, width, height }} />}
       {(Object.keys(CORNERS) as Corner[]).map((name) => {
         const [x, y] = CORNERS[name];
         const at = { left: x ? left + width : left - HANDLE, top: y === 3 ? top + height : top - HANDLE };
@@ -205,6 +207,32 @@ export function Corners({ box, holding, geometry, crop, onBegin, onReshape }: {
         );
       })}
     </>
+  );
+}
+
+/** What may be done to the figure of a caption while it is drawn, at the foot of the pages. Each button is there only when it does something. */
+export function FrameBar({ at, of, onNext, onMore, onAutomatic, onRemove, onDone }: {
+  /** Which of the figures it is, from 0. After the last one, it is another part of it, or the first that there will be. */
+  at: number;
+  of: number;
+  onNext: () => void; onMore: () => void;
+  /** Back to what Cotejo finds, if there is that and it is not what is there. */
+  onAutomatic?: () => void;
+  onRemove: () => void; onDone: () => void;
+}) {
+  const palm = useRef(false);
+  const shown = at < of;
+  return (
+    // The hand that holds the pen rests about here, and says nothing.
+    <div data-framebar role="group" aria-label={tr`Figura do trecho`} className="card max-w-full p-1.5 flex flex-wrap items-center justify-center gap-1.5 shadow-xl select-none [&_.btn]:pointer-events-auto [&_.btn]:h-11 [&_.btn]:!px-3.5 small:[&_.btn]:!px-2.5 [&_.btn]:!text-sm"
+      onPointerDownCapture={(e) => { palm.current = isPalm(e); }} onClickCapture={(e) => { if (palm.current) e.stopPropagation(); }}>
+      <p className="px-2 text-sm small:text-xs small:portrait:w-full small:portrait:text-center" role="status">{shown ? tr`Arraste os cantos, ou desenhe a figura de novo.` : of ? tr`Arraste para desenhar a outra parte.` : tr`Arraste para desenhar a figura.`}</p>
+      {shown && of > 1 && <button className="btn" onClick={onNext}>{tr`Seguinte (${at + 1} de ${of})`}</button>}
+      {shown && <button className="btn" onClick={onMore}>{tr`Juntar outra parte`}</button>}
+      {onAutomatic && <button className="btn" onClick={onAutomatic}>{tr`Usar a automática`}</button>}
+      {shown && <button className="btn" onClick={onRemove}>{of > 1 ? tr`Tirar esta` : tr`Tirar a figura`}</button>}
+      <button className="btn btn-primary" onClick={onDone}>{tr`Pronto`}</button>
+    </div>
   );
 }
 

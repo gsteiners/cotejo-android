@@ -1,5 +1,6 @@
 // What the tablet keeps. The names are of this program alone: other apps at the same address share the storage of the browser.
 import type { Codebook } from './codes';
+import { FigureMark, Framed, PackedFigures, framing, joinedFigures } from './figures';
 import { Edit, Move, NewEdit, hasUnder, movedChange, movedState, movesOf } from './edits';
 import type { Koofr } from './koofr';
 import { tr } from './lang';
@@ -44,6 +45,8 @@ export interface Shelved {
   answered?: string[];
   /** What the package has of the old highlights, and which of those had something done to them that says that they were gone over. Missing if it does not tell them apart, or came before the reader kept this. */
   review?: Packed & { over: string[] };
+  /** What the package answered of the figures: see `PackedFigures`. */
+  adjusted?: PackedFigures['adjusted'];
   /** When Zotero was last asked about this book: in whose library, and the version it had then. `missing` is that the PDF is not there. */
   zotero?: { library: string; version: number; at: string; missing?: boolean };
 }
@@ -53,7 +56,7 @@ export interface Account { key: string; user: string; name: string; writes: bool
 
 let opening: Promise<IDBDatabase> | undefined;
 const database = () => opening ??= new Promise<IDBDatabase>((resolve, reject) => {
-  const request = indexedDB.open(NAME, 5);
+  const request = indexedDB.open(NAME, 6);
   // A new version of the program only adds here: what is there may not have been sent to Zotero yet.
   request.onupgradeneeded = ({ oldVersion }) => {
     if (oldVersion < 1) {
@@ -68,6 +71,7 @@ const database = () => opening ??= new Promise<IDBDatabase>((resolve, reject) =>
       request.result.createObjectStore('notes', { keyPath: 'book' });
       request.result.createObjectStore('written', { keyPath: 'book' });
     }
+    if (oldVersion < 6) request.result.createObjectStore('figures', { keyPath: ['book', 'key'] });
   };
   request.onsuccess = () => {
     request.result.onversionchange = () => { request.result.close(); opening = undefined; };
@@ -76,7 +80,7 @@ const database = () => opening ??= new Promise<IDBDatabase>((resolve, reject) =>
   request.onerror = () => { opening = undefined; reject(request.error); };
 });
 
-type Store = 'books' | 'changes' | 'settings' | 'zotero' | 'requests' | 'kept' | 'notes' | 'written';
+type Store = 'books' | 'changes' | 'settings' | 'zotero' | 'requests' | 'kept' | 'figures' | 'notes' | 'written';
 async function read<T>(store: Store, what: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   const request = what((await database()).transaction(store).objectStore(store));
   return new Promise((resolve, reject) => { request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
@@ -362,11 +366,13 @@ export async function takeRequests(theirs: Request[]): Promise<string[]> {
 export const allKept = () => read<KeptMark[]>('kept', (s) => s.getAll());
 export const keptOf = (book: string) => read<KeptMark[]>('kept', (s) => s.getAll(ofBook(book)));
 /** Changes what is kept of a book, as it is at that moment, and gives it as it was left. */
-async function changeKept(book: string, work: (old: KeptMark[]) => KeptMark[]): Promise<KeptMark[]> {
-  const change = (await database()).transaction('kept', 'readwrite', { durability: 'strict' });
+const changeKept = (book: string, work: (old: KeptMark[]) => KeptMark[]) => changeSaid('kept', book, work);
+/** The same of the figures, which are kept in the same way. */
+async function changeSaid<T extends { book: string; key: string }>(where: 'kept' | 'figures', book: string, work: (old: T[]) => T[]): Promise<T[]> {
+  const change = (await database()).transaction(where, 'readwrite', { durability: 'strict' });
   const end = ended(change);
-  const store = change.objectStore('kept');
-  const old = await got<KeptMark[]>(store.getAll(ofBook(book)));
+  const store = change.objectStore(where);
+  const old = await got<T[]>(store.getAll(ofBook(book)));
   const next = work(old);
   old.filter((m) => !next.some((n) => n.key === m.key)).forEach((m) => store.delete([book, m.key]));
   next.filter((n) => !old.includes(n)).forEach((n) => store.put(n));
@@ -388,6 +394,27 @@ export async function takeKept(theirs: KeptMark[]): Promise<string[]> {
     if (!said.length) continue;
     let before: KeptMark[] = [];
     const now = await changeKept(id, (old) => joinedKept(before = old, said, review));
+    if (now.length !== before.length || now.some((m) => !before.includes(m))) changed.push(id);
+  }
+  return changed;
+}
+
+/** Where the user drew the figures of the PDFs, by their captions, while no package has it. */
+export const allFigures = () => read<FigureMark[]>('figures', (s) => s.getAll());
+export const figuresSaid = (book: string) => read<FigureMark[]>('figures', (s) => s.getAll(ofBook(book)));
+export const sayFigure = (about: Pick<FigureMark, 'book' | 'about'>, packed: PackedFigures, now: Framed) => changeSaid<FigureMark>('figures', about.book, (old) => {
+  const mark = framing(old, packed, about, now);
+  return [...old.filter((m) => m.key !== mark.key), mark];
+});
+export const forgetFigures = (book: string, packed: Parameters<typeof joinedFigures>[2]) => changeSaid<FigureMark>('figures', book, (old) => joinedFigures(old, [], packed));
+/** As `takeKept`. */
+export async function takeFigures(theirs: FigureMark[]): Promise<string[]> {
+  const changed: string[] = [];
+  for (const { id, adjusted } of await allBooks()) {
+    const said = theirs.filter((m) => m.book === id);
+    if (!said.length) continue;
+    let before: FigureMark[] = [];
+    const now = await changeSaid<FigureMark>('figures', id, (old) => joinedFigures(before = old, said, { adjusted }));
     if (now.length !== before.length || now.some((m) => !before.includes(m))) changed.push(id);
   }
   return changed;
@@ -548,13 +575,13 @@ export async function idOf(pdf: File): Promise<string> {
 
 // --------------------------------------------------------------------------- safety copy
 
-interface Copy { program: typeof NAME; format: 1; at: string; books: Pick<Shelved, 'id' | 'title' | 'authors' | 'year' | 'pdfSize'>[]; changes: Change[]; requests?: Request[]; kept?: KeptMark[]; edits?: Edit[]; notes?: Written[] }
+interface Copy { program: typeof NAME; format: 1; at: string; books: Pick<Shelved, 'id' | 'title' | 'authors' | 'year' | 'pdfSize'>[]; changes: Change[]; requests?: Request[]; kept?: KeptMark[]; figures?: FigureMark[]; edits?: Edit[]; notes?: Written[] }
 
 /** Cotejo reads the requests of this same file, for who does not use Koofr. */
 export async function safetyCopy(): Promise<File> {
   const at = new Date().toISOString();
   const books = (await allBooks()).map(({ id, title, authors, year, pdfSize }) => ({ id, title, authors, year, pdfSize }));
-  const copy: Copy = { program: NAME, format: 1, at, books, changes: await allChanges(), requests: await leaving(), kept: (await allKept()).filter((m) => !m.theirs), edits: await setting('edits'), notes: await allWritten() };
+  const copy: Copy = { program: NAME, format: 1, at, books, changes: await allChanges(), requests: await leaving(), kept: (await allKept()).filter((m) => !m.theirs), figures: (await allFigures()).filter((m) => !m.theirs), edits: await setting('edits'), notes: await allWritten() };
   return new File([JSON.stringify(copy)], tr`cópia do leitor ${at.slice(0, 16).replace('T', ' ').replace(':', 'h')}.json`, { type: 'application/json' });
 }
 
@@ -576,6 +603,9 @@ export async function restore(file: File): Promise<number> {
   const said = new Map((await allKept()).map((m) => [`${m.book}/${m.key}`, m.at]));
   const marks = (copy.kept ?? []).filter((m) => (said.get(`${m.book}/${m.key}`) ?? '') < m.at);
   await write('kept', (s) => marks.forEach((m) => s.put(m)));
+  const drawn = new Map((await allFigures()).map((m) => [`${m.book}/${m.key}`, m.at]));
+  const figures = (copy.figures ?? []).filter((m) => (drawn.get(`${m.book}/${m.key}`) ?? '') < m.at);
+  await write('figures', (s) => figures.forEach((m) => s.put(m)));
   // The same with the codes. What Zotero already had when the copy was made is not in it.
   const edits = (await setting('edits'))?.length ? [] : copy.edits ?? [];
   if (edits.length) await setSetting('edits', edits);
@@ -583,5 +613,5 @@ export async function restore(file: File): Promise<number> {
   const writtenHere = new Set((await allWritten()).map((w) => w.book));
   const notes = (copy.notes ?? []).filter((w) => !writtenHere.has(w.book));
   await write('written', (s) => notes.forEach((w) => s.put(w)));
-  return newer.length + requests.filter((r) => !r.withdrawn).length + marks.length + edits.length + notes.length;
+  return newer.length + requests.filter((r) => !r.withdrawn).length + marks.length + figures.length + edits.length + notes.length;
 }
