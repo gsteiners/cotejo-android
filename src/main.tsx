@@ -25,6 +25,7 @@ import { exchange, sendSoon, startAsking, watchRequests } from './koofr';
 import { Before, Cited as CitedWork, Making, Name, Passage, Request, Said, Wish, backTo, changedSince, citedOf, doubtful, make, makingOf, namesOf, noteOf, sameCited, wish, wishes, withRequests } from './requests';
 import { Library, said } from './Library';
 import { MarkLink, holding, linkIn } from './links';
+import { giveWay, takeOver } from './tabs';
 import { MOST, asCopied, cardOf, draw as drawCards, saysSomething, withPicture } from './cards';
 import { Cited, CitedList, Kept, MarkList, SOME, Search, nothingAsked } from './Lists';
 import { Box, COLORS, Crop, Kind, completed, cropAt, cropOf, findMark, isCrop, lostFrom, newKey, newMark, onText, placesOf, printedAt, rangeOfMark, statesOf, textOf, withChanges, withMoves, withZotero } from './marks';
@@ -145,8 +146,11 @@ function App() {
     startAsking();
     const asked = () => { follow().catch(() => setWait(false)); };
     addEventListener('hashchange', asked);
-    if (linkIn(location.hash)) asked();
-    else (async () => {
+    giveWay();
+    if (linkIn(location.hash)) {
+      takeOver(); // now, so that there are not two books in the memory of the tablet
+      asked();
+    } else (async () => {
       const id = await setting('reading');
       const book = id && (await allBooks()).find((b) => b.id === id);
       if (!book) return setWait(false);

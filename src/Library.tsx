@@ -320,7 +320,7 @@ export function Library({ problem, update, wanted, onGiveUp, onOpen }: { problem
         </div>
       </header>
       {update && <p className="card p-3 flex items-center gap-3 text-sm"><span className="flex-1">{tr`Há uma versão nova do leitor. Seus livros e destaques ficam como estão.`}</span><button className="btn" disabled={!!busy} onClick={update}>{tr`Atualizar`}</button></p>}
-      {busy && <p className="card p-3 text-sm" role="status">{busy} {tr`Não feche o leitor.`}</p>}
+      {busy && <p className="card p-3 text-sm" role="status" data-working>{busy} {tr`Não feche o leitor.`}</p>}
       {said_.map((s, i) => <p key={i} className="card p-3 text-sm break-words" role="alert">{s}</p>)}
       {wanted && shelf && <Sought link={wanted} koofr={koofr} busy={!!busy} onDownload={(from, book) => bring(from, [book])} onSettings={() => setSettings(true)} onGiveUp={onGiveUp} />}
       {shelf && !shelf.books.length && !busy && (

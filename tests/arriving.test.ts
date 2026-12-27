@@ -124,6 +124,45 @@ test('a book that is not here is said, and comes from Koofr to be opened at the 
   fine();
 });
 
+/** The tabs of the reader, the one of the tests among them. */
+const tabs = async () => (await b.send('Target.getTargets')).targetInfos.filter((t: { type: string; url: string }) => t.type === 'page' && t.url.startsWith(address())).map((t: { targetId: string }) => t.targetId) as string[];
+const follow = async (to: string) => (await b.send('Target.createTarget', { url: to })).targetId as string;
+
+test('each link opens a tab, and those of the links before it close', async () => {
+  await another();
+  await press('Um palco');
+  await settled();
+  const [own] = await tabs();
+  await b.run('void (window.close = () => { window.asked = (window.asked ?? 0) + 1; })'); // so that this one is not lost, whatever the browser does
+  const [asked, clear] = [() => b.run<number>('window.asked ?? 0'), () => b.run('void (window.asked = 0)')];
+  const first = await follow(link('MARK0002'));
+  await b.until('this one to be asked', asked);
+  expect(await b.run('document.hidden')).toBe(true);
+  await b.until('the first', async () => (await tabs()).includes(first));
+  const second = await follow(link('MARK0003', 'PALCO222', 2));
+  await b.until('the first to close', async () => !(await tabs()).includes(first), 15000);
+  expect((await tabs()).sort()).toEqual([own, second].sort());
+
+  // What is being written is not lost, nor is a tab that is seen taken from the user.
+  await wait(1500); // the second asked this one too
+  await clear();
+  await b.run('void document.body.append(document.createElement("form"))');
+  const third = await follow(link('MARK0002'));
+  await b.until('the second to close', async () => !(await tabs()).includes(second), 15000);
+  expect(await asked()).toBe(0);
+  await b.run('void document.querySelector("body > form").remove()');
+  // One said long ago, which a tab that was frozen hears when the user comes back to it.
+  await b.run('new Promise((r) => { const c = new BroadcastChannel("stacks-leitor-abas"); c.postMessage(Date.now() - 60000); c.close(); setTimeout(r, 100); })');
+  await b.send('Target.activateTarget', { targetId: own });
+  await b.until('this one to be seen', () => b.run('!document.hidden'));
+  await b.run('(() => { const c = new BroadcastChannel("stacks-leitor-abas"); c.postMessage(Date.now()); c.close(); })()');
+  await wait(1500);
+  expect(await asked()).toBe(0);
+  expect(await tabs()).toEqual([own]); // the third is hidden now, and gave way
+  expect(third).not.toBe(own);
+  fine();
+});
+
 test('what another window changed is seen when one comes back to this one, and is not undone here', async () => {
   await another();
   await press('Um palco');

@@ -88,6 +88,8 @@ async function write(store: Store, what: (s: IDBObjectStore) => void): Promise<v
   return ended(change);
 }
 const ended = (change: IDBTransaction) => new Promise<void>((resolve, reject) => { change.oncomplete = () => resolve(); change.onabort = change.onerror = () => reject(change.error); });
+/** When all that this page began to write is on the disk: a change waits for those before it in the same place. */
+export const flushed = async () => { const db = await database(); await ended(db.transaction([...db.objectStoreNames], 'readwrite')); };
 const got = <T>(request: IDBRequest<T>) => new Promise<T>((resolve, reject) => { request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
 
 export const allBooks = () => read<Shelved[]>('books', (s) => s.getAll());
