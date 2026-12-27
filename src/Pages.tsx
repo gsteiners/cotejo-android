@@ -5,6 +5,7 @@ import { Covers } from './Covers';
 import { tr } from './lang';
 import { Line } from './line';
 import { Closer, MARGIN, Scroller, Spot, Tap } from './Scroller';
+import { Remarked, Remarks } from './Remarks';
 import type { Geometry, Gesture } from './Selection';
 import { Range, wordAt } from './text';
 import type { Box } from './marks';
@@ -30,7 +31,7 @@ const fitting = (wide: number, part: number) => Math.min(LARGEST, Math.max(SMALL
 export type Over = (box: RefObject<HTMLDivElement | null>, gesture: RefObject<Gesture | null>, geometry: Geometry) => ReactNode;
 
 /** The pages of a PDF, one under the other. */
-export function Pages({ doc, book, sizes, zoom, target, touched, found, start, onPlace, onZoom, onSize, onPage, onTouch, onTwice, second, room, carried, onDrawn, over, line: given, lead }: {
+export function Pages({ doc, book, sizes, zoom, target, touched, found, start, onPlace, onZoom, onSize, onPage, onTouch, onTwice, second, room, carried, onDrawn, over, line: given, lead, onRemark }: {
   doc: PDFDocumentProxy;
   book: Book | null;
   sizes: Size[];
@@ -59,6 +60,8 @@ export function Pages({ doc, book, sizes, zoom, target, touched, found, start, o
   line?: Line;
   /** How many pixels are over what was gone to; without it, a third of the screen. */
   lead?: number;
+  /** A sign of comments was touched; without it, there are none. */
+  onRemark?: (of: Remarked) => void;
 }) {
   const [view, setView] = useState({ width: 0, height: 0 });
   const [own] = useState(() => new Line());
@@ -102,14 +105,14 @@ export function Pages({ doc, book, sizes, zoom, target, touched, found, start, o
   return (
     <Scroller room={room} carried={carried} second={second} onTwice={closer} acrossOf={acrossOf} view={view} onView={setView} width={width} tops={tops} total={total} zoom={zoom} target={target} topOf={topOf} start={start} onPlace={onPlace} onZoom={onZoom} onSheet={(i) => { line.turn(); onPage(i + 1); }}
       onTap={(i, x, y) => onTouch(book?.contents[i] ?? null, x / scaleOf(i), y / scaleOf(i), scaleOf(i))} onBeside={() => onTouch(null, 0, 0, 1)}
-      sheet={(i, onScreen, after) => <Sheet key={i} line={line} after={after} doc={doc} num={i + 1} size={sizes[i]} content={book?.contents[i]} book={book} width={width} top={tops[i]} onScreen={onScreen} touched={touched} found={found?.[0][0] === i + 1 ? found : null} onSize={onSize} onDrawn={onDrawn} />}
+      sheet={(i, onScreen, after) => <Sheet key={i} line={line} after={after} doc={doc} num={i + 1} size={sizes[i]} content={book?.contents[i]} book={book} width={width} top={tops[i]} onScreen={onScreen} touched={touched} found={found?.[0][0] === i + 1 ? found : null} onSize={onSize} onDrawn={onDrawn} slim={width > view.width} onRemark={onRemark} />}
       over={(box, gesture, left, sheetAt) => over(box, gesture, { left, tops, view, sheetAt, scaleOf, sheetOf: ([page]) => page - 1, pageOf: (i) => book!.contents[i], most: 1 })} />
   );
 }
 
-function Sheet({ line, after, doc, num, size, content, book, width, top, onScreen, touched, found, onSize, onDrawn }: {
+function Sheet({ line, after, doc, num, size, content, book, width, top, onScreen, touched, found, onSize, onDrawn, slim, onRemark }: {
   line: Line; after: number; doc: PDFDocumentProxy; num: number; size: Size; content?: Page; book: Book | null; width: number; top: number; onScreen: boolean; touched: Touched | null; found: Range | null;
-  onSize: (page: number, size: { width: number; height: number }) => void; onDrawn: (page: number, ms: number) => void;
+  onSize: (page: number, size: { width: number; height: number }) => void; onDrawn: (page: number, ms: number) => void; slim: boolean; onRemark?: (of: Remarked) => void;
 }) {
   const paper = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState('');
@@ -141,6 +144,7 @@ function Sheet({ line, after, doc, num, size, content, book, width, top, onScree
       <div ref={paper} className="drawn w-full h-full" />
       {failed && <p className="absolute inset-0 p-6">{tr`Não consegui desenhar esta página: ${failed}`}</p>}
       {content && <Covers content={content} book={book!} scale={scale} touched={touched} found={found} />}
+      {content && onRemark && <Remarks content={content} book={book!} sheet={num - 1} scale={scale} height={size.height * scale} slim={slim} onOpen={onRemark} />}
     </div>
   );
 }

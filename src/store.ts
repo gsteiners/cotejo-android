@@ -116,11 +116,13 @@ async function together<T>(work: (changes: IDBObjectStore, zotero: IDBObjectStor
 }
 const put = (changes: IDBObjectStore, book: string, key: string, change: Change | undefined) => { if (change) changes.put(change); else changes.delete([book, key]); };
 
-/** Leaves a highlight as the user wants it. `was` is how the page had it before anything was done here: what Zotero is known to have wins over it. */
-export const keepMark = (about: { book: string; key: string; was: Saved | null; trashed: boolean }, now: Saved | null) => together(async (changes, zotero, moves) => {
-  const id = [about.book, about.key];
-  const [old, there] = [await got<Change | undefined>(changes.get(id)), await got<There | undefined>(zotero.get(id))];
-  put(changes, about.book, about.key, nextChange(old, there ? { ...about, was: there.trashed ? null : movedState(there.state, moves), trashed: there.trashed } : about, now));
+/** Leaves some highlights as the user wants them, all of them or none. `was` is how the page had it before anything was done here: what Zotero is known to have wins over it. */
+export const keepMarks = (marks: { about: { book: string; key: string; was: Saved | null; trashed: boolean }; now: Saved | null }[]) => together(async (changes, zotero, moves) => {
+  for (const { about, now } of marks) {
+    const id = [about.book, about.key];
+    const [old, there] = [await got<Change | undefined>(changes.get(id)), await got<There | undefined>(zotero.get(id))];
+    put(changes, about.book, about.key, nextChange(old, there ? { ...about, was: there.trashed ? null : movedState(there.state, moves), trashed: there.trashed } : about, now));
+  }
 });
 
 /** Changes that now have what Zotero needs, by the key they had. */
@@ -343,8 +345,8 @@ export async function takeRequests(theirs: Request[]): Promise<string[]> {
   return changed;
 }
 
-/** `reading` is the book that is open, `copied` when the last safety copy was made, `recent` the keys of the last codes used, `told` the last list of books that went to Koofr, `asked` the last requests, `device` which one of the user's devices this is, `theme` the paper that books are read on, `order` that of the books in the library, `edits` what was done to the codes and Zotero does not have, `awake` whether the screen stays on while a book is open, `share` how much of the screen the second view has, and `hideEmpty` whether the tree of the codes shows only those the book has. */
-interface Settings { reading: string; copied: string; account: Account; codebook: Codebook; edits: Edit[]; hideEmpty: boolean; recent: string[]; koofr: Koofr; told: string; asked: string; device: Device; theme: Theme; awake: boolean; share: number; order: Order; translateInto: Language }
+/** `reading` is the book that is open, `copied` when the last safety copy was made, `recent` the keys of the last codes used, `told` the last list of books that went to Koofr, `asked` the last requests, `device` which one of the user's devices this is, `theme` the paper that books are read on, `order` that of the books in the library, `edits` what was done to the codes and Zotero does not have, `awake` whether the screen stays on while a book is open, `share` how much of the screen the second view has, `hideEmpty` whether the tree of the codes shows only those the book has, and `remarks` whether the margin says where there are comments, which it does until the user says no. */
+interface Settings { reading: string; copied: string; account: Account; codebook: Codebook; edits: Edit[]; hideEmpty: boolean; remarks: boolean; recent: string[]; koofr: Koofr; told: string; asked: string; device: Device; theme: Theme; awake: boolean; share: number; order: Order; translateInto: Language }
 export const setting = <K extends keyof Settings>(name: K) => read<Settings[K] | undefined>('settings', (s) => s.get(name));
 export const setSetting = <K extends keyof Settings>(name: K, value: Settings[K] | undefined) => write('settings', (s) => { if (value === undefined) s.delete(name); else s.put(value, name); });
 

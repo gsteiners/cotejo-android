@@ -20,6 +20,17 @@ export function towards(at: number, began: number, low: number, high: number) {
   return past && Math.sign(past) === Math.sign(at - began) && Math.abs(at - began) > 24 ? Math.max(-14, Math.min(14, past / 4)) : 0;
 }
 
+/**
+ * Puts a box that is inside what scrolls under a place or over it, wherever it fits, so that the hand goes little; never outside the screen. With no
+ * room for either, at the top: the end of a passage is what is most often adjusted.
+ */
+export function settle(el: HTMLElement, box: HTMLElement, { under, over, middle }: { /** Where its top would go, and where its bottom. */ under: number; over: number; middle: number }) {
+  const [low, high] = [el.scrollTop + 8, el.scrollTop + el.clientHeight - box.offsetHeight - 8];
+  box.style.top = `${Math.min(high, Math.max(low, under <= high ? under : over - box.offsetHeight))}px`;
+  box.style.left = `${Math.max(el.scrollLeft + 8, Math.min(el.scrollLeft + el.clientWidth - box.offsetWidth - 8, middle - box.offsetWidth / 2))}px`;
+  box.style.visibility = 'visible';
+}
+
 type Word = Page['words'][number];
 /** `sheet` is what of the pages the word is on: see `Geometry`. */
 interface Found { page: Page; word: Word; sheet: number }
@@ -310,18 +321,10 @@ export function Selection({ box, gesture, geometry, color, selected, children, o
   }) : [];
   const [head, tail] = [covers[0], covers.at(-1)];
 
-  // Under the passage or over it, wherever it fits, so that the hand goes little; never outside the screen.
   useEffect(() => {
     const [el, b] = [box.current!, bar.current];
     if (!b || !head || !tail) return;
-    const place = () => {
-      const [low, high] = [el.scrollTop + 8, el.scrollTop + el.clientHeight - b.offsetHeight - 8];
-      const [under, over] = [tail.top + tail.height + HANDLE + 4, head.top - b.offsetHeight - 8];
-      // With no room for either, at the top: the end of a passage is what is most often adjusted.
-      b.style.top = `${Math.min(high, Math.max(low, under <= high ? under : over))}px`;
-      b.style.left = `${Math.max(el.scrollLeft + 8, Math.min(el.scrollLeft + el.clientWidth - b.offsetWidth - 8, (head.left + tail.left + tail.width) / 2 - b.offsetWidth / 2))}px`;
-      b.style.visibility = 'visible';
-    };
+    const place = () => settle(el, b, { under: tail.top + tail.height + HANDLE + 4, over: head.top - 8, middle: (head.left + tail.left + tail.width) / 2 });
     place();
     if (!translating) return;
     const grown = new ResizeObserver(place); // the translation comes after its box

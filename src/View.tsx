@@ -22,7 +22,7 @@ export function Box({ name, className, first, onClose, children }: { name: strin
 }
 
 /** What of the reading is seldom changed: the paper, the size, hiding the bar, and what the program measured. */
-export function View({ epub, theme, zoom, onTheme, onZoom, onFocus, onDivide, divided, onCrop, onMeasures, onClose }: { epub: boolean; /** Missing where there is nothing to divide. */ onDivide?: () => void; divided: boolean; /** Missing where nothing can be cropped. */ onCrop?: () => void; theme: Theme; zoom: number; onTheme: (theme: Theme) => void; onZoom: (zoom: number) => void; onFocus: () => void; onMeasures: () => void; onClose: () => void }) {
+export function View({ epub, theme, zoom, onTheme, onZoom, onFocus, onDivide, divided, onCrop, remarks, onRemarks, onMeasures, onClose }: { epub: boolean; /** Missing where there is nothing to divide. */ onDivide?: () => void; divided: boolean; /** Missing where nothing can be cropped. */ onCrop?: () => void; /** Whether the signs of the comments are shown. */ remarks: boolean; /** Missing where there are no highlights. */ onRemarks?: (on: boolean) => void; theme: Theme; zoom: number; onTheme: (theme: Theme) => void; onZoom: (zoom: number) => void; onFocus: () => void; onMeasures: () => void; onClose: () => void }) {
   return (
     <Box name={tr`Aparência`} className="left-auto right-2 w-[340px] backdrop:bg-transparent" onClose={onClose}>
       <div role="group" aria-label={tr`Fundo da página`}>
@@ -42,6 +42,7 @@ export function View({ epub, theme, zoom, onTheme, onZoom, onFocus, onDivide, di
           <Reset epub={epub} zoom={zoom} onZoom={onZoom} />
         </div>
       </div>
+      {onRemarks && <label className="flex items-center gap-3 min-h-10 text-sm"><input type="checkbox" className="w-5 h-5 shrink-0" checked={remarks} onChange={(e) => onRemarks(e.target.checked)} />{tr`Mostrar na margem onde há comentário`}</label>}
       <div className="flex flex-wrap gap-2">
         {/* Its button is in the bar, but on a phone that stands there is no room for it. */}
         {onCrop && <button className="btn grow hidden small:portrait:block" onClick={onCrop}>{tr`Recortar`}</button>}

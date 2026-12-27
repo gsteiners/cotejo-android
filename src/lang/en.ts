@@ -341,6 +341,14 @@ export const EN: Record<string, string> = {
   'Sem código': 'No code',
   'Com comentário': 'With a comment',
   'Só essenciais': 'Only essential',
+  'Selecionar destaques': 'Select highlights',
+  'Destaques selecionados': 'Selected highlights',
+  'Toque nos destaques': 'Tap the highlights',
+  'selecionado': 'selected',
+  'selecionados': 'selected',
+  '{0} fora desta lista': '{0} not in this list',
+  'Nenhum': 'None',
+  'Terminar a seleção': 'End the selection',
   '★ essencial': '★ essential',
   'Com qualquer destes códigos': 'With any of these codes',
   'Tirar {0} da escolha': 'Take {0} out of the choice',
@@ -377,6 +385,9 @@ export const EN: Record<string, string> = {
   'Nenhuma citação. Toque no número de uma nota ou em um trecho sublinhado. Para criar uma, escolha um trecho.': 'No citations. Tap the number of a note or an underlined passage. To create one, choose a passage.',
 
   // main.tsx
+  '“{0}” posto em {1}': '“{0}” put on {1}',
+  '“{0}” tirado de {1}': '“{0}” taken off {1}',
+  'Não consegui guardar os destaques: {0}. O que você fez neles vai se perder se você fechar o livro.': 'I could not save the highlights: {0}. What you did to them will be lost if you close the book.',
   'Não consegui ler o PDF: {0}. Feche o livro e abra-o de novo.': 'I could not read the PDF: {0}. Close the book and open it again.',
   'O pacote é de outro arquivo: tem {0} páginas, e o PDF tem {1}.': 'The package is of another file: it has {0} pages, and the PDF has {1}.',
   'O PDF não é igual ao que o Cotejo leu. As marcas podem estar fora do lugar.': 'The PDF is not the same as the one Cotejo read. The marks may be out of place.',
@@ -496,6 +507,8 @@ export const EN: Record<string, string> = {
   '{0} dentro': '{0} inside',
   'Memo de {0}': 'Memo of {0}',
   'Nenhum neste destaque': 'None on this highlight',
+  'em {0} destaques': 'on {0} highlights',
+  'em {0} de {1}': 'on {0} of {1}',
   'Procurar ou criar um código': 'Search for a code or create one',
   'Procure, ou escreva um novo: tema/subtema': 'Search, or write a new one: theme/subtheme',
   'Criar {0}': 'Create {0}',
@@ -509,6 +522,12 @@ export const EN: Record<string, string> = {
   '(sem texto)': '(no text)',
   '(recorte)': '(crop)',
   'Comentário: {0}': 'Comment: {0}',
+
+  // Remarks.tsx
+  'Comentários': 'Comments',
+  '{0} comentários': '{0} comments',
+  'Abrir': 'Open',
+  'Editar': 'Edit',
 
   // Selection.tsx
   'Tradução': 'Translation',
@@ -626,6 +645,7 @@ export const EN: Record<string, string> = {
   'p. {0} do PDF': 'p. {0} of the PDF',
 
   // View.tsx
+  'Mostrar na margem onde há comentário': 'Show in the margin where there are comments',
   'Branco': 'White',
   'Sépia': 'Sepia',
   'Noturno': 'Night',

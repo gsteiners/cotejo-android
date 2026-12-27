@@ -3,7 +3,7 @@ import { Code, above, clean, isCode, keyOf, nameOf, pathOf, search, tagFor } fro
 import { tr, trn } from './lang';
 
 /** What there is to choose from, and what is done with it. `on` is whether the code goes or comes off. */
-export interface Coding { codes: Code[]; recent: string[]; /** The key of the user does not read the note with the colours and memos. */ hidden: boolean; onCode: (mark: string, tag: string, on: boolean) => void }
+export interface Coding { codes: Code[]; recent: string[]; /** The key of the user does not read the note with the colours and memos. */ hidden: boolean; /** Of some highlights, by their keys. */ onCode: (marks: string[], tag: string, on: boolean) => void }
 
 export const Dot = ({ color }: { color?: string }) => <span className="inline-block w-3 h-3 rounded-full shrink-0 border" style={{ background: color || 'transparent', borderColor: color || 'var(--color-muted)' }} />;
 /** The sign of an essential highlight, as in Cotejo. */
@@ -35,20 +35,20 @@ export function MarkCodes({ mark, tags, coding }: { mark: string; tags: string[]
       {own.filter((tag) => !quick.some((c) => c.key === keyOf(tag))).map((tag) => (
         <span key={tag} data-code={keyOf(tag)} className="inline-flex items-center gap-2 max-w-full bg-raised border border-line rounded pl-2.5 text-sm">
           <Dot color={coding.codes.find((c) => c.key === keyOf(tag))?.color} /><Path path={pathOf(tag)} />
-          <button className="w-10 h-10 shrink-0 text-lg text-muted" aria-label={tr`Tirar ${pathOf(tag)}`} onClick={() => coding.onCode(mark, tag, false)}>×</button>
+          <button className="w-10 h-10 shrink-0 text-lg text-muted" aria-label={tr`Tirar ${pathOf(tag)}`} onClick={() => coding.onCode([mark], tag, false)}>×</button>
         </span>
       ))}
       {quick.map((c) => {
         const on = applied.includes(c.key);
         return (
-          <button key={c.key} data-quick={c.key} data-code={on ? c.key : undefined} aria-label={tr`Pôr ${c.path}`} aria-pressed={on} onClick={() => coding.onCode(mark, c.tag, !on)}
+          <button key={c.key} data-quick={c.key} data-code={on ? c.key : undefined} aria-label={tr`Pôr ${c.path}`} aria-pressed={on} onClick={() => coding.onCode([mark], c.tag, !on)}
             className={`min-h-11 max-w-full inline-flex items-center gap-2 border rounded px-2.5 py-1 text-sm text-left ${on ? 'bg-raised border-accent' : 'border-dashed border-muted'}`}>
             <Dot color={c.color} /><Path path={c.path} /><span className={`w-3 shrink-0 text-center ${on ? 'text-accent' : 'text-muted'}`} aria-hidden>{on ? '✓' : '+'}</span>
           </button>
         );
       })}
       <button className="btn min-h-11 !text-sm" onClick={() => setOpen(true)}>{own.length ? tr`Códigos…` : tr`Pôr códigos…`}</button>
-      {open && <Picker mark={mark} tags={tags} coding={coding} onClose={() => setOpen(false)} />}
+      {open && <Picker marks={[{ key: mark, tags }]} coding={coding} onClose={() => setOpen(false)} />}
     </div>
   );
 }
@@ -67,13 +67,23 @@ function useRoom() {
 /** What was open in the tree, for the next highlight. */
 let lastOpen: Set<string> = new Set();
 
-/** Puts codes on a highlight and takes them off, one touch each, and stays until it is closed. It begins at the top, where the keyboard does not reach. */
-export function Picker({ mark, tags, coding: { codes, recent, hidden, onCode }, onClose }: { mark: string; tags: string[]; coding: Coding; onClose: () => void }) {
+/**
+ * Puts codes on a highlight and takes them off, one touch each, and stays until it is closed. It begins at the top, where the keyboard does not reach.
+ * With some highlights, a code that only part of them has goes to the others, and one that all have comes off.
+ */
+export function Picker({ marks, coding: { codes, recent, hidden, onCode: put }, onClose }: { marks: { key: string; tags: string[] }[]; coding: Coding; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [said, setSaid] = useState('');
-  const own = ownOf(tags);
-  const applied = own.map(keyOf);
-  const [branches, setBranches] = useState(() => new Set([...lastOpen, ...applied.flatMap(above)]));
+  const several = marks.length > 1;
+  /** How many of them have each code. */
+  const counts = new Map<string, number>();
+  for (const { tags } of marks) for (const key of new Set(ownOf(tags).map(keyOf))) counts.set(key, (counts.get(key) ?? 0) + 1);
+  const own = ownOf(marks.flatMap((m) => m.tags));
+  const some = [...counts.keys()];
+  const applied = some.filter((key) => counts.get(key) === marks.length);
+  const state = (key: string) => (applied.includes(key) ? true : counts.has(key) ? 'mixed' : false);
+  const onCode = (tag: string, on: boolean) => put(marks.map((m) => m.key), tag, on);
+  const [branches, setBranches] = useState(() => new Set([...lastOpen, ...some.flatMap(above)]));
   const [memo, setMemo] = useState('');
   const [first] = useState(recent); // so that they do not change places under the finger
   const room = useRoom();
@@ -84,9 +94,9 @@ export function Picker({ mark, tags, coding: { codes, recent, hidden, onCode }, 
   const fresh = name && !codes.some((c) => c.key === name.toLowerCase()) ? tagFor(name, codes.map((c) => c.tag)) : '';
   const found = name ? search(codes, said) : [];
   const quick = first.map((key) => codes.find((c) => c.key === key)).filter((c) => !!c);
-  const toggle = (c: Code) => onCode(mark, c.tag, !applied.includes(c.key));
+  const toggle = (c: Code) => onCode(c.tag, !applied.includes(c.key));
   const create = () => {
-    onCode(mark, fresh, true);
+    onCode(fresh, true);
     setBranches(new Set([...branches, ...above(keyOf(fresh))]));
     setSaid('');
   };
@@ -95,15 +105,16 @@ export function Picker({ mark, tags, coding: { codes, recent, hidden, onCode }, 
   const row = (c: Code, tree: boolean) => {
     const on = applied.includes(c.key);
     const inside = tree && codes.some((o) => o.key.startsWith(`${c.key}/`));
-    const hiding = inside && !branches.has(c.key) ? applied.filter((k) => k.startsWith(`${c.key}/`)).length : 0;
+    const hiding = inside && !branches.has(c.key) ? some.filter((k) => k.startsWith(`${c.key}/`)).length : 0;
     return (
       <li key={c.key} style={{ paddingLeft: tree ? above(c.key).length * 20 : 0 }}>
         <div className="flex items-stretch">
           {inside ? <button className="w-11 shrink-0 text-2xl leading-none text-muted" aria-expanded={branches.has(c.key)} aria-label={tr`Códigos de ${c.path}`} onClick={() => turn(c.key)}>{branches.has(c.key) ? '▾' : '▸'}</button> : tree && <span className="w-11 shrink-0" />}
-          <button className="row flex-1 min-w-0 min-h-11 px-2 py-1.5 flex items-center gap-2.5 text-left" aria-label={c.path} aria-pressed={on} onClick={() => toggle(c)}>
+          <button className="row flex-1 min-w-0 min-h-11 px-2 py-1.5 flex items-center gap-2.5 text-left" aria-label={c.path} aria-pressed={state(c.key)} onClick={() => toggle(c)}>
             <Dot color={c.color} />
             <span className={`flex-1 min-w-0 ${on ? 'font-semibold' : ''}`}>{tree ? <span className="break-words">{nameOf(c.path)}</span> : <Path path={c.path} />}</span>
             {hiding > 0 && <span className="text-xs text-accent whitespace-nowrap">{tr`${hiding} dentro`}</span>}
+            {state(c.key) === 'mixed' && <span className="text-xs text-accent whitespace-nowrap">{tr`em ${counts.get(c.key)} de ${marks.length}`}</span>}
             {on && <span className="text-accent text-lg leading-none">✓</span>}
           </button>
           {c.memo && <button className="w-11 shrink-0 flex items-center justify-center" aria-expanded={memo === c.key} aria-label={tr`Memo de ${c.path}`} onClick={() => setMemo(memo === c.key ? '' : c.key)}><span className="w-5 h-5 rounded-full border border-muted text-muted text-xs leading-[18px] text-center">i</span></button>}
@@ -118,7 +129,7 @@ export function Picker({ mark, tags, coding: { codes, recent, hidden, onCode }, 
       className="card m-0 fixed top-2 right-2 left-auto p-0 w-[460px] max-w-[calc(100vw-16px)] flex flex-col text-[#e8ecf3] text-base shadow-xl backdrop:bg-black/35" style={{ height: Math.min(room - 16, 760), maxHeight: 'none' }}>
       <div className="p-2 pl-4 flex items-center gap-3 shrink-0">
         <h2 className="title shrink-0">{tr`Códigos`}</h2>
-        <p className="flex-1 min-w-0 truncate text-sm text-muted" role="status">{own.length ? own.map((t) => nameOf(pathOf(t))).join(', ') : tr`Nenhum neste destaque`}</p>
+        <p className="flex-1 min-w-0 truncate text-sm text-muted" role="status">{several ? tr`em ${marks.length} destaques` : own.length ? own.map((t) => nameOf(pathOf(t))).join(', ') : tr`Nenhum neste destaque`}</p>
         {/* The first that takes the focus: the search would open the keyboard. */}
         <button className="btn btn-primary !text-sm h-11 !px-4" onClick={onClose}>{tr`Pronto`}</button>
       </div>
@@ -141,8 +152,8 @@ export function Picker({ mark, tags, coding: { codes, recent, hidden, onCode }, 
                 <h3 className="label px-2">{tr`Recentes`}</h3>
                 <div className="flex flex-wrap gap-2 px-2">
                   {quick.map((c) => (
-                    <button key={c.key} className={`btn !whitespace-normal !text-sm min-h-11 max-w-full flex items-center gap-2 text-left ${applied.includes(c.key) ? '!border-accent' : ''}`} aria-label={c.path} aria-pressed={applied.includes(c.key)} onClick={() => toggle(c)}>
-                      <Dot color={c.color} /><Path path={c.path} />{applied.includes(c.key) && <span className="text-accent">✓</span>}
+                    <button key={c.key} className={`btn !whitespace-normal !text-sm min-h-11 max-w-full flex items-center gap-2 text-left ${applied.includes(c.key) ? '!border-accent' : ''}`} aria-label={c.path} aria-pressed={state(c.key)} onClick={() => toggle(c)}>
+                      <Dot color={c.color} /><Path path={c.path} />{applied.includes(c.key) && <span className="text-accent">✓</span>}{state(c.key) === 'mixed' && <span className="text-xs text-accent">{tr`em ${counts.get(c.key)} de ${marks.length}`}</span>}
                     </button>
                   ))}
                 </div>

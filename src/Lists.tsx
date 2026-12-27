@@ -6,7 +6,7 @@ import { many, number as n, tr } from './lang';
 import { CropPicture } from './CropPicture';
 import type { Crops } from './crops';
 import { COLORS, Crop, isCrop } from './marks';
-import { Dot, Path, Star } from './Picker';
+import { Coding, Dot, Path, Picker, Star } from './Picker';
 import { Said, doubtful } from './requests';
 import { ALL_CITED, ALL_MARKS, CitedFilter, Finder, Hit, MarkFilter, NO_CODE, SHORTEST, around, asText, filterCited, filterMarks, inOrder, isPrimary, labelAt, lookedAtHere, marksOf, noteAt } from './search';
 import type { Range } from './text';
@@ -15,7 +15,8 @@ import { SOURCE_KINDS, STANCES, pageLabel } from './types';
 /** What each list was asked, and how much of it is shown. */
 export interface Kept {
   search: { said: string; whole: boolean; shown: number };
-  marks: MarkFilter & { shown: number };
+  /** While `picking`, a touch chooses a highlight instead of opening it. Those in `picked` stay so whatever the list is asked, as what is asked is how one finds them. */
+  marks: MarkFilter & { shown: number; picking: boolean; picked: string[] };
   cited: CitedFilter & { everywhere: boolean; shown: number };
   /**
    * The tree of the codes, and which of them are open in it. While `picking`, a touch chooses one more, and those chosen are the ones that the list
@@ -29,7 +30,7 @@ export interface Kept {
   fresh: boolean;
 }
 export const SOME = 50; // of a list at a time
-export const nothingAsked = (): Kept => ({ search: { said: '', whole: false, shown: SOME }, marks: { ...ALL_MARKS, shown: SOME }, cited: { ...ALL_CITED, everywhere: false, shown: SOME }, codes: { said: '', open: new Set(), picking: false, made: [], look: '', cleared: 0, shown: SOME }, scrolled: {}, fresh: false });
+export const nothingAsked = (): Kept => ({ search: { said: '', whole: false, shown: SOME }, marks: { ...ALL_MARKS, shown: SOME, picking: false, picked: [] }, cited: { ...ALL_CITED, everywhere: false, shown: SOME }, codes: { said: '', open: new Set(), picking: false, made: [], look: '', cleared: 0, shown: SOME }, scrolled: {}, fresh: false });
 
 /** Something of `Kept`, for the list that shows it. Asking something else shows the beginning again. */
 export function useAsked<K extends 'search' | 'marks' | 'cited' | 'codes'>(kept: RefObject<Kept>, which: K): [Kept[K], (change: Partial<Kept[K]>) => void] {
@@ -112,7 +113,7 @@ export function Search({ book, finder, kept, current, onGo }: { book: Book; find
 const SEVERAL = '//'; // in the list to choose from: no code has this key
 const KINDS: Record<string, string> = { underline: tr`sublinhado`, note: tr`nota na página`, text: tr`texto na página`, image: tr`recorte`, ink: tr`desenho` };
 
-export function MarkList({ book, crops, codes, kept, onChoose, onCode, onCopy }: { book: Book; /** None in an EPUB. */ crops: Crops | null; codes: Code[]; kept: RefObject<Kept>; onChoose: (key: string, page: number, offset: number | null, box?: Crop['box']) => void; /** Opens a code, to be changed; undefined when they cannot be. */ onCode?: (key: string) => void; onCopy: (text: string) => void }) {
+export function MarkList({ book, crops, codes, coding, kept, onChoose, onCode, onCopy }: { book: Book; /** None in an EPUB. */ crops: Crops | null; codes: Code[]; /** To put codes on those that are chosen. */ coding: Coding; kept: RefObject<Kept>; onChoose: (key: string, page: number, offset: number | null, box?: Crop['box']) => void; /** Opens a code, to be changed; undefined when they cannot be. */ onCode?: (key: string) => void; onCopy: (text: string) => void }) {
   const [asked, ask] = useAsked(kept, 'marks');
   const all = useMemo(() => marksOf(book.contents), [book.contents]);
   const colors = useMemo(() => { const own = new Set(all.map((l) => l.mark.color)); return [...COLORS.filter(([c]) => own.delete(c)), ...[...own].map((c): [string, string] => [c, tr`cor ${c}`])]; }, [all]);
@@ -123,6 +124,17 @@ export function MarkList({ book, crops, codes, kept, onChoose, onCode, onCopy }:
   const filter: MarkFilter = { said: asked.said, commented: asked.commented, essential: asked.essential, colors: asked.colors.filter((c) => colors.some(([o]) => o === c)), codes: asked.codes.filter((c) => c === NO_CODE || used.some((t) => keyOf(t) === c)) };
   const found = useMemo(() => filterMarks(all, filter), [all, JSON.stringify(filter)]);
   const [one] = filter.codes.length === 1 ? chosen : [];
+  const { picking } = asked;
+  /** Those inside the PDF cannot be changed, and one may have been deleted since it was chosen. */
+  const free = useMemo(() => new Map(all.filter((l) => !l.mark.embedded).map((l) => [l.mark.key, l.mark.tags])), [all]);
+  const picked = asked.picked.filter((key) => free.has(key));
+  const among = new Set(picked);
+  const here = picking ? found.flatMap(({ mark }) => (free.has(mark.key) ? mark.key : [])) : [];
+  const away = picking ? picked.length - here.filter((key) => among.has(key)).length : 0;
+  const whole = here.length > 0 && picked.length - away === here.length;
+  const pick = (picked: string[], picking = true) => ask({ picked, picking, shown: asked.shown });
+  /** The highlights whose codes are being chosen: a code may take them out of the list, as with *Sem código*, but not from here. */
+  const [coded, setCoded] = useState<{ keys: string[]; changed: boolean } | null>(null);
   if (!all.length && !chosen.length) return <p className="text-sm text-muted">{tr`Este livro ainda não tem destaques. Segure o dedo sobre uma palavra, ou risque com a caneta, para escolher um trecho.`}</p>;
   return (
     <section aria-label={tr`Destaques do livro`} data-said={asked.said}>
@@ -173,14 +185,31 @@ export function MarkList({ book, crops, codes, kept, onChoose, onCode, onCopy }:
       )}
       <div className="flex items-center gap-2 mt-2">
         <div className="flex-1"><Count>{found.length === all.length ? many(all.length, tr`destaque`, tr`destaques`) : tr`${n(found.length)} de ${n(all.length)} destaques`}</Count></div>
-        {found.length > 0 && <button className="btn !text-sm min-h-10 !px-3" aria-label={tr`Copiar estes destaques`} onClick={() => onCopy(asText(book, found))}>{tr`Copiar`}</button>}
+        {!picking && found.some((l) => !l.mark.embedded) && <button className="btn !text-sm min-h-10 !px-3" aria-label={tr`Selecionar destaques`} onClick={() => pick([])}>{tr`Selecionar`}</button>}
+        {!picking && found.length > 0 && <button className="btn !text-sm min-h-10 !px-3" aria-label={tr`Copiar estes destaques`} onClick={() => onCopy(asText(book, found))}>{tr`Copiar`}</button>}
       </div>
+      {picking && (
+        <div role="group" aria-label={tr`Destaques selecionados`} className="sticky -top-4 z-10 -mx-4 px-4 py-2 bg-card border-y border-line flex flex-wrap items-center gap-2 [&_.btn]:min-h-10 [&_.btn]:!text-sm [&_.btn]:!px-3">
+          <p className="grow text-sm" data-picked-marks={picked.length} aria-live="polite">{!picked.length ? tr`Toque nos destaques` : many(picked.length, tr`selecionado`, tr`selecionados`)}{away > 0 && <span className="text-muted"> · {tr`${n(away)} fora desta lista`}</span>}</p>
+          <div className="flex grow justify-end gap-2">
+            {(here.length > 0 || picked.length > 0) && <button className="btn" onClick={() => pick(whole || !here.length ? [] : [...new Set([...picked, ...here])])}>{whole || !here.length ? tr`Nenhum` : tr`Todos`}</button>}
+            <button className="btn btn-primary" disabled={!picked.length} onClick={() => setCoded({ keys: picked, changed: false })}>{tr`Códigos…`}</button>
+            <button className="btn" aria-label={tr`Terminar a seleção`} onClick={() => pick([], false)}>✕</button>
+          </div>
+        </div>
+      )}
+      {/* Once they have a code they are let go of, so that the next ones may be chosen. */}
+      {coded && <Picker marks={coded.keys.flatMap((key) => (free.has(key) ? { key, tags: free.get(key)! } : []))} coding={{ ...coding, onCode: (keys, tag, on) => { setCoded({ ...coded, changed: true }); coding.onCode(keys, tag, on); } }}
+        onClose={() => { setCoded(null); if (coded.changed) pick([]); }} />}
       {found.slice(0, asked.shown).map(({ mark, page, offset }) => {
         const own = [...new Map(mark.tags.filter(isCode).map((t) => [keyOf(t), t])).values()];
         const box = isCrop(mark) ? mark.boxes?.[0] : undefined;
+        const on = picking && among.has(mark.key);
         return (
-          <button key={mark.key} data-listed={mark.key} className={ROW} onClick={() => onChoose(mark.key, page, offset, box)}>
-            <span className="block border-l-4 pl-3 space-y-1" style={{ borderColor: mark.color }}>
+          <button key={mark.key} data-listed={mark.key} className={`${ROW} ${picking ? '!flex gap-3 disabled:opacity-50' : ''} ${on ? 'bg-raised' : ''}`} disabled={picking && mark.embedded} aria-pressed={picking ? on : undefined}
+            onClick={() => (picking ? pick(on ? picked.filter((k) => k !== mark.key) : [...picked, mark.key]) : onChoose(mark.key, page, offset, box))}>
+            {picking && <span aria-hidden className={`mt-0.5 w-5 h-5 shrink-0 rounded border text-sm leading-[18px] text-center ${on ? 'bg-accent border-accent text-page' : 'border-muted'}`}>{on && '✓'}</span>}
+            <span className="block flex-1 min-w-0 border-l-4 pl-3 space-y-1" style={{ borderColor: mark.color }}>
               <span className="block text-xs text-muted">{[isEssential(mark.tags) && tr`★ essencial`, labelAt(book, page, offset ?? 0), KINDS[mark.kind], mark.embedded && tr`dentro do PDF`].filter(Boolean).join(' · ')}</span>
               {mark.text && <span className="quote break-words line-clamp-4">{mark.text}</span>}
               {box && crops && <CropPicture key={`${page}|${box}`} crops={crops} crop={{ page, box }} tall="6rem" />}

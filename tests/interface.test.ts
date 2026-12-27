@@ -10,7 +10,11 @@ const TABLET = { width: 1204, height: 612, deviceScaleFactor: 2.125, mobile: tru
 const PHONES = { lying: { width: 780, height: 360 }, standing: { width: 393, height: 760 } };
 const screen = (size: object) => b.send('Emulation.setDeviceMetricsOverride', { ...TABLET, ...size });
 const page = () => b.run<{ lang: string; title: string; manifest: string }>('({ lang: document.documentElement.lang, title: document.title, manifest: document.querySelector("link[rel=manifest]").getAttribute("href") })');
-const choose = (language: string) => b.run(`(() => { const s = document.querySelector('dialog select'); s.value = '${language}'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+/** Another language opens the page again, and what is asked of a page that is going is an error: only the new one has no `leaving`. */
+const choose = async (language: string) => {
+  await b.run(`(() => { window.leaving = true; const s = document.querySelector('dialog select'); s.value = '${language}'; setTimeout(() => s.dispatchEvent(new Event('change', { bubbles: true }))); })()`);
+  await b.until('the page in the other language', () => b.run<boolean>('!window.leaving && !!document.body').catch(() => false));
+};
 const again = async () => { await go('about:blank'); await go(address()); };
 const has = (what: string) => b.until(`“${what}”`, async () => (await text()).includes(what));
 
