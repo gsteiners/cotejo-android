@@ -6,6 +6,9 @@ import { tr, trn } from './lang';
 export interface Coding { codes: Code[]; recent: string[]; /** The key of the user does not read the note with the colours and memos. */ hidden: boolean; onCode: (mark: string, tag: string, on: boolean) => void }
 
 export const Dot = ({ color }: { color?: string }) => <span className="inline-block w-3 h-3 rounded-full shrink-0 border" style={{ background: color || 'transparent', borderColor: color || 'var(--color-muted)' }} />;
+/** The sign of an essential highlight, as in Cotejo. */
+export const Star = ({ full }: { full: boolean }) =>
+  <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill={full ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9L3.5 9.7l5.9-.8z" /></svg>;
 /** A code by its name, with what it is under in a lighter tone. */
 export function Path({ path }: { path: string }) {
   const name = nameOf(path);

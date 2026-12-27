@@ -7,14 +7,14 @@ import { Range, beginningOf, calledFrom, citedKey, passageOf, wordAt } from './t
 import { useAwake } from './awake';
 import { Book, Mark, Page, Touched, hasBoth, isEpub, linkAt, markIn, openBook, touch, turned } from './book';
 import { Catalogue, CodeBox, MarkViews, OnEdit, Opened as OpenedCode, reveal } from './Catalogue';
-import { codesOf, isCode, keyOf, withCode, withoutCode } from './codes';
+import { codesOf, isCode, isEssential, keyOf, otherTags, withCode, withEssential, withoutCode } from './codes';
 import { Connection } from './Connection';
 import { Move, NO_CODES, applied, hasUnder, movedKey, movedState, movesOf } from './edits';
 import { Correct, Create } from './Correct';
 import { CropPicture } from './CropPicture';
 import { Crops } from './crops';
 import { Enlarged } from './Enlarged';
-import { Coding, MarkCodes, Picker } from './Picker';
+import { Coding, MarkCodes, Picker, Star } from './Picker';
 import { exchange, sendSoon, startAsking, watchRequests } from './koofr';
 import { Before, Cited as CitedWork, Making, Name, Passage, Request, Said, Wish, backTo, changedSince, citedOf, doubtful, make, makingOf, namesOf, noteOf, sameCited, wish, wishes, withRequests } from './requests';
 import { Library, said } from './Library';
@@ -719,7 +719,7 @@ function Reader({ opened, onClose }: { opened: Opened; onClose: () => void }) {
 const targetOf = (at: [page: number, offset: number] | undefined): Target | null => (at ? { page: at[0], offset: at[1] } : null);
 const ofCitation = (book: Book, c: Said): Touched => ({ citations: [c], note: book.notes.find((n) => n.id === c.note_id) ?? null, mark: null });
 
-type MarkChange = Partial<Pick<Mark, 'kind' | 'color' | 'comment'>> | null;
+type MarkChange = Partial<Pick<Mark, 'kind' | 'color' | 'comment' | 'tags'>> | null;
 
 function MarkForm({ mark, picture, stuck, coding, writing, onChange }: { mark: Mark; /** That of a crop. */ picture: ReactNode; stuck: Change | undefined; coding: Coding; writing: RefObject<string>; onChange: (change: MarkChange) => void }) {
   const field = useRef<HTMLTextAreaElement>(null);
@@ -735,10 +735,14 @@ function MarkForm({ mark, picture, stuck, coding, writing, onChange }: { mark: M
       <p className="text-xs text-muted">{tr`Este destaque está dentro do arquivo PDF, feito em outro programa, e não pode ser mudado aqui. No Zotero do computador, abra o PDF e use Arquivo → Importar anotações.`}</p>
     </section>
   );
-  const others = mark.tags.filter((t) => !isCode(t));
+  const [others, essential] = [otherTags(mark.tags), isEssential(mark.tags)];
   return (
     <section className="border-l-4 pl-3 space-y-2" style={{ borderColor: mark.color }}>
-      <p className="text-xs text-muted">{isCrop(mark) ? tr`Seu recorte` : tr`Seu destaque`}{others.length ? ` · ${others.join(', ')}` : ''}</p>
+      {/* At the top, so that it is seen also on a phone that lies down. */}
+      <div className="flex items-center gap-2">
+        <p className="flex-1 min-w-0 break-words text-xs text-muted">{isCrop(mark) ? tr`Seu recorte` : tr`Seu destaque`}{others.length ? ` · ${others.join(', ')}` : ''}</p>
+        <button className={`btn !text-sm min-h-10 !px-3 shrink-0 inline-flex items-center gap-1.5 ${essential ? '!border-accent !text-white' : ''}`} aria-pressed={essential} onClick={() => onChange({ tags: withEssential(mark.tags, !essential) })}><Star full={essential} />{tr`Essencial`}</button>
+      </div>
       {picture}
       {stuck ? <Stuck change={stuck} /> : mark.text && <p className="quote">{mark.text}</p>}
       <div className="flex flex-wrap" role="group" aria-label={tr`Cor`}>

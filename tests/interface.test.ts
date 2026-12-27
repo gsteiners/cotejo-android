@@ -69,7 +69,7 @@ test('it is in the language of the browser until the user chooses, and then in t
 
 test('in English nothing is left in Portuguese, from the library to the accounts', async () => {
   await open();
-  inTheComputer('MARK0002', [1, 6, 0, 3], { tags: [{ tag: 'cod: light/lens' }] });
+  inTheComputer('MARK0002', [1, 6, 0, 3], { tags: [{ tag: 'cod: light/lens' }, { tag: 'essencial' }] });
   await addPack([[1, 6, 0, 3]]);
   await b.speak('en-US');
   await again();

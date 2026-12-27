@@ -76,6 +76,17 @@ export function tagFor(name: string, known: string[]): string {
 export const withCode = (tags: string[], tag: string) => (tags.some((t) => isCode(t) && keyOf(t) === keyOf(tag)) ? tags : [...tags, tag].sort());
 export const withoutCode = (tags: string[], key: string) => tags.filter((t) => !isCode(t) || keyOf(t) !== key);
 
+// --------------------------------------------------------------------------- the essential ones
+
+/** The tag of the essential highlights, which is no code, and is the same in both languages: `ESSENTIAL` in `reviewing.py` of Cotejo. */
+const ESSENTIAL = 'essencial';
+const saysEssential = (tag: string) => tag.trim().toLowerCase() === ESSENTIAL;
+export const isEssential = (tags: string[]) => tags.some(saysEssential);
+/** The tags of a highlight with that one, or without it however it is written. As they are if nothing changes, as `set_essential` of Cotejo. */
+export const withEssential = (tags: string[], on: boolean) => (isEssential(tags) === on ? tags : on ? [...tags, ESSENTIAL].sort() : tags.filter((t) => !saysEssential(t)));
+/** Those that are neither codes nor that one. */
+export const otherTags = (tags: string[]) => tags.filter((t) => !isCode(t) && !saysEssential(t));
+
 // --------------------------------------------------------------------------- the note
 
 export interface Meta { color: string; memo: string; updatedAt: number; removed: boolean }

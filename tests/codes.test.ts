@@ -1,6 +1,6 @@
 // The names of the codes and the note of the codebook, as in `test_codes.py` of Cotejo. No browser.
 import { expect, test } from 'bun:test';
-import { above, allCodes, clean, codesOf, isCode, keyOf, pathOf, readNotes, search, tagFor, withCode, withoutCode } from '../src/codes';
+import { above, allCodes, clean, codesOf, isCode, isEssential, keyOf, otherTags, pathOf, readNotes, search, tagFor, withCode, withEssential, withoutCode } from '../src/codes';
 import { codebook } from './book';
 
 test('names are read as Cotejo and the plugin read them', () => {
@@ -45,4 +45,12 @@ test('searching finds the words in any order, first where they begin', () => {
   expect(search(codes, 'ensaio').map((c) => c.path)).toEqual(['Ensaio', 'Palco/ensaio técnico']);
   expect(search(codes, 'ensai').map((c) => c.path)).toEqual(['Ensaio', 'Palco/ensaio técnico', 'Reensaiar']);
   expect(search(codes, 'cores iluminacao').map((c) => c.path)).toEqual(['Iluminação/cores']);
+});
+
+test('the tag of the essential ones goes and comes whatever its capitals, as in `test_reviewing.py` of Cotejo', () => {
+  expect([isEssential(['ESSENCIAL ']), isEssential(['cod: essencial', 'essenciais'])]).toEqual([true, false]);
+  expect(withEssential(['outra', 'cod: luz'], true)).toEqual(['cod: luz', 'essencial', 'outra']);
+  expect(withEssential(['Essencial', 'outra'], true)).toEqual(['Essencial', 'outra']); // it already was
+  expect(withEssential(['Essencial', 'essencial', 'outra'], false)).toEqual(['outra']);
+  expect(otherTags(['Essencial', 'cod: luz', 'outra'])).toEqual(['outra']);
 });

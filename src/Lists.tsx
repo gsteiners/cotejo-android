@@ -1,12 +1,12 @@
 import { ReactNode, RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import type { Book } from './book';
-import { Code, allCodes, isCode, keyOf, pathOf } from './codes';
+import { Code, allCodes, isCode, isEssential, keyOf, pathOf } from './codes';
 import { Asked } from './Correct';
 import { many, number as n, tr } from './lang';
 import { CropPicture } from './CropPicture';
 import type { Crops } from './crops';
 import { COLORS, Crop, isCrop } from './marks';
-import { Dot, Path } from './Picker';
+import { Dot, Path, Star } from './Picker';
 import { Said, doubtful } from './requests';
 import { ALL_CITED, ALL_MARKS, CitedFilter, Finder, Hit, MarkFilter, NO_CODE, SHORTEST, around, asText, filterCited, filterMarks, inOrder, isPrimary, labelAt, lookedAtHere, marksOf, noteAt } from './search';
 import type { Range } from './text';
@@ -116,10 +116,11 @@ export function MarkList({ book, crops, codes, kept, onChoose, onCode, onCopy }:
   const [asked, ask] = useAsked(kept, 'marks');
   const all = useMemo(() => marksOf(book.contents), [book.contents]);
   const colors = useMemo(() => { const own = new Set(all.map((l) => l.mark.color)); return [...COLORS.filter(([c]) => own.delete(c)), ...[...own].map((c): [string, string] => [c, tr`cor ${c}`])]; }, [all]);
+  const essential = useMemo(() => all.filter((l) => isEssential(l.mark.tags)).length, [all]);
   const chosen = useMemo(() => codes.filter((c) => asked.codes.includes(c.key)), [codes, asked.codes]);
   const used = useMemo(() => allCodes([...all.flatMap((l) => l.mark.tags.filter(isCode)), ...chosen.map((c) => c.tag)]), [all, chosen]); // also one that came from the tree and nothing here has
   // What nothing has any more is not asked, as the list no longer shows it to be turned off.
-  const filter: MarkFilter = { said: asked.said, commented: asked.commented, colors: asked.colors.filter((c) => colors.some(([o]) => o === c)), codes: asked.codes.filter((c) => c === NO_CODE || used.some((t) => keyOf(t) === c)) };
+  const filter: MarkFilter = { said: asked.said, commented: asked.commented, essential: asked.essential, colors: asked.colors.filter((c) => colors.some(([o]) => o === c)), codes: asked.codes.filter((c) => c === NO_CODE || used.some((t) => keyOf(t) === c)) };
   const found = useMemo(() => filterMarks(all, filter), [all, JSON.stringify(filter)]);
   const [one] = filter.codes.length === 1 ? chosen : [];
   if (!all.length && !chosen.length) return <p className="text-sm text-muted">{tr`Este livro ainda não tem destaques. Segure o dedo sobre uma palavra, ou risque com a caneta, para escolher um trecho.`}</p>;
@@ -134,9 +135,9 @@ export function MarkList({ book, crops, codes, kept, onChoose, onCode, onCopy }:
           })}
         </div>
       )}
-      <div className="flex gap-2 mt-2">
+      <div className="flex flex-wrap gap-2 mt-2">
         {used.length > 0 && (
-          <select className="field !text-sm h-10 min-w-0 flex-1" aria-label={tr`Filtrar por código`} value={filter.codes.length > 1 ? SEVERAL : filter.codes[0] ?? ''} onChange={(e) => { if (e.target.value !== SEVERAL) ask({ codes: e.target.value ? [e.target.value] : [] }); }}>
+          <select className="field !text-sm h-10 min-w-32 flex-1" aria-label={tr`Filtrar por código`} value={filter.codes.length > 1 ? SEVERAL : filter.codes[0] ?? ''} onChange={(e) => { if (e.target.value !== SEVERAL) ask({ codes: e.target.value ? [e.target.value] : [] }); }}>
             <option value="">{tr`Todos os códigos`}</option>
             {filter.codes.length > 1 && <option value={SEVERAL}>{tr`${filter.codes.length} códigos escolhidos`}</option>}
             <option value={NO_CODE}>{tr`Sem código`}</option>
@@ -144,6 +145,8 @@ export function MarkList({ book, crops, codes, kept, onChoose, onCode, onCopy }:
           </select>
         )}
         <Chip on={filter.commented} onClick={() => ask({ commented: !filter.commented })}>{tr`Com comentário`}</Chip>
+        {/* When it is on and none is left, it stays to be turned off. */}
+        {(essential > 0 || filter.essential) && <Chip on={filter.essential} onClick={() => ask({ essential: !filter.essential })}><span className="inline-flex items-center gap-1.5"><Star full={filter.essential} />{tr`Só essenciais`} · {n(essential)}</span></Chip>}
       </div>
       {filter.codes.length > 1 && (
         <ul className="flex flex-wrap gap-2 mt-3" aria-label={tr`Com qualquer destes códigos`}>
@@ -178,7 +181,7 @@ export function MarkList({ book, crops, codes, kept, onChoose, onCode, onCopy }:
         return (
           <button key={mark.key} data-listed={mark.key} className={ROW} onClick={() => onChoose(mark.key, page, offset, box)}>
             <span className="block border-l-4 pl-3 space-y-1" style={{ borderColor: mark.color }}>
-              <span className="block text-xs text-muted">{[labelAt(book, page, offset ?? 0), KINDS[mark.kind], mark.embedded && tr`dentro do PDF`].filter(Boolean).join(' · ')}</span>
+              <span className="block text-xs text-muted">{[isEssential(mark.tags) && tr`★ essencial`, labelAt(book, page, offset ?? 0), KINDS[mark.kind], mark.embedded && tr`dentro do PDF`].filter(Boolean).join(' · ')}</span>
               {mark.text && <span className="quote break-words line-clamp-4">{mark.text}</span>}
               {box && crops && <CropPicture key={`${page}|${box}`} crops={crops} crop={{ page, box }} tall="6rem" />}
               {mark.comment.trim() && <span className="text-sm text-muted whitespace-pre-line break-words line-clamp-3">{mark.comment.trim()}</span>}

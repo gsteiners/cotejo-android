@@ -56,14 +56,15 @@ const mark = (key: string, more: object) => ({ key, id: 0, kind: 'highlight', co
 test('the highlights are in the order of reading, each once, and are filtered', () => {
   const boxes = [[0, 50, 10, 60]];
   const pages = [
-    page(1, 'um dois', { highlights: [mark('B', { start: 4, end: 7, text: 'Ação', tags: ['cod: Luz/lente'] }), mark('A', { start: 0, end: 2, comment: 'É do Cenário', color: '#ff6666', tags: ['lida'] })] }),
-    page(2, 'três quatro', { words: [[0, 4, 0, 10, 10, 20], [5, 11, 0, 45, 10, 58]], highlights: [mark('D', { kind: 'image', boxes }), mark('C', { start: 0, end: 4, tags: ['cod:luz'] }), mark('B', { start: 0, end: 2 })] }),
+    page(1, 'um dois', { highlights: [mark('B', { start: 4, end: 7, text: 'Ação', tags: ['cod: Luz/lente', 'Essencial '] }), mark('A', { start: 0, end: 2, comment: 'É do Cenário', color: '#ff6666', tags: ['lida'] })] }),
+    page(2, 'três quatro', { words: [[0, 4, 0, 10, 10, 20], [5, 11, 0, 45, 10, 58]], highlights: [mark('D', { kind: 'image', boxes }), mark('C', { start: 0, end: 4, tags: ['cod:luz', 'essencial'] }), mark('B', { start: 0, end: 2 })] }),
   ];
   const all = marksOf(pages);
   expect(all.map((l) => [l.mark.key, l.page, l.offset])).toEqual([['A', 1, 0], ['B', 1, 4], ['C', 2, 0], ['D', 2, 5]]);
   const keys = (filter: Partial<typeof ALL_MARKS>) => filterMarks(all, { ...ALL_MARKS, ...filter }).map((l) => l.mark.key).join('');
   expect([keys({}), keys({ said: 'acao' }), keys({ said: 'cenario e' }), keys({ colors: ['#ff6666'] }), keys({ commented: true })]).toEqual(['ABCD', 'B', 'A', 'A', 'A']);
   expect([keys({ codes: ['luz'] }), keys({ codes: ['luz/lente'] }), keys({ codes: [NO_CODE] }), keys({ codes: ['luz'], said: 'acao' })]).toEqual(['BC', 'B', 'AD', 'B']);
+  expect([keys({ essential: true }), keys({ essential: true, codes: ['luz/lente'] }), keys({ essential: true, commented: true })]).toEqual(['BC', 'B', '']);
   expect([keys({ codes: ['luz/lente', NO_CODE] }), keys({ codes: ['luz', 'luz/lente'] }), keys({ codes: ['terra'] })]).toEqual(['ABD', 'BC', '']);
 });
 

@@ -1,6 +1,6 @@
 // Finding things in a book: words in its text, its highlights, and its citations. It has no page, database or network.
 import type { Book, Mark, Page } from './book';
-import { isCode, keyOf, pathOf } from './codes';
+import { isCode, isEssential, keyOf, pathOf } from './codes';
 import { tr } from './lang';
 import { isCrop, printedAt } from './marks';
 import { Said, doubtful } from './requests';
@@ -134,14 +134,14 @@ export function marksOf(pages: Page[]): Listed[] {
 }
 
 /** What is asked of the highlights. `codes` are the keys of some, each with those under it, or `NO_CODE`: a highlight needs one of them. No colours, or no codes, are all of them. */
-export interface MarkFilter { said: string; colors: string[]; codes: string[]; commented: boolean }
+export interface MarkFilter { said: string; colors: string[]; codes: string[]; commented: boolean; essential: boolean }
 export const NO_CODE = '/';
-export const ALL_MARKS: MarkFilter = { said: '', colors: [], codes: [], commented: false };
-export function filterMarks(all: Listed[], { said, colors, codes, commented }: MarkFilter): Listed[] {
+export const ALL_MARKS: MarkFilter = { said: '', colors: [], codes: [], commented: false, essential: false };
+export function filterMarks(all: Listed[], { said, colors, codes, commented, essential }: MarkFilter): Listed[] {
   const asked = plain(said);
   return all.filter(({ mark, plain }) => {
     const own = mark.tags.filter(isCode).map(keyOf);
-    return (!colors.length || colors.includes(mark.color)) && (!commented || !!mark.comment.trim()) && hasAll(plain, asked)
+    return (!colors.length || colors.includes(mark.color)) && (!commented || !!mark.comment.trim()) && (!essential || isEssential(mark.tags)) && hasAll(plain, asked)
       && (!codes.length || codes.some((code) => (code === NO_CODE ? !own.length : own.some((c) => c === code || c.startsWith(`${code}/`)))));
   });
 }
