@@ -118,6 +118,29 @@ test('moving a card, staying on it or writing in it is not going to its passage,
   fine();
 });
 
+test('a finger that shakes still leads to the passage and moves nothing, also after one whose end was not heard', async () => {
+  await openBoard();
+  await put();
+  const { x, y } = (await kept())!.elements[0];
+  const lead = async (by: number) => {
+    await b.run('void (document.querySelector("[data-scroll]").scrollTop = 4000)');
+    await wait(900);
+    const on = await boxOf(0);
+    await b.touch('touchStart', [on]);
+    for (const d of [by / 2, by]) { await wait(30); await b.touch('touchMove', [{ x: on.x + d, y: on.y + d / 2 }]); }
+    await b.touch('touchEnd', []);
+    await until('the passage', () => b.run('document.querySelector("[data-scroll]").scrollTop < 500'));
+    await wait(1000);
+    const [now] = (await kept())!.elements;
+    expect([now.x, now.y]).toEqual([x, y]);
+  };
+  await lead(2);
+  await lead(7); // chosen by now
+  await b.run(`void document.querySelector('${BOARD} .excalidraw button').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 99, pointerType: 'touch', isPrimary: true }))`);
+  await lead(0);
+  fine();
+});
+
 test('two taps write in a card, over the keyboard, and what is written is kept', async () => {
   await openBoard();
   await put();
@@ -303,12 +326,16 @@ test('a pinch over a full board only stretches what is drawn, and then all of it
   await b.run(`void (window.draws = 0, (() => { const d = CanvasRenderingContext2D.prototype.drawImage; CanvasRenderingContext2D.prototype.drawImage = function (...a) { draws++; return d.apply(this, a); }; })())`);
   const scene = `document.querySelector('${BOARD} .excalidraw__canvas-wrapper canvas')`;
   const pts = (d: number) => [{ x: 900 - d, y: 330 }, { x: 900 + d, y: 330 }];
+  /** How many points of the drawing are not of the paper. */
+  const ink = () => b.run<number>(`(() => { const c = ${scene}; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] && d[i] + d[i + 1] + d[i + 2] < 720) n++; return n; })()`);
+  // Where the size is not a whole number of the pixels of the screen, as almost always, Excalidraw made its canvas again, empty, at each step.
+  expect(await b.run(`${scene}.getBoundingClientRect().width * devicePixelRatio % 1`)).not.toBe(0);
   const pinch = async (a: number, z: number, name: string) => {
     await b.touch('touchStart', [pts(a)[0]]);
     await b.touch('touchStart', pts(a));
     await wait(300);
     await b.run('void (draws = 0)');
-    for (let i = 1; i <= 30; i++) { await b.touch('touchMove', pts(a + (z - a) * i / 30)); await wait(12); }
+    for (let i = 1; i <= 30; i++) { await b.touch('touchMove', pts(a + (z - a) * i / 30)); await wait(12); if (i % 5 === 0) expect(await ink()).toBeGreaterThan(50000); }
     const during = await b.run<{ draws: number; how: string }>(`({ draws, how: ${scene}.style.transform })`);
     await b.shot(`${name}-moving`);
     await b.touch('touchEnd', []);
@@ -319,7 +346,7 @@ test('a pinch over a full board only stretches what is drawn, and then all of it
     return during;
   };
   const closer = await pinch(40, 160, 'pinch-in');
-  expect(closer.draws).toBe(0);
+  expect(closer.draws).toBeLessThan(1500); // two or three times, and not at each of the 30 steps
   expect(closer.how).toContain('scale(');
   expect((await kept())!.view.zoom.value).toBeGreaterThan(0.3); // of some 0.1
   const picture = () => b.run<number[]>(`(() => { const c = ${scene}; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; const all = []; for (let i = 0; i < d.length; i += 4) all.push((d[i] + d[i + 1] + d[i + 2]) / 3 | 0); return all; })()`);

@@ -35,11 +35,16 @@ const boardParts: Plugin = {
         found.add('drawing')
         return `${throttled}=${throttle}(e=>{paced(e,${draw})},{trailing:!0}),${render}=(e,t)=>{if(t){${throttled}(e);return}paced(e,${draw})}`
       })
+      // It compares the size of its canvas, a whole number, with one that seldom is, where a pixel of the page is not a whole number of those of the screen: it would be made again, and emptied, at each step of a pinch.
+      .replace(/\b(\w)\.width!==(\w)&&\(\1\.width=\2\),\1\.height!==(\w)&&\(\1\.height=\3\)/, (_, canvas, width, height) => {
+        found.add('size')
+        return `${canvas}.width!==Math.floor(${width})&&(${canvas}.width=${width}),${canvas}.height!==Math.floor(${height})&&(${canvas}.height=${height})`
+      })
       .replace(/\.zoomValue!==[\w$]+\.value&&![\w$]+\?\.shouldCacheIgnoreZoom/, (all) => { found.add('pictures'); return `${all}&&mayRemake()` })
     return ours === code ? undefined : { code: /\b(paced|mayRemake)\(/.test(ours) ? `import{paced,mayRemake}from${JSON.stringify(resolve('src/board/pace.ts').replaceAll('\\', '/'))};${ours}` : ours, map: null }
   },
   buildEnd() {
-    const missing = ['locales', 'subset', 'mermaid', 'Xiaolai', 'fonts', 'CDN', 'layout', 'drawing', 'pictures'].filter((what) => !found.has(what))
+    const missing = ['locales', 'subset', 'mermaid', 'Xiaolai', 'fonts', 'CDN', 'layout', 'drawing', 'size', 'pictures'].filter((what) => !found.has(what))
     if (missing.length) this.error(`Excalidraw changed: see boardParts for ${missing.join(', ')}`)
   },
 }

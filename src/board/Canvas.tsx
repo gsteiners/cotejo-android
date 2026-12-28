@@ -13,6 +13,8 @@ const BETWEEN = 24;
 const TWICE = 330;
 /** ms: with a finger that stays longer, Excalidraw opens its menu. */
 const PRESS = 450;
+/** Pixels: no finger or pen is quite still. Excalidraw takes the least of it for moving the card, and then nothing would lead to its passage. */
+const STILL = 10;
 /** Pixels: with less than this over the keyboard, there is no room for the bars and for what is being written. */
 const LOW = 340;
 
@@ -128,29 +130,41 @@ export function Canvas({ scene, pictures, lang, onReady, onChange, onMark, isHer
   // A touch on a card goes to its passage, but not moving it, nor staying on it for the menu. Two of them write in it: in this book the first goes there at once, and the second comes back; another book, which takes the board away for a moment, waits for it.
   const following = useRef(0);
   const led = useRef(0);
-  const pressed = useRef({ at: 0, fingers: new Set<number>(), more: false });
+  const pressed = useRef({ at: 0, x: 0, y: 0, fingers: new Set<number>(), more: false, moved: false });
   const down = (e: ReactPointerEvent) => {
     clearTimeout(following.current);
     const { fingers } = pressed.current;
+    if (e.isPrimary) fingers.clear(); // no other of its kind is there: one whose end was not heard would count for ever, and a hand that rests is not a finger beside the pen
     fingers.add(e.pointerId);
-    pressed.current = { at: e.timeStamp, fingers, more: fingers.size > 1 };
+    pressed.current = { at: e.timeStamp, x: e.clientX, y: e.clientY, fingers, more: fingers.size > 1, moved: false };
   };
   const goTo = (mark?: MarkLink) => {
     if (!mark || (led.current && performance.now() - led.current < TWICE)) return; // the second of two
     if (isHere(mark)) { led.current = performance.now(); onMark(mark); } else following.current = window.setTimeout(() => { if (!api.current?.getAppState().editingTextElement) onMark(mark); }, TWICE);
   };
-  const click = (tool: AppState['activeTool'], { hit, drag, resize }: Parameters<Parameters<ExcalidrawImperativeAPI['onPointerUp']>[0]>[1], e: PointerEvent) => {
-    if (tool.type !== 'selection' || !hit.element || drag.hasOccurred || resize.isResizing || e.shiftKey || e.ctrlKey || e.altKey || e.button > 0) return;
-    if (pressed.current.more || e.timeStamp - pressed.current.at > PRESS) return;
-    const { containerId } = hit.element as { containerId?: string | null };
-    const box = containerId ? api.current!.getSceneElements().find((x) => x.id === containerId) : hit.element;
+  const click = (tool: AppState['activeTool'], { hit, origin }: Parameters<Parameters<ExcalidrawImperativeAPI['onPointerUp']>[0]>[1], e: PointerEvent) => {
+    const { more, moved, at } = pressed.current;
+    if (tool.type !== 'selection' || more || moved || e.timeStamp - at > PRESS || e.shiftKey || e.ctrlKey || e.altKey || e.button > 0) return;
+    const all = api.current!.getSceneElements();
+    // On a card seen from afar, once it is chosen, a finger is always on one of the handles that change its size, and then nothing is hit.
+    const on = hit.element ?? all.findLast((x) => origin.x >= x.x && origin.x <= x.x + x.width && origin.y >= x.y && origin.y <= x.y + x.height);
+    const { containerId } = (on ?? {}) as { containerId?: string | null };
+    const box = containerId ? all.find((x) => x.id === containerId) : on;
     goTo(box && markOf(box));
   };
   useEffect(() => {
+    // Before Excalidraw hears of it. Once it is moving, it goes to where the finger is, and nothing is lost.
+    const move = (e: PointerEvent) => {
+      const it = pressed.current;
+      if (it.moved || it.more || !it.fingers.has(e.pointerId)) return;
+      if (Math.hypot(e.clientX - it.x, e.clientY - it.y) > STILL) it.moved = true;
+      else if (api.current?.getAppState().activeTool.type === 'selection' && (e.target as Element).matches?.('canvas')) e.stopImmediatePropagation();
+    };
+    addEventListener('pointermove', move, true);
     const up = (e: PointerEvent) => { pressed.current.fingers.delete(e.pointerId); };
     addEventListener('pointerup', up, true);
     addEventListener('pointercancel', up, true);
-    return () => { clearTimeout(following.current); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', up, true); };
+    return () => { clearTimeout(following.current); removeEventListener('pointermove', move, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', up, true); };
   }, []);
 
   const initial = useRef<ExcalidrawInitialDataState>({
