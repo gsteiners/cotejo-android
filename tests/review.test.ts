@@ -27,6 +27,8 @@ const now = () => b.run<number>(`(() => {
 })()`);
 const on = (page: number) => b.until(`that of page ${page}`, async () => await now() === page);
 const badge = () => b.run<string>('document.querySelector("[data-badge=todo]")?.innerText ?? ""');
+/** It comes from the disk, after the library is seen. */
+const badged = (what: string) => b.until(what, async () => (await badge()).includes(what));
 /** Presses a button of the bar, after the time in which a second tap would be taken for the same one. */
 const act = (name: string) => wait(320).then(() => b.run(`[...document.querySelectorAll('[data-review] button')].find((e) => e.innerText.trim() === ${JSON.stringify(name)}).click()`));
 const chip = async (name: string) => (await filters(), b.run<string>(`[...document.querySelectorAll('aside button[aria-pressed]')].find((e) => e.innerText.startsWith(${JSON.stringify(name)}))?.innerText.trim() ?? ''`));
@@ -41,7 +43,7 @@ beforeEach(async () => {
 
 test('one after the other, and at the end those that were skipped; another day it goes on from there', async () => {
   await add('old.stacks');
-  expect(await badge()).toContain('4 a rever');
+  await badged('4 a rever');
   await b.shot('review-library');
   await read();
   await press('Destaques');
@@ -74,7 +76,7 @@ test('one after the other, and at the end those that were skipped; another day i
   expect(await chip('A rever')).toBe('A rever · 1');
   await press('Fechar');
   await library();
-  expect(await badge()).toContain('1 a rever');
+  await badged('1 a rever');
   await read();
   await press('Destaques');
   await press('Rever um a um');
@@ -167,7 +169,7 @@ test('fifty deleted at once leave Zotero and come back to it', async () => {
   many.forEach((where, i) => inTheComputer(names[i], where));
   await add('many.stacks');
   await connectTo();
-  expect(await badge()).toContain('48 a rever');
+  await badged('48 a rever');
   await read();
   await press('Destaques');
   await press('Selecionar');
@@ -228,7 +230,7 @@ test('what is kept in one device is kept in the other, the last word counts, and
   packed({ kept: [[a.key, 1, a.at], [c.key, 0, c.at]] }, '2026-05-01T00:00:00Z');
   await add('old.stacks');
   await b.until('nothing to say', () => mine(0).length === 0, 20000);
-  expect(await badge()).toContain('3 a rever');
+  await badged('3 a rever');
   fine();
 });
 
@@ -239,7 +241,7 @@ test('in an EPUB it goes from one chapter to another', async () => {
   const data = JSON.parse(new TextDecoder().decode(Bun.gunzipSync(readFileSync(file))));
   writeFileSync(file, Bun.gzipSync(new TextEncoder().encode(JSON.stringify({ ...data, old: marks.map((m) => m.key) }))));
   await add('livro.epub', 'livro.stacks');
-  expect(await badge()).toContain('3 a rever');
+  await badged('3 a rever');
   await press(NAME);
   await ready();
   await press('Destaques');
@@ -263,7 +265,7 @@ test('in an EPUB it goes from one chapter to another', async () => {
   await wait(300);
   await press('Fechar');
   await library();
-  expect(await badge()).toContain('1 a rever');
+  await badged('1 a rever');
   fine();
 });
 

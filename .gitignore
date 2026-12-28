@@ -15,3 +15,8 @@ livros/
 __pycache__/
 # A Zotero and a Cotejo apart, to try what goes to zotero.org.
 teste/
+# Settings of Claude Code that are only of this computer.
+.claude/settings.local.json
+# Secrets, if there are ever any.
+.env
+.env.*

@@ -1,0 +1,8 @@
+# What decides how changes are checked and published.
+/.github/ @gsteiners
+/.claude/ @gsteiners
+/scripts/check.sh @gsteiners
+/REVIEW.md @gsteiners
+/package.json @gsteiners
+/tsconfig.json @gsteiners
+/vite.config.ts @gsteiners

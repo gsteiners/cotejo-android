@@ -122,7 +122,8 @@ export async function add(...names: string[]) {
 /** Waits for the first page and for everything to settle: a finger that comes while the pages move only stops them. */
 export async function settled() {
   // With other browsers at work, what is kept in the disk may take more than ten seconds to be read.
-  await b.until('a page', () => b.run('!!document.querySelector("[data-page] canvas")'), 25000);
+  try { await b.until('a page', () => b.run('!!document.querySelector("[data-page] canvas")'), 25000); }
+  catch (e) { throw new Error(`${(e as Error).message}, and there is: ${await b.run('[location.href, document.readyState, document.querySelectorAll("[data-page]").length, document.body?.innerText.slice(0, 300)].join(" | ")')}`); }
   await wait(300);
 }
 export const library = () => b.until('the library', () => b.run('!!document.querySelector("input[type=file]")'));

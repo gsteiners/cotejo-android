@@ -4,15 +4,17 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const PLACES = [process.env.BROWSER, 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe'];
+const PLACES = [process.env.BROWSER, 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  ...['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser'].map((name) => Bun.which(name))]; // in Linux
 export const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export interface Point { x: number; y: number }
 
 export async function launch() {
   const program = PLACES.find((p) => p && existsSync(p));
-  if (!program) throw new Error('No Edge or Chrome: say where it is in BROWSER.');
+  if (!program) throw new Error('No Edge, Chrome or Chromium: say where it is in BROWSER.');
+  const inLinux = process.platform !== 'linux' ? [] : ['--disable-dev-shm-usage', ...(process.getuid?.() ? [] : ['--no-sandbox'])]; // a container has little shared memory, and for root it does not open with its sandbox
   const folder = mkdtempSync(join(tmpdir(), 'leitor-'));
-  const child = spawn(program, [...(process.env.WINDOW ? [] : ['--headless=new']), '--remote-debugging-port=0', `--user-data-dir=${folder}`, '--no-first-run', '--pull-to-refresh=1' /* as in Android: pulling down what does not scroll any more opens the page again */, '--no-default-browser-check', 'about:blank'], { stdio: 'ignore' });
+  const child = spawn(program, [...(process.env.WINDOW ? [] : ['--headless=new']), ...inLinux, '--remote-debugging-port=0', `--user-data-dir=${folder}`, '--no-first-run', '--pull-to-refresh=1' /* as in Android: pulling down what does not scroll any more opens the page again */, '--no-default-browser-check', 'about:blank'], { stdio: 'ignore', env: process.platform !== 'linux' ? process.env : { ...process.env, LC_ALL: 'C.UTF-8' } /* or files with accents in their names are lost there */ });
   const until = async <T>(what: string, get: () => T | Promise<T>, ms = 8000): Promise<NonNullable<T>> => {
     for (const end = Date.now() + ms; ; await wait(50)) {
       const got = await get();

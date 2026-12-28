@@ -11,12 +11,13 @@ else console.log('Without Cotejo here, the test of the packages was left out.');
 const lengthOf = ([f]: [string, string[]]) => statSync(`${import.meta.dir}/../${f.endsWith('.py') ? f : `tests/${f}`}`).size;
 runs.sort((a, b) => lengthOf(b) - lengthOf(a));
 const AT_ONCE = Number(process.env.AT_ONCE) || Math.min(6, Math.max(4, cpus().length >> 1));
-const codes: number[] = [];
+const failed: string[] = [];
 async function run([f, command]: [string, string[]]) {
   const child = Bun.spawn(command, { cwd: `${import.meta.dir}/..`, stdout: 'pipe', stderr: 'pipe' });
   const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
   console.log(`${f}\n${err}${out}`);
-  codes.push(code);
+  if (code) failed.push(f);
 }
 await Promise.all(Array.from({ length: AT_ONCE }, async () => { for (let next = runs.shift(); next; next = runs.shift()) await run(next); }));
-process.exit(codes.some(Boolean) ? 1 : 0);
+for (const f of failed) console.log(`Failed: ${f}`); // `scripts/check.sh` reads it
+process.exit(failed.length ? 1 : 0);

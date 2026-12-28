@@ -44,6 +44,9 @@ test('a passage goes on to the next page, around the notes, and no further', asy
   const said = await copied();
   expect(said).toStartWith('with words Running head 2 The first line');
   expect(said).not.toContain('nobody calls');
+  // How far the pages went by themselves depends on how fast the computer is.
+  await b.run('void (document.querySelector("[data-page]").closest(".overflow-auto").scrollTop = 1200)');
+  await wait(400);
   await b.drag(await at(12, 3, 2), [{ x: from.x, y: 606 }], { hold: 600, rest: 2500 });
   expect(await copied()).not.toContain('Running head 4');
   fine();

@@ -207,7 +207,8 @@ test('requests go to Koofr, one taken back is said to be, and Cotejo answers in 
   await open({ answered: koofr.requests.all.map((r) => r.id), cited: { 2: { review: 'confirmed' } } }, '2026-05-01T00:00:00Z');
   await b.until('nothing to say', () => koofr.requests.all.length === 0, 20000);
   expect(await panel()).not.toContain('feita aqui');
-  await b.tap(await at(4, 1, 2)); // where the reading was
+  await b.until('the page where the reading was', async () => { const { y } = await at(4, 1, 2); return y > 0 && y < 612 && b.run('!!document.querySelector("[data-page=\'2\'] canvas")'); });
+  await b.tap(await at(4, 1, 2));
   await has('Confirmada no Cotejo.');
   fine();
 });

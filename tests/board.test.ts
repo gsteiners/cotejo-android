@@ -13,7 +13,8 @@ interface Kept { elements: { id: string; type: string; x: number; y: number; wid
 const setting = <T>(name: string) => b.run<T | null>(`new Promise((ok) => { const open = indexedDB.open('stacks-leitor'); open.onsuccess = () => { const r = open.result.transaction('settings').objectStore('settings').get('${name}'); r.onsuccess = () => { open.result.close(); ok(r.result ?? null); }; }; })`);
 const kept = () => setting<Kept>('board');
 const cards = async () => (await kept())?.elements.filter((e) => e.type === 'rectangle').length ?? 0;
-const until = (what: string, get: () => Promise<unknown>) => b.until(what, get, 20000);
+/** Asks now and then: each time, `cards` reads the whole board from the disk, and a slow computer would do nothing else. */
+const until = (what: string, get: () => Promise<unknown>) => b.until(what, async () => { const got = await get(); if (!got) await wait(250); return got; }, 20000);
 
 async function openBoard() {
   await press('Aparência');
@@ -190,7 +191,8 @@ test('the board is there after the page is lost, without internet, and a new ver
   const version = await b.run<string>('document.documentElement.dataset.version');
   const asked: string[] = [];
   site.change = (name, t) => { if (name.startsWith('quadro/')) asked.push(name); return t.replaceAll(version, 'another'); };
-  await b.run('navigator.serviceWorker.getRegistration().then((r) => r.update()).then(() => 0)');
+  await go(address()); // asked by `update`, Chrome 159 without a window never looks for it
+  await settled();
   await until('the board of the new one', async () => { await b.run('0'); return asked.length; });
   await until('it to wait', () => b.run('navigator.serviceWorker.getRegistration().then((r) => !!r.waiting)'));
   expect(await b.run('caches.open("stacks-leitor-another").then((c) => c.keys()).then((all) => all.some((r) => r.url.includes("/quadro/")))')).toBe(true);
