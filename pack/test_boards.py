@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 import cotejo  # noqa: F401, first: it is what lets the others be found
+import tests  # noqa: F401, before `send`, which imports `app`: it says where the database is, or it would be that of the user
 import boards
 import koofr
 import send
