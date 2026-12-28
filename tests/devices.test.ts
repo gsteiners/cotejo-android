@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import type { Request } from '../src/requests';
 import { pack } from './book';
 import { enter, koofr, start } from './koofr';
-import { add, address, at, b, fine, folder, go, library, press, settled, text } from './setup';
+import { add, address, at, b, fine, folder, go, library, meanwhile, press, settled, stored, text } from './setup';
 
 type More = Parameters<typeof pack>[6];
 const LIBRARY = [['ZOTERO01', 'Eva Luz; Rui Sá', 'A terra e a luz', 2001, 0]];
@@ -104,6 +104,25 @@ test('what comes while the book is open is seen at once, and undoing here does n
   await b.until('both taken back', () => own(0).length === 2 && own(0).every((r) => r.withdrawn));
   await press('Desfazer a última');
   await has('Você disse que não é citação');
+  fine();
+});
+
+test('what comes while the book is being opened is seen in it', async () => {
+  await take(PHONE);
+  await b.tap(await at(4, 1));
+  await press('Confirmar');
+  await b.until('it to leave', () => own(0).length === 1);
+  await press('Fechar');
+  await library();
+  const [first] = own(0);
+  await meanwhile(async () => {
+    koofr.written['pedidos-0000000f.json'] = { format: 1, requests: [{ ...first, withdrawn: true }, { ...first, id: 'OTHERS01', what: 'reject', at: '2099-01-01T00:00:00.000Z' }] } as never;
+    await looked();
+    await b.until('it to be kept', async () => (await stored('requests')).some((r) => r.id === 'OTHERS01'));
+  });
+  await b.tap(await at(4, 1));
+  await has('Você disse que não é citação');
+  await has('Foi em outro aparelho.');
   fine();
 });
 

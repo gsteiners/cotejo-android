@@ -1154,29 +1154,37 @@ function Reader({ opened, arriving, boarding, onBoarding, onLead, onClose }: { o
     known.current = codes;
     if (!gone.current) setLibrary({ ...codes, recent, waiting: changes.flatMap((c) => c.now?.tags ?? []) });
   };
+  /** What was said of the citations, of the old highlights and of the figures, here or in another device. Each is shown as soon as it is read, so that what is read later, and is newer, stays. */
+  const hear = async () => {
+    const show = <T,>(set: (now: (old: T) => T) => void) => (now: T) => { if (!gone.current) set((old) => (JSON.stringify(old) === JSON.stringify(now) ? old : now)); };
+    await Promise.all([requestsOf(shelved.id).then(show(setRequests)), keptOf(shelved.id).then(show(setSaidKept)), figuresSaid(shelved.id).then(show(setSaidFigures))]);
+  };
+  // A link opens the reader in a tab, and it may be open in its own window too. What was done in the other one is taken from what is kept, or a change
+  // made here over how things were before would undo it.
+  const seen = useRef({ changes, there });
+  seen.current = { changes, there };
+  /** Takes from what is kept whatever is not on the screen yet. */
+  const newer = async () => {
+    const said = (changes: Iterable<Change>) => JSON.stringify([...changes].sort((a, b) => (a.key < b.key ? -1 : 1)));
+    const [now, book] = [await kept(shelved.id), (await allBooks()).find((b) => b.id === shelved.id)];
+    if (gone.current) return;
+    if (said(now.changes) !== said(seen.current.changes.values()) || (book?.zotero?.at ?? '') !== (seen.current.there?.at ?? '')) await reload();
+    await hear();
+  };
   useEffect(() => {
     gone.current = false;
     const stop = watch((id) => { if (id === shelved.id) reload().catch(() => {}); else if (!id) loadCodes().catch(() => {}); });
-    const deaf = watchRequests((books) => { if (books.includes(shelved.id)) Promise.all([requestsOf(shelved.id), keptOf(shelved.id), figuresSaid(shelved.id)]).then(([now, marks, drawn]) => { if (!gone.current) { setRequests(now); setSaidKept(marks); setSaidFigures(drawn); } }).catch(() => {}); });
+    const deaf = watchRequests((books) => { if (books.includes(shelved.id)) hear().catch(() => {}); });
+    newer().catch(() => {}); // what came between the reading of the book and here, as while its PDF was opened, had nobody to tell
     loadCodes().catch(() => {});
     nowReading(shelved.id);
     exchange().catch(() => {});
     return () => { gone.current = true; stop(); deaf(); nowReading(''); };
   }, []);
-  // A link opens the reader in a tab, and it may be open in its own window too. What was done in the other one is taken from what is kept, or a change
-  // made here over how things were before would undo it.
-  const seen = useRef({ changes, there });
-  seen.current = { changes, there };
   useEffect(() => {
-    const said = (changes: Iterable<Change>) => JSON.stringify([...changes].sort((a, b) => (a.key < b.key ? -1 : 1)));
     const back = async () => {
       if (document.hidden) return;
-      const [now, book, requests, marks, drawn] = [await kept(shelved.id), (await allBooks()).find((b) => b.id === shelved.id), await requestsOf(shelved.id), await keptOf(shelved.id), await figuresSaid(shelved.id)];
-      if (gone.current) return;
-      if (said(now.changes) !== said(seen.current.changes.values()) || (book?.zotero?.at ?? '') !== (seen.current.there?.at ?? '')) await reload();
-      setRequests((old) => (JSON.stringify(old) === JSON.stringify(requests) ? old : requests));
-      setSaidKept((old) => (JSON.stringify(old) === JSON.stringify(marks) ? old : marks));
-      setSaidFigures((old) => (JSON.stringify(old) === JSON.stringify(drawn) ? old : drawn));
+      await newer();
       await loadCodes();
     };
     const look = () => { back().catch(() => {}); };

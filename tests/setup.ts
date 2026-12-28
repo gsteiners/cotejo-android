@@ -1,6 +1,6 @@
 // What every test file starts with: a browser and an address of its own, with nothing kept there, and the invented book open.
 import { afterAll, beforeAll, beforeEach, expect, setDefaultTimeout } from 'bun:test';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve } from 'node:path';
 import { PAGE, pack, pdf, wordBox } from './book';
@@ -133,6 +133,28 @@ export async function add(...names: string[]) {
   await b.until('the files', () => b.run('!document.querySelector("[role=status]")'));
   await wait(100);
 }
+/** Opens the book from the library and stops halfway: the rest was read, but its PDF does not come. Something is done meanwhile, and then it opens. */
+export async function meanwhile(what: () => Promise<unknown>) {
+  await b.run(`void (() => {
+    const { slice } = Blob.prototype;
+    const free = new Promise((r) => { window.free = () => { Blob.prototype.slice = slice; r(); }; });
+    Blob.prototype.slice = function (...range) {
+      const part = slice.apply(this, range);
+      if (this.size !== ${statSync(join(folder, 'book.pdf')).size}) return part;
+      window.held = true;
+      part.arrayBuffer = async () => { await free; return Blob.prototype.arrayBuffer.call(part); };
+      return part;
+    };
+  })()`);
+  await press('An Invented Book');
+  await b.until('the PDF to be asked for', () => b.run('!!window.held'));
+  await what();
+  expect(await b.run('!!document.querySelector("[data-page]")')).toBe(false);
+  await b.run('window.free()');
+  await settled();
+}
+/** All that is kept in one of the stores of the reader. */
+export const stored = (store: string) => b.run<Record<string, unknown>[]>(`new Promise((r) => { indexedDB.open('stacks-leitor').onsuccess = (e) => { const d = e.target.result; d.transaction('${store}').objectStore('${store}').getAll().onsuccess = (q) => { d.close(); r(q.target.result); }; }; })`);
 /** Waits for the first page and for everything to settle: a finger that comes while the pages move only stops them. */
 export async function settled() {
   // With other browsers at work, what is kept in the disk may take more than ten seconds to be read.

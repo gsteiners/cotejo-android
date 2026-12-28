@@ -1,7 +1,7 @@
 import { beforeEach, expect, test } from 'bun:test';
 import { inZotero } from './book';
 import { wait } from './browser';
-import { add, agree, at, b, fine, go, address, library, press, quote, settled, text } from './setup';
+import { add, agree, at, b, fine, go, address, library, meanwhile, press, quote, settled, stored, text } from './setup';
 import { ATTACHMENT, BLUE, KEY, RED, YELLOW, addPack, connectTo, inTheComputer, mark, marks, only, open, panel, read, still, syncNow, write, zotero } from './zotero';
 
 beforeEach(async () => {
@@ -73,6 +73,28 @@ test('what changed in the computer comes, and joins what was done here', async (
   await panel();
   await syncNow();
   expect(zotero.asked.length).toBe(length + 1);
+  fine();
+});
+
+test('what comes while the book is being opened is seen in it, also if the internet goes just then', async () => {
+  inTheComputer('MARK0002', [1, 6, 0, 3]);
+  await addPack([[1, 6, 0, 3]]);
+  await connectTo();
+  inTheComputer('MADETH2E', [1, 10, 1, 4], { annotationColor: '#2ea8e5' });
+  // Zotero is asked in the library, and only answers when the book was already read.
+  let [go, asked] = [() => {}, false];
+  const held = new Promise<void>((r) => { go = r; });
+  zotero.before = async () => { asked = true; await held; };
+  await press('Sincronizar agora');
+  await b.until('Zotero to be asked', () => asked);
+  await meanwhile(async () => {
+    go();
+    await b.until('it to be kept', async () => (await stored('zotero')).some((t) => t.key === 'MADETH2E'));
+    await still();
+    zotero.before = async () => false; // or the book, once open, would ask again and find it by that
+  });
+  await b.until('the new highlight', async () => await marks(BLUE) === 1);
+  expect(await marks(YELLOW)).toBe(1);
   fine();
 });
 
