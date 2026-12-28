@@ -17,7 +17,7 @@ import { MANY, ORDERS, Order, arrange, progressOf, sizeOf } from './shelf';
 import { Settings } from './Settings';
 import { useSync } from './sync';
 import { Conflicts, Synced } from './Zotero';
-import { Shelved, allBooks, allChanges, allFigures, allKept, allRequests, allThere, allWritten, complete, dropFile, fileOf, forgetAnswered, forgetFigures, forgetKept, idOf, isStuck, isToSend, keepFile, kept, local, ours, putBook, removeBook, restore, safetyCopy, setSetting, setting, updateBook } from './store';
+import { Shelved, allBoards, allBooks, allChanges, allFigures, allKept, allRequests, allThere, allWritten, complete, dropFile, fileOf, forgetAnswered, forgetFigures, forgetKept, idOf, isOnlyHere, isStuck, isToSend, keepFile, kept, local, ours, putBook, removeBook, restore, safetyCopy, setSetting, setting, updateBook } from './store';
 
 export const said = (e: unknown) => (e instanceof DOMException && e.name === 'QuotaExceededError' ? tr`não há espaço no aparelho` : e instanceof Error ? e.message : String(e));
 
@@ -62,7 +62,7 @@ async function add(files: File[], say: (text: string) => void): Promise<string[]
       else if (start[0] === 0x7b) {
         restored += await restore(file);
         sendSoon();
-        problems.push(restored ? tr`Cópia de segurança: ${many(restored, tr`destaque, código, correção ou nota recuperado`, tr`destaques, códigos, correções e notas recuperados`)}.` : tr`O que há nesta cópia já estava aqui.`);
+        problems.push(restored ? tr`Cópia de segurança: ${many(restored, tr`destaque, código, correção, nota ou quadro recuperado`, tr`destaques, códigos, correções, notas e quadros recuperados`)}.` : tr`O que há nesta cópia já estava aqui.`);
       } else problems.push(tr`“${file.name}” não é um PDF, um EPUB nem um pacote do Cotejo.`);
     } catch (e) {
       problems.push(tr`Não consegui ler “${file.name}”: ${said(e)}`);
@@ -152,7 +152,7 @@ const NOTHING: Pending = { made: 0, waiting: 0, stuck: 0, asked: 0, theirs: 0, t
 interface Shelf { books: Shelved[]; pending: Map<string, Pending>; /** The corrections of all the books, also of those that left. */ asked: number; order: Order; copied: string; since: number; total: number; used: number; free: number; safe: boolean }
 
 async function look(): Promise<Shelf> {
-  const [books, changes, requests, kept, figures, written, account, order, copied, edits = [], { usage = 0, quota = 0 }, safe] = await Promise.all([allBooks(), allChanges(), allRequests(), allKept(), allFigures(), allWritten(), setting('account'), setting('order'), setting('copied'), setting('edits'), navigator.storage.estimate(), navigator.storage.persisted()]);
+  const [books, changes, requests, kept, figures, written, boards, account, order, copied, edits = [], { usage = 0, quota = 0 }, safe] = await Promise.all([allBooks(), allChanges(), allRequests(), allKept(), allFigures(), allWritten(), allBoards(), setting('account'), setting('order'), setting('copied'), setting('edits'), navigator.storage.estimate(), navigator.storage.persisted()]);
   const pending = new Map(books.map((b) => [b.id, { ...NOTHING }]));
   const goes = new Set(books.filter((b) => b.attachment && account?.writes).map((b) => b.id));
   for (const c of changes) {
@@ -178,7 +178,7 @@ async function look(): Promise<Shelf> {
       pending.get(b.id)!.todo = countToReview(b.review!, kept.filter((m) => m.book === b.id), (key) => (whole && !now.has(key) ? null : now.get(key)));
     }
   }
-  const done = [...changes, ...ours(requests), ...[...kept, ...figures].filter((m) => !m.theirs), ...[...edits, ...written].map((e) => ({ at: new Date(e.at).toISOString() }))];
+  const done = [...changes, ...ours(requests), ...[...kept, ...figures].filter((m) => !m.theirs), ...[...edits, ...written].map((e) => ({ at: new Date(e.at).toISOString() })), ...boards.filter(isOnlyHere).map((b) => b.versions[0])];
   return { books, pending, asked: ours(open).length, order: order ?? 'opened', copied: copied ?? '', since: done.filter((c) => c.at > (copied ?? '')).length, total: done.length, used: usage, free: quota - usage, safe };
 }
 

@@ -1,5 +1,6 @@
 // A Koofr of our own, which the browser is made to find in place of the real one, and what a test does with it.
 import { createHash } from 'node:crypto';
+import { FILE, PICTURE } from '../src/boards';
 import type { FigureMark } from '../src/figures';
 import type { Request } from '../src/requests';
 import { idOf } from '../src/store';
@@ -20,6 +21,8 @@ const nothing = () => ({
   requests: { times: 0, all: [] as Request[] },
   /** What each device wrote, by the name of the file. */
   written: {} as Record<string, { books?: unknown[]; requests?: Request[]; figures?: FigureMark[]; moved?: boolean }>,
+  /** The boards and the pictures that a device sent, in order. */
+  sent: [] as string[],
   /** Does something in the middle: gives false for the answer to be lost, or a number to answer with that error. */
   before: (() => {}) as (name: string, range?: string) => boolean | number | void,
 });
@@ -47,7 +50,15 @@ export async function start() {
     if (url.pathname === '/api/v2.1/mounts') return answer(200, JSON.stringify({ mounts: [{ id: 'other', isPrimary: false }, { id: 'm-1', isPrimary: true }] }));
     if (request.method === 'POST') {
       const { filename, overwrite, autorename } = Object.fromEntries(url.searchParams);
-      if (url.pathname !== '/content/api/v2.1/mounts/m-1/files/put' || !/^(tablet|pedidos)-[0-9a-f]{8}\.json$/.test(filename) || overwrite !== 'true' || autorename !== 'false') return answer(400);
+      if (url.pathname !== '/content/api/v2.1/mounts/m-1/files/put' || !(/^(tablet|pedidos)-[0-9a-f]{8}\.json$/.test(filename) || FILE.test(filename) || PICTURE.test(filename)) || overwrite !== 'true' || autorename !== 'false') return answer(400);
+      if (filename.endsWith('.stacks')) { // the text of the request would spoil it
+        const bytes = Buffer.concat((request.postDataEntries ?? []).map((e: { bytes?: string }) => Buffer.from(e.bytes ?? '', 'base64')));
+        const [from, to] = [bytes.indexOf('\r\n\r\n') + 4, bytes.lastIndexOf('\r\n--')];
+        if (bytes[from] !== 0x1f || to < from) return answer(400);
+        files.set(filename, new Uint8Array(bytes.subarray(from, to)));
+        koofr.sent.push(filename);
+        return answer(200, '{}');
+      }
       const { postData } = request.postData ? request : await b.send('Network.getRequestPostData', { requestId: networkId });
       const said = JSON.parse(/\{.*\}/s.exec(postData)![0]);
       if (said.format !== 1 || !/^\d{4}-.*T[\d:]+Z$/.test(said.at)) return answer(400);
@@ -101,3 +112,22 @@ export async function still(ms = 20000) {
   await b.until('Koofr', () => b.run('!document.querySelector("[role=status]") && !document.querySelector("[data-looking]")'), ms);
   await wait(150);
 }
+/** The same files, for the programs of the computer: `COTEJO_KOOFR_URL` is its address. */
+export const serve = () => Bun.serve({
+  port: 0, hostname: '127.0.0.1',
+  async fetch(request) {
+    const url = new URL(request.url);
+    const asked = url.searchParams;
+    const what = `${request.method} ${url.pathname.replace('/api/v2.1/mounts/m-1/files/', '')}`;
+    if (what === 'GET /api/v2.1/mounts') return Response.json({ mounts: [{ id: 'm-1', isPrimary: true, spaceTotal: 10240, spaceUsed: 1 }] });
+    if (what === 'GET list') return Response.json({ files: asked.get('path') === '/' ? [{ name: FOLDER.slice(1, -1), type: 'dir' }] : [...files].map(([name, bytes]) => ({ name, type: 'file', size: bytes.length, hash: createHash('md5').update(bytes).digest('hex') })) });
+    if (what === 'POST /contentput') {
+      files.set(asked.get('filename')!, new Uint8Array(await ((await request.formData()).get('file') as File).arrayBuffer()));
+      return Response.json({});
+    }
+    const file = files.get(asked.get('path')!.replace(FOLDER, ''));
+    const range = /^bytes=(\d+)-(\d+)$/.exec(request.headers.get('range') ?? '');
+    if (what !== 'GET /contentget' || !file || !range) return new Response('{}', { status: 404 });
+    return new Response(file.slice(Number(range[1]), Number(range[2]) + 1), { status: 206 });
+  },
+});

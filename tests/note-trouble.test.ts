@@ -93,7 +93,7 @@ test('a note with a table is only shown, one that Zotero refuses says why, and t
   await library();
   expect(readFileSync(join(folder, 'copia.json'), 'utf8')).toContain('e não foi');
   await add('copia.json');
-  expect(await text()).toContain('1 destaque, código, correção ou nota recuperado');
+  expect(await text()).toContain('1 destaque, código, correção, nota ou quadro recuperado');
   await add('book.pdf', 'zotero.stacks');
   await read();
   await show();

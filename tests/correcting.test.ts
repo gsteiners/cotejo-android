@@ -305,7 +305,7 @@ test('the safety copy has the requests, for the computer and for another tablet'
   await go(address());
   await library();
   await add(copy, 'book.pdf', 'cited.stacks');
-  expect(await text()).toContain('1 destaque, código, correção ou nota recuperado');
+  expect(await text()).toContain('1 destaque, código, correção, nota ou quadro recuperado');
   await reopen();
   await has('1 correção feita aqui.');
   fine();

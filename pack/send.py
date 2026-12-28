@@ -3,6 +3,7 @@
 What the tablet reads is `livros.json`, which says what there is. It is written last, so that it never names what did not arrive.
 Each device of the user, a tablet or a phone, writes `tablet-<number>.json`, which says what it has, and `pedidos-<number>.json`, what the user said
 there of the citations. Before there could be two, it was `tablet.json` and `pedidos.json`, which are still read. Cotejo is given all of them as one.
+The boards that the user draws are there too, beside the books: see `boards.py`.
 What the list calls `pdf` is the file of the book, which may be an EPUB: then the package has a `FORMAT` that an old reader refuses.
 
 Cotejo runs this too, with `--program` first: see `program`.
@@ -21,6 +22,7 @@ from typing import Any, Callable, Dict, List, Optional
 import cotejo  # noqa: F401, first: it is what lets `app` be found
 from app import db
 
+import boards
 import bundle
 import koofr
 
@@ -94,7 +96,8 @@ class Shelf:
     def __init__(self, k: koofr.Koofr):
         self.koofr = k
         self.progress: Callable[[float], None] = lambda part: None  # how much of the book went, from 0 to 1
-        there = {f["name"]: f["size"] for f in k.files()}
+        self.listed = k.files()
+        there = {f["name"]: f["size"] for f in self.listed}
         said = json.loads(k.part(INDEX, 0, there[INDEX])[0]) if INDEX in there else {"format": FORMAT, "books": []}
         if said["format"] != FORMAT:
             raise koofr.Problem("A lista de livros do Koofr é de outra versão deste programa.")
@@ -236,6 +239,8 @@ def _numbers(conn: Any, action: str, args: List[str], here: Dict[str, Any]) -> L
 def program(args: List[str], k: Optional[koofr.Koofr], out: Callable[[Dict[str, Any]], None]) -> None:
     """For Cotejo: `look`, `send 4 7`, `update` or `remove 4`, and each thing said is a line of JSON.
 
+    `look <folder>` also brings the boards to that folder, and `boards <folder>` sends those that wait in it: see `boards.py`.
+
     While it works, `{work, title, done, total, part}`. At the end, `{koofr, tablet, requests, sent, failed}`: what is in Koofr, what the tablet
     said that it has, what the user asked there (both None if it never said), the works that went and those that did not, with the reason. When nothing could be done, `{error}`; without a
     password, `{unknown: true}`.
@@ -244,7 +249,11 @@ def program(args: List[str], k: Optional[koofr.Koofr], out: Callable[[Dict[str, 
         return out({"unknown": True})
     shelf = Shelf(k)
     action, sent, failed = args[0], [], []
-    if action != "look":
+    if action == "look" and args[1:]:
+        boards.bring(k, shelf.listed, Path(args[1]))
+    elif action == "boards":
+        boards.leave(k, Path(args[1]))
+    elif action != "look":
         with db.db_session() as conn:
             here = {b["id"]: b for b in shelf.books}
             numbers = _numbers(conn, action, args[1:], here)

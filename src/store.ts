@@ -1,5 +1,6 @@
 // What the tablet keeps. The names are of this program alone: other apps at the same address share the storage of the browser.
 import type { Pictures, Scene } from './board/Canvas';
+import { Clock, Lean, Picture, Scene as Drawing, Version, drawn, heard, join, lean, merge as mergeDrawings, packed, pruned, same, saidOf, unpacked } from './boards';
 import type { Codebook } from './codes';
 import { FigureMark, Framed, PackedFigures, framing, joinedFigures } from './figures';
 import { Edit, Move, NewEdit, hasUnder, movedChange, movedState, movesOf } from './edits';
@@ -57,7 +58,7 @@ export interface Account { key: string; user: string; name: string; writes: bool
 
 let opening: Promise<IDBDatabase> | undefined;
 const database = () => opening ??= new Promise<IDBDatabase>((resolve, reject) => {
-  const request = indexedDB.open(NAME, 6);
+  const request = indexedDB.open(NAME, 7);
   // A new version of the program only adds here: what is there may not have been sent to Zotero yet.
   request.onupgradeneeded = ({ oldVersion }) => {
     if (oldVersion < 1) {
@@ -73,6 +74,10 @@ const database = () => opening ??= new Promise<IDBDatabase>((resolve, reject) =>
       request.result.createObjectStore('written', { keyPath: 'book' });
     }
     if (oldVersion < 6) request.result.createObjectStore('figures', { keyPath: ['book', 'key'] });
+    if (oldVersion < 7) {
+      request.result.createObjectStore('boards', { keyPath: 'key' });
+      request.result.createObjectStore('pictures', { keyPath: 'name' });
+    }
   };
   request.onsuccess = () => {
     request.result.onversionchange = () => { request.result.close(); opening = undefined; };
@@ -81,7 +86,7 @@ const database = () => opening ??= new Promise<IDBDatabase>((resolve, reject) =>
   request.onerror = () => { opening = undefined; reject(request.error); };
 });
 
-type Store = 'books' | 'changes' | 'settings' | 'zotero' | 'requests' | 'kept' | 'figures' | 'notes' | 'written';
+type Store = 'books' | 'changes' | 'settings' | 'zotero' | 'requests' | 'kept' | 'figures' | 'notes' | 'written' | 'boards' | 'pictures';
 async function read<T>(store: Store, what: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   const request = what((await database()).transaction(store).objectStore(store));
   return new Promise((resolve, reject) => { request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
@@ -473,12 +478,78 @@ export const noteRefused = (sent: Written, problem: string) => withNotes(sent.bo
   return rest.mine === sent.mine ? { ...rest, problem } : rest;
 });
 
+// --------------------------------------------------------------------------- the boards
+
+/** What somebody's file in Koofr said when it was last read, or written if it is ours. `as` tells whether it changed. */
+interface Told { as: string; clock: Clock; said: string }
+/**
+ * A board, by the key that it has in Cotejo too. Of its versions, the first is the newest and the others are those from which another device, or the
+ * computer, may have gone on: without them, what was deleted here would come back. `told` is by who has the file.
+ */
+export interface Board { key: string; versions: Version[]; told: Record<string, Told> }
+/** Its name in Koofr says what it has. */
+export interface KeptPicture extends Picture { name: string }
+
+export const allBoards = () => read<Board[]>('boards', (s) => s.getAll());
+/** Whether what is newest in a board is in no file of Koofr, and so may exist only here. */
+export const isOnlyHere = (b: Board) => !Object.values(b.told).some((t) => t.said === saidOf(b.versions[0]));
+export const pictureOf = (name: string) => read<KeptPicture | undefined>('pictures', (s) => s.get(name));
+export const picturesHere = async () => new Set(await read('pictures', (s) => s.getAllKeys()) as string[]);
+export const keepPicture = (picture: KeptPicture) => write('pictures', (s) => s.put(picture));
+
+/** Changes a board as it is at that moment, which may not be how the page had it. Undefined leaves it as it was. */
+async function changeBoard(key: string, work: (old: Board | undefined) => Board | undefined, pictures: KeptPicture[] = []): Promise<Board | undefined> {
+  const change = (await database()).transaction(['boards', 'pictures'], 'readwrite', { durability: 'strict' });
+  const end = ended(change);
+  const store = change.objectStore('boards');
+  const old = await got<Board | undefined>(store.get(key));
+  let next: Board | undefined;
+  try { next = work(old); } catch (e) { end.catch(() => {}); change.abort(); throw e; }
+  if (next) store.put(next);
+  pictures.forEach((p) => change.objectStore('pictures').put(p));
+  await end;
+  return next ?? old;
+}
+const newest = (key: string, head: Version, known: Version[], told: Board['told']): Board => ({ key, told, versions: pruned(head, known, Object.values(told).map((t) => t.clock)) });
+
+/**
+ * Keeps what the user drew, or that they deleted the board (`gone`), as a version of this device: from then on it is what goes to Koofr. `over` is the
+ * version it was drawn over: if another came meanwhile, both are joined, and what is given is what there is to show. A null `key` is a new board.
+ */
+export async function keepDrawing(key: string | null, over: Version | undefined, name: string, scene: Drawing, gone = false): Promise<Board> {
+  const told = await lean(scene, over?.scene);
+  const { id } = await deviceHere();
+  key ??= [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return (await changeBoard(key, (old) => {
+    const head = old?.versions[0];
+    const late = head && over && saidOf(head) !== saidOf(over);
+    const now = drawn(head, id, new Date().toISOString().replace(/\.\d+/, ''), late && name === over.name ? head.name : name, late ? mergeDrawings(over.scene, told.scene, head.scene).scene as Lean : told.scene, gone);
+    return head && same(head, now) ? undefined : newest(key!, now, [...old?.versions ?? [], now], old?.told ?? {});
+  }, [...told.pictures].map(([name, p]) => ({ name, ...p }))))!;
+}
+/** Takes what the files of the others say, all of those there are of a board. Gives whether the drawing changed. */
+export async function takeBoard(key: string, sides: Record<string, { as: string; versions: Version[] }>, still: (who: string) => boolean): Promise<boolean> {
+  let changed = false;
+  await changeBoard(key, (old) => {
+    const known = [...old?.versions ?? [], ...Object.values(sides).flatMap((s) => s.versions)];
+    const head = heard(old?.versions[0], known, Object.values(sides).map((s) => s.versions[0]));
+    if (!head) return undefined;
+    changed = !old || saidOf(head) !== saidOf(old.versions[0]);
+    const told = Object.fromEntries(Object.entries(old?.told ?? {}).filter(([who]) => still(who)));
+    for (const [who, { as, versions: [v] }] of Object.entries(sides)) told[who] = { as, clock: v.clock, said: saidOf(v) };
+    return newest(key, head, known, told);
+  });
+  return changed;
+}
+/** Our file is in Koofr now, with this version as the newest. */
+export const boardArrived = (key: string, who: string, as: string, sent: Version) => changeBoard(key, (old) => old && { ...old, told: { ...old.told, [who]: { as, clock: sent.clock, said: saidOf(sent) } } });
+
 /** `reading` is the book that is open, `tries` how many times it began to be opened by itself and did not get there, `copied` when the last safety copy was made, `recent` the keys of the last codes used, `told` the last list of books that went to Koofr, `asked` the last requests, `device` which one of the user's devices this is, `theme` the paper that books are read on, `order` that of the books in the library, `edits` what was done to the codes and Zotero does not have, `awake` whether the screen stays on while a book is open, `share` how much of the screen the second view has, `hideEmpty` whether the tree of the codes shows only those the book has, and `remarks` whether the margin says where there are comments, which it does until the user says no. */
 interface Settings { reading: string; tries: number; copied: string; account: Account; codebook: Codebook; edits: Edit[]; hideEmpty: boolean; remarks: boolean; recent: string[]; koofr: Koofr; told: string; asked: string; device: Device; theme: Theme; awake: boolean; share: number; order: Order; translateInto: Language; /** The board of the prototype, and its pictures, which are large and seldom change. */ board: Scene; pictures: Pictures }
 export const setting = <K extends keyof Settings>(name: K) => read<Settings[K] | undefined>('settings', (s) => s.get(name));
 export const setSetting = <K extends keyof Settings>(name: K, value: Settings[K] | undefined) => write('settings', (s) => { if (value === undefined) s.delete(name); else s.put(value, name); });
 
-/** The only board there is, which stays in this device: it goes neither to Koofr nor to the safety copy. */
+/** The board of the prototype, which stays in this device: it is none of those of `boards`, and goes neither to Koofr nor to the safety copy. */
 export async function boardKept(): Promise<{ scene: Scene | null; pictures: Pictures }> {
   const from = (await database()).transaction('settings').objectStore('settings');
   const [scene, pictures] = await Promise.all([got<Scene | undefined>(from.get('board')), got<Pictures | undefined>(from.get('pictures'))]);
@@ -585,13 +656,14 @@ export async function idOf(pdf: File): Promise<string> {
 
 // --------------------------------------------------------------------------- safety copy
 
-interface Copy { program: typeof NAME; format: 1; at: string; books: Pick<Shelved, 'id' | 'title' | 'authors' | 'year' | 'pdfSize'>[]; changes: Change[]; requests?: Request[]; kept?: KeptMark[]; figures?: FigureMark[]; edits?: Edit[]; notes?: Written[] }
+interface Copy { boards?: ReturnType<typeof packed>[]; pictures?: KeptPicture[]; program: typeof NAME; format: 1; at: string; books: Pick<Shelved, 'id' | 'title' | 'authors' | 'year' | 'pdfSize'>[]; changes: Change[]; requests?: Request[]; kept?: KeptMark[]; figures?: FigureMark[]; edits?: Edit[]; notes?: Written[] }
 
 /** Cotejo reads the requests of this same file, for who does not use Koofr. */
 export async function safetyCopy(): Promise<File> {
   const at = new Date().toISOString();
   const books = (await allBooks()).map(({ id, title, authors, year, pdfSize }) => ({ id, title, authors, year, pdfSize }));
-  const copy: Copy = { program: NAME, format: 1, at, books, changes: await allChanges(), requests: await leaving(), kept: (await allKept()).filter((m) => !m.theirs), figures: (await allFigures()).filter((m) => !m.theirs), edits: await setting('edits'), notes: await allWritten() };
+  const copy: Copy = { program: NAME, format: 1, at, books, changes: await allChanges(), requests: await leaving(), kept: (await allKept()).filter((m) => !m.theirs), figures: (await allFigures()).filter((m) => !m.theirs), edits: await setting('edits'), notes: await allWritten(),
+    boards: (await allBoards()).map((b) => packed(b.key, '', b.versions)), pictures: await read<KeptPicture[]>('pictures', (s) => s.getAll()) };
   return new File([JSON.stringify(copy)], tr`cópia do leitor ${at.slice(0, 16).replace('T', ' ').replace(':', 'h')}.json`, { type: 'application/json' });
 }
 
@@ -623,5 +695,19 @@ export async function restore(file: File): Promise<number> {
   const writtenHere = new Set((await allWritten()).map((w) => w.book));
   const notes = (copy.notes ?? []).filter((w) => !writtenHere.has(w.book));
   await write('written', (s) => notes.forEach((w) => s.put(w)));
-  return newer.length + requests.filter((r) => !r.withdrawn).length + marks.length + figures.length + edits.length + notes.length;
+  // Boards are joined, and not chosen: a copy that knows less than what is here changes nothing.
+  const pictures = copy.pictures ?? [];
+  await write('pictures', (s) => pictures.forEach((p) => s.put(p)));
+  let boards = 0;
+  for (const told of copy.boards ?? []) {
+    const versions = unpacked(told);
+    await changeBoard(told.board, (old) => {
+      const known = [...old?.versions ?? [], ...versions];
+      const head = old ? join(old.versions[0], versions[0], known) : versions[0];
+      if (old && saidOf(head) === saidOf(old.versions[0])) return undefined;
+      boards++;
+      return newest(told.board, head, known, old?.told ?? {});
+    });
+  }
+  return newer.length + requests.filter((r) => !r.withdrawn).length + marks.length + figures.length + edits.length + notes.length + boards;
 }
