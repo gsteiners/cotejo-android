@@ -6,6 +6,7 @@ import type { AppState, BinaryFileData, BinaryFiles, ExcalidrawImperativeAPI, Ex
 import { PointerEvent as ReactPointerEvent, useEffect, useRef } from 'react';
 import type { Drawn } from '../cards';
 import type { MarkLink } from '../links';
+import { paces } from './pace';
 
 const BETWEEN = 24;
 /** ms: what Excalidraw waits for the second of two taps, by which one writes in a card, and a little more. Leaving for another book before it would lose it. */
@@ -28,6 +29,8 @@ export interface Drawing {
   take: () => { scene: Scene; pictures: Pictures };
   /** Puts cards in a free place of what is on the screen. They are chosen, to be moved at once, unless they are `many`. */
   put: (cards: Drawn, many?: boolean) => void;
+  /** How long each frame of the last pinches took, in ms. */
+  paces: () => readonly number[];
 }
 export interface Props {
   scene: Scene | null;
@@ -38,10 +41,14 @@ export interface Props {
   /** Something that is kept changed. */
   onChange: () => void;
   onMark: (mark: MarkLink) => void;
+  /** Whether it is of the book beside the board, to which nothing is lost by going at once. */
+  isHere: (mark: MarkLink) => boolean;
+  /** The touch that led there was the first of two: what was wanted was to write in the card. */
+  onUnmark: () => void;
   onAddress: (address: string) => void;
 }
 
-export function Canvas({ scene, pictures, lang, onReady, onChange, onMark, onAddress }: Props) {
+export function Canvas({ scene, pictures, lang, onReady, onChange, onMark, isHere, onUnmark, onAddress }: Props) {
   const api = useRef<ExcalidrawImperativeAPI>(null);
   const box = useRef<HTMLDivElement>(null);
   /** As it was last told, and null until it is loaded. The drawing empties itself when it goes away, and it may be asked for then. */
@@ -57,6 +64,8 @@ export function Canvas({ scene, pictures, lang, onReady, onChange, onMark, onAdd
     else if (stamp !== known.current) onChange();
     known.current = stamp;
     const height = appState.editingTextElement ? elements.find((e) => e.id === appState.editingTextElement!.id)?.height ?? 0 : 0;
+    if (height && !tall.current && led.current && performance.now() - led.current < 2 * TWICE) onUnmark();
+    if (height) led.current = 0;
     if (height > tall.current || !!height !== !!tall.current) look();
     tall.current = height;
   };
@@ -83,6 +92,7 @@ export function Canvas({ scene, pictures, lang, onReady, onChange, onMark, onAdd
   }, []);
 
   const drawing = useRef<Drawing>({
+    paces,
     take: () => {
       const { elements, appState: { scrollX, scrollY, zoom, viewBackgroundColor }, files } = now.current!;
       const seen = elements.filter((e) => !e.isDeleted);
@@ -115,8 +125,9 @@ export function Canvas({ scene, pictures, lang, onReady, onChange, onMark, onAdd
     },
   });
 
-  // A touch on a card goes to its passage, but not moving it, nor staying on it for the menu, nor the first of two, which write in it.
+  // A touch on a card goes to its passage, but not moving it, nor staying on it for the menu. Two of them write in it: in this book the first goes there at once, and the second comes back; another book, which takes the board away for a moment, waits for it.
   const following = useRef(0);
+  const led = useRef(0);
   const pressed = useRef({ at: 0, fingers: new Set<number>(), more: false });
   const down = (e: ReactPointerEvent) => {
     clearTimeout(following.current);
@@ -124,7 +135,10 @@ export function Canvas({ scene, pictures, lang, onReady, onChange, onMark, onAdd
     fingers.add(e.pointerId);
     pressed.current = { at: e.timeStamp, fingers, more: fingers.size > 1 };
   };
-  const goTo = (mark?: MarkLink) => { if (mark) following.current = window.setTimeout(() => { if (!api.current?.getAppState().editingTextElement) onMark(mark); }, TWICE); };
+  const goTo = (mark?: MarkLink) => {
+    if (!mark || (led.current && performance.now() - led.current < TWICE)) return; // the second of two
+    if (isHere(mark)) { led.current = performance.now(); onMark(mark); } else following.current = window.setTimeout(() => { if (!api.current?.getAppState().editingTextElement) onMark(mark); }, TWICE);
+  };
   const click = (tool: AppState['activeTool'], { hit, drag, resize }: Parameters<Parameters<ExcalidrawImperativeAPI['onPointerUp']>[0]>[1], e: PointerEvent) => {
     if (tool.type !== 'selection' || !hit.element || drag.hasOccurred || resize.isResizing || e.shiftKey || e.ctrlKey || e.altKey || e.button > 0) return;
     if (pressed.current.more || e.timeStamp - pressed.current.at > PRESS) return;

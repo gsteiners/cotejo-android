@@ -30,10 +30,16 @@ const boardParts: Plugin = {
     }).replace(/\b[\w$]+\.push\(new URL\([\w$]+, ?[\w$]+\.ASSETS_FALLBACK_URL\)\)/g, () => { found.add('CDN'); return '0' })
       // On a wide screen its panel of colours opens by itself over whatever is touched, and over what is being written: here it always waits for its button, as on a phone.
       .replace(/\b([\w$]+)=730,(?=[\w$]+=1e3,[\w$]+=500,)/, (_, name) => { found.add('layout'); return `${name}=1e5,` })
-    return ours === code ? undefined : { code: ours, map: null }
+      // Its drawing goes through `board/pace.ts`, which spares most of it in a pinch.
+      .replace(/([\w$]+)=([\w$]+)\((\w)=>\{([\w$]+)\(\3\)\},\{trailing:!0\}\),([\w$]+)=\((\w),(\w)\)=>\{if\(\7\)\{\1\(\6\);return\}\4\(\6\)\}/, (_, throttled, throttle, _e, draw, render) => {
+        found.add('drawing')
+        return `${throttled}=${throttle}(e=>{paced(e,${draw})},{trailing:!0}),${render}=(e,t)=>{if(t){${throttled}(e);return}paced(e,${draw})}`
+      })
+      .replace(/\.zoomValue!==[\w$]+\.value&&![\w$]+\?\.shouldCacheIgnoreZoom/, (all) => { found.add('pictures'); return `${all}&&mayRemake()` })
+    return ours === code ? undefined : { code: /\b(paced|mayRemake)\(/.test(ours) ? `import{paced,mayRemake}from${JSON.stringify(resolve('src/board/pace.ts').replaceAll('\\', '/'))};${ours}` : ours, map: null }
   },
   buildEnd() {
-    const missing = ['locales', 'subset', 'mermaid', 'Xiaolai', 'fonts', 'CDN', 'layout'].filter((what) => !found.has(what))
+    const missing = ['locales', 'subset', 'mermaid', 'Xiaolai', 'fonts', 'CDN', 'layout', 'drawing', 'pictures'].filter((what) => !found.has(what))
     if (missing.length) this.error(`Excalidraw changed: see boardParts for ${missing.join(', ')}`)
   },
 }

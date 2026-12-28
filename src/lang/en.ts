@@ -929,4 +929,5 @@ export const EN: Record<string, string> = {
   'O site respondeu com um erro ({0}). Tente de novo.': 'The site answered with an error ({0}). Try again.',
   'O quadro chegou com defeito e foi descartado. Tente de novo.': 'The board arrived damaged and was discarded. Try again.',
   'Quadro: {0} s para abrir, {1} elementos': 'Board: {0} s to open, {1} elements',
+  'Pinça no quadro: {0} ms por imagem no meio, {1} ms na mais lenta': 'Pinch on the board: {0} ms a frame at the median, {1} ms at the slowest',
 };

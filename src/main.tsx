@@ -151,10 +151,11 @@ function App() {
   };
   /** To what a card of the board is of. False is that its book is not here. */
   const lead = async (to: MarkLink) => {
+    if (shown.current?.shelved.attachment === to.file) { setArriving({ ...to }); return true; }
     const book = holding(await allBooks(), to.file);
     if (!book) return false;
-    if (shown.current?.shelved.id === book.id) setArriving({ ...to });
-    else { close(); await open(book, to); }
+    close();
+    await open(book, to);
     return true;
   };
   useEffect(() => {
@@ -325,6 +326,17 @@ function Reader({ opened, arriving, boarding, onBoarding, onLead, onClose }: { o
     if (!last || from.page !== last.page || Math.abs((from.offset ?? 0) - (epub ? last.offset ?? 0 : 0)) > NEAR) leave();
     landed.current = { page: to, offset };
     setTarget({ page: to, offset, box });
+  };
+  /** Where the pages were before a touch on a card led away: the second of two, which writes in the card, brings them back. */
+  const beforeCard = useRef<{ top: number; left: number; back: typeof back } | null>(null);
+  const undoCard = () => {
+    const was = beforeCard.current;
+    beforeCard.current = null;
+    if (!was) return;
+    landed.current = null;
+    setBack(was.back);
+    setFound(null);
+    body.current!.querySelector('[data-scroll]')!.scrollTo({ top: was.top, left: was.left, behavior: 'instant' });
   };
   const comeBack = () => { landed.current = null; setTarget({ ...back[back.length - 1] }); setBack(back.slice(0, -1)); };
   /** However many places are looked at with `Goto` open, one comes back from it to where one was. */
@@ -1245,8 +1257,13 @@ function Reader({ opened, arriving, boarding, onBoarding, onLead, onClose }: { o
           <aside ref={place} onClickCapture={(e) => { if (second.current?.(e) != null) e.stopPropagation(); /* the second of two taps, on what the first one opened */ }}
             style={split ? { '--share': `${share * 100}%` } as CSSProperties : undefined}
             className={`${split ? 'relative landscape:w-(--share) portrait:h-(--share)' : 'landscape:w-[360px] small:landscape:w-[46%] portrait:h-[38%] small:portrait:h-1/2'} landscape:border-l ${onTop ? 'portrait:-order-1 portrait:border-b' : 'portrait:border-t'} border-line bg-card shrink-0 flex flex-col`}>
-            {boarding && <Board covered={!!panel || !!beside} drawing={drawing} onTrouble={setTrouble} onClose={turnBoard} onAddress={followBoard}
-              onMark={(to) => { onLead(to).then((here) => { if (!here) setNotice(tr`O livro deste cartão não está neste aparelho.`); }, (e) => setNotice(said(e))); }}
+            {boarding && <Board covered={!!panel || !!beside} drawing={drawing} onTrouble={setTrouble} onClose={turnBoard} onAddress={followBoard} isHere={(to) => to.file === shelved.attachment}
+              onUnmark={undoCard}
+              onMark={(to) => {
+                const { scrollTop: top, scrollLeft: left } = body.current!.querySelector('[data-scroll]')!;
+                beforeCard.current = { top, left, back };
+                onLead(to).then((here) => { if (!here) setNotice(tr`O livro deste cartão não está neste aparelho.`); }, (e) => setNotice(said(e)));
+              }}
               onFill={async () => { const all = await invented(shelved.attachment ?? '', count, location.origin + location.pathname); drawing.current?.put(all, true); }} />}
             {beside && <Division file={opened.file} doc={doc} book={book!} sizes={sizes} line={line} beside={beside} covered={!!panel} onBeside={setBeside} onClose={unite} onText={(page, offset) => go(page, offset)}
               onCited={(note) => { tapped.current = null; setTouched({ citations: citations.filter((c) => c.note_id === note.id && !c.gone), note, mark: null }); }} />}
@@ -1494,6 +1511,7 @@ function Measures({ opened, drawn, onClose }: { opened: Opened; drawn: { page: n
     opened.doc ? tr`Lido do arquivo até agora: ${mb(opened.bytesRead())}` : '',
     times.length ? (opened.doc ? tr`Desenhar uma página: ${Math.round(times[times.length >> 1])} ms no meio, ${Math.round(slowest.ms)} ms na mais lenta (${slowest.page}); ${times.length} desenhadas` : tr`Medir um trecho do texto: ${Math.round(times[times.length >> 1])} ms no meio, ${Math.round(slowest.ms)} ms no mais lento (${slowest.page}); ${times.length} medidos`) : '',
     measured.ms ? tr`Quadro: ${(measured.ms / 1000).toFixed(1)} s para abrir, ${measured.elements} elementos` : '',
+    measured.paces.length ? tr`Pinça no quadro: ${Math.round(measured.paces.toSorted((a, b) => a - b)[measured.paces.length >> 1])} ms por imagem no meio, ${Math.round(Math.max(...measured.paces))} ms na mais lenta` : '',
     tr`Tela: ${innerWidth} × ${innerHeight}, densidade ${devicePixelRatio}`,
     navigator.userAgent,
   ].filter(Boolean).join('\n');

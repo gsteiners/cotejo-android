@@ -135,6 +135,7 @@ test('two taps write in a card, over the keyboard, and what is written is kept',
   await b.touch('touchEnd', []);
   await until('the text to be written in', editor);
   await wait(500);
+  // The first touch went to the passage at once, and the second came back.
   expect(await b.run('document.querySelector("[data-scroll]").scrollTop')).toBe(place);
   await b.run(`(() => { Object.defineProperty(visualViewport, 'height', { configurable: true, get: () => innerHeight - 290 }); visualViewport.dispatchEvent(new Event('resize')); })()`);
   await wait(800);
@@ -272,5 +273,66 @@ test('on a tablet that stands the board is under the page, goes over it to be wr
   await wait(300);
   expect(await b.run(`document.querySelector('${BOARD}').inert`)).toBe(false);
   expect(await shown()).toBe(true);
+  fine();
+});
+
+test('a note opened from its citation takes the place of the board, which comes back when it is closed', async () => {
+  await openBoard();
+  await put();
+  await b.tap(await at(4, 2));
+  await press('Dividir a tela');
+  await until('the note', () => b.run('!!document.querySelector(\'section[aria-label="Segunda vista"] canvas\')'));
+  await wait(500);
+  await b.shot('board-note');
+  const seen = () => b.run<string>(`getComputedStyle(document.querySelector('${BOARD}')).opacity`);
+  expect(await seen()).toBe('0'); // or it shows through
+  await press('Fechar a divisão');
+  await wait(300);
+  expect(await seen()).toBe('1');
+  await b.shot('board-again');
+  await press('Fechar o quadro');
+  expect(await shown()).toBe(false);
+  fine();
+});
+
+test('a pinch over a full board only stretches what is drawn, and then all of it is drawn at the new size', async () => {
+  await openBoard();
+  await press('Encher para testar');
+  await until('the cards', async () => await cards() === 360);
+  await wait(800);
+  await b.run(`void (window.draws = 0, (() => { const d = CanvasRenderingContext2D.prototype.drawImage; CanvasRenderingContext2D.prototype.drawImage = function (...a) { draws++; return d.apply(this, a); }; })())`);
+  const scene = `document.querySelector('${BOARD} .excalidraw__canvas-wrapper canvas')`;
+  const pts = (d: number) => [{ x: 900 - d, y: 330 }, { x: 900 + d, y: 330 }];
+  const pinch = async (a: number, z: number, name: string) => {
+    await b.touch('touchStart', [pts(a)[0]]);
+    await b.touch('touchStart', pts(a));
+    await wait(300);
+    await b.run('void (draws = 0)');
+    for (let i = 1; i <= 30; i++) { await b.touch('touchMove', pts(a + (z - a) * i / 30)); await wait(12); }
+    const during = await b.run<{ draws: number; how: string }>(`({ draws, how: ${scene}.style.transform })`);
+    await b.shot(`${name}-moving`);
+    await b.touch('touchEnd', []);
+    // What is left to be made again takes some frames, and a browser without a window gives none unless it is asked.
+    for (let [same, was] = [0, -1]; same < 10; await wait(50)) { const now = await b.run<number>('new Promise((ok) => requestAnimationFrame(() => ok(draws)))'); same = now === was ? same + 1 : 0; was = now; }
+    await b.shot(`${name}-still`);
+    expect(await b.run(`${scene}.style.transform`)).toBe('');
+    return during;
+  };
+  const closer = await pinch(40, 160, 'pinch-in');
+  expect(closer.draws).toBe(0);
+  expect(closer.how).toContain('scale(');
+  expect((await kept())!.view.zoom.value).toBeGreaterThan(0.3); // of some 0.1
+  const picture = () => b.run<number[]>(`(() => { const c = ${scene}; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; const all = []; for (let i = 0; i < d.length; i += 4) all.push((d[i] + d[i + 1] + d[i + 2]) / 3 | 0); return all; })()`);
+  // Away, more comes in from the sides, and has to be drawn, but not at each step: that was some 12 thousand pictures.
+  expect((await pinch(160, 50, 'pinch-out')).draws).toBeLessThan(4000);
+  // Nothing stays as it was before: it is the same as in a board that has just been opened.
+  const after = await picture();
+  await press('Fechar o quadro');
+  await openBoard();
+  await b.shot('pinch-out-opened');
+  const opened = await picture();
+  expect(opened.length).toBe(after.length);
+  const off = opened.filter((v, i) => Math.abs(v - after[i]) > 24).length / opened.length;
+  expect(off).toBeLessThan(0.002);
   fine();
 });
