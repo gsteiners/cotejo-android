@@ -1,9 +1,9 @@
-// Two devices with their boards, as a test has them: the reader has no screen for them yet, so what it does is given to the page (`window.ts`).
+// Two devices with their boards, as a test has them: what the reader does is given to the page (`window.ts`), as many changes would take long by the screen.
 import { beforeAll, beforeEach } from 'bun:test';
-import { join } from 'node:path';
 import type { Element, Scene } from '../src/boards';
 import type { Board } from '../src/store';
 import { enter, koofr, start } from './koofr';
+import { program } from './program';
 import { address, b, go, library, press } from './setup';
 
 export const DEVICES = { tablet: () => address(), phone: () => address().replace('localhost', '127.0.0.1') };
@@ -41,9 +41,7 @@ export const draw = (key: string | null, change: (old: Element[], given: Element
 export const seen = (one: Board) => one.versions[0].scene.elements;
 
 beforeAll(async () => {
-  const { outputs, success, logs } = await Bun.build({ entrypoints: [join(import.meta.dir, 'window.ts')], target: 'browser', format: 'iife', define: { 'process.env.NODE_ENV': '"production"' } });
-  if (!success) throw new Error(logs.join('\n'));
-  code = `${await outputs[0].text()}; undefined`;
+  code = await program();
   await b.send('Emulation.setCPUThrottlingRate', { rate: 1 }); // nothing here is about how fast it is, and the pages are opened many times
 });
 beforeEach(async () => {

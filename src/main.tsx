@@ -1,5 +1,6 @@
 import { CSSProperties, ComponentProps, ReactNode, RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Node as Doc } from 'prosemirror-model';
+import { createPortal } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import { LANG, LOCALE, many, mb, tr } from './lang';
@@ -9,9 +10,11 @@ import { NotesPanel, ReadingNote, markOf } from './ReadingNote';
 import { citedAs, inZotero, insideMarks } from './notes';
 import { Range, beginningOf, calledFrom, citedKey, passageOf, wordAt } from './text';
 import { useAwake } from './awake';
-import { Board, measured } from './board/Board';
+import { Board, Halves, Place, Trouble, measured } from './board/Board';
+import { Boards } from './board/Boards';
 import type { Drawing } from './board/Canvas';
-import { invented } from './board/invented';
+import { Put, piled } from './board/elements';
+import { takeOff } from './board/keep';
 import { Book, Mark, Page, Touched, hasBoth, isEpub, linkAt, markIn, openBook, touch, turned } from './book';
 import { Catalogue, CodeBox, OnEdit, Opened as OpenedCode, reveal } from './Catalogue';
 import { codesOf, isCode, isEssential, keyOf, nameOf, otherTags, pathOf, withCode, withEssential, withoutCode } from './codes';
@@ -54,11 +57,11 @@ import { readUntil } from './shelf';
 import { merge, nextChange } from './states';
 import { nowReading, startSync, syncSoon, watch } from './sync';
 import { Stuck, Zotero } from './Zotero';
-import { Change, KeptCodes, Saved, Shelved, There, addEdits, allBooks, allChanges, changeRequests, complete, figuresSaid, fileOf, forgetAnswered, forgetFigures, forgetKept, isStuck, isToSend, keepAsIs, keepMarks, kept, keptCodes, keptOf, marksWith, ours, requestsOf, sayFigure, setSetting, setting, takeBack, updateBook } from './store';
+import { BoardOpen, Change, KeptCodes, Saved, Shelved, There, addEdits, allBooks, allChanges, changeRequests, complete, figuresSaid, fileOf, forgetAnswered, forgetFigures, forgetKept, isStuck, isToSend, keepAsIs, keepMarks, kept, keptCodes, keptOf, marksWith, ours, requestsOf, sayFigure, setSetting, setting, takeBack, updateBook } from './store';
 import { PDFDocumentProxy, openPdf } from './pdf';
 
 /** `doc` is null in an EPUB, whose text comes in the package. */
-interface Opened { file: File; doc: PDFDocumentProxy | null; count: number; book: Book | null; changes: Change[]; there: There[]; requests: Request[]; said: KeptMark[]; drawn: FigureMark[]; library: KeptCodes; shelved: Shelved; theme: Theme; hideEmpty: boolean; remarks: boolean; awake: boolean; share: number; warning: string; bytesRead: () => number; ms: number }
+interface Opened { file: File; doc: PDFDocumentProxy | null; count: number; book: Book | null; changes: Change[]; there: There[]; requests: Request[]; said: KeptMark[]; drawn: FigureMark[]; library: KeptCodes; shelved: Shelved; theme: Theme; hideEmpty: boolean; remarks: boolean; awake: boolean; warning: string; bytesRead: () => number; ms: number }
 
 /** The clipboard proper may be refused. */
 async function copy(text: string) {
@@ -95,7 +98,7 @@ async function openShelved(shelved: Shelved): Promise<Opened> {
     book && book.file.size !== file.size && (doc ? tr`O PDF não é igual ao que o Cotejo leu. As marcas podem estar fora do lugar.` : tr`O EPUB não é igual ao que o Cotejo leu. Os destaques podem sair do lugar no Zotero.`),
     lost > 0 && (lost === 1 ? tr`Você mudou um destaque que não está mais neste pacote. O que você fez continua guardado, mas não aparece.` : tr`Você mudou ${lost} destaques que não estão mais neste pacote. O que você fez continua guardado, mas não aparece.`),
   ].filter(Boolean).join(' ');
-  return { file, doc, count: doc?.numPages ?? book!.contents.length, book, changes, there, requests, said: marks, drawn, library: await keptCodes(), shelved, theme: (await setting('theme')) ?? 'white', hideEmpty: !!(await setting('hideEmpty')), remarks: (await setting('remarks')) ?? true, awake: !!(await setting('awake')), share: (await setting('share')) ?? 0.5, bytesRead, warning, ms: performance.now() - start };
+  return { file, doc, count: doc?.numPages ?? book!.contents.length, book, changes, there, requests, said: marks, drawn, library: await keptCodes(), shelved, theme: (await setting('theme')) ?? 'white', hideEmpty: !!(await setting('hideEmpty')), remarks: (await setting('remarks')) ?? true, awake: !!(await setting('awake')), bytesRead, warning, ms: performance.now() - start };
 }
 
 /** How many times in a row a book is opened again by itself without getting there. */
@@ -109,8 +112,18 @@ function App() {
   /** The highlight that a link led to: in the book that is open, or in one that is not here, which the library then says. */
   const [arriving, setArriving] = useState<MarkLink | null>(null);
   const [wanted, setWanted] = useState<MarkLink | null>(null);
-  /** The board is beside the book, also when another one is opened. */
-  const [boarding, setBoarding] = useState(false);
+  const [share, setShare] = useState(0.5);
+  /** The board is of the program, and not of a book: it goes on being there when the book is another, or none. */
+  const [board, setBoard] = useState<BoardOpen | null>(null);
+  /** Whether the list of the boards is shown. */
+  const [boards, setBoards] = useState(false);
+  const [trouble, setTrouble] = useState<Trouble | null>(null);
+  const drawing = useRef<Drawing | null>(null);
+  /** Where the board is drawn. It is put in one place or another, and nothing of it is loaded again. */
+  const [host] = useState(() => Object.assign(document.createElement('div'), { className: 'absolute inset-0' }));
+  /** What of the book beside the board is asked from here: to come back from where a card led. */
+  const unled = useRef(() => {});
+  const phone = usePhone();
   const shown = useRef<Opened | null>(null);
   shown.current = opened;
   const close = () => { shown.current?.doc?.loadingTask.destroy(); setOpened(null); };
@@ -140,6 +153,7 @@ function App() {
       for (let to = linkIn(location.hash); to; to = linkIn(location.hash)) {
         const { hash } = location;
         const book = holding(await allBooks(), to.file);
+        setBoard((board) => board && { ...board, full: false }); // it would be over what is gone to
         if (book && shown.current?.shelved.id === book.id) setArriving(to);
         else {
           if (shown.current) close();
@@ -149,26 +163,51 @@ function App() {
       }
     } finally { following.current = false; }
   };
-  /** To what a card of the board is of. False is that its book is not here. */
-  const lead = async (to: MarkLink) => {
-    if (shown.current?.shelved.attachment === to.file) { setArriving({ ...to }); return true; }
+  const turnTo = (to: BoardOpen | null) => {
+    setBoard(to);
+    setTrouble(null);
+    setSetting('boardOpen', to ?? undefined).catch(() => {});
+  };
+  /** Without a book there is nothing to be beside it on a phone. */
+  const full = !!board && (board.full || (!!phone && !opened));
+  /** To what a card of the board is of, which then has to be seen. */
+  const lead = async (to: MarkLink, said: string) => {
+    setTrouble(null);
+    const beside = () => { if (board?.full) turnTo({ ...board, full: false }); };
+    if (shown.current?.shelved.attachment === to.file) { setArriving({ ...to }); beside(); return; }
     const book = holding(await allBooks(), to.file);
-    if (!book) return false;
-    close();
-    await open(book, to);
-    return true;
+    if (book) { close(); beside(); await open(book, to); return; }
+    setTrouble({
+      said: said ? tr`O livro deste cartão não está neste aparelho: ${said}` : tr`O livro deste cartão não está neste aparelho.`,
+      // The library says whether Koofr has it, and brings it. Then it opens at the highlight, with the board where it is.
+      act: { name: tr`Procurar o livro`, onClick: () => { close(); setSetting('reading', '').catch(() => {}); if (phone) turnTo(null); else beside(); setTrouble(null); setWanted(to); } },
+    });
+  };
+  /** A link in the drawing, which somebody wrote or brought with a card. */
+  const followBoard = (address: string) => {
+    const to = markOf(address) ?? (address.startsWith(location.origin + location.pathname) ? linkIn(new URL(address).hash) : null);
+    if (to) lead(to, '').catch((e) => setTrouble({ said: said(e) }));
+    else if (/^(https?|mailto):/i.test(address)) Object.assign(document.createElement('a'), { href: address, target: '_blank', rel: 'noopener noreferrer' }).click();
+    else setTrouble({ said: tr`Este link só abre no computador` });
   };
   useEffect(() => {
     watchVersions((apply) => setUpdate(() => apply));
     startSync();
     startAsking();
     const asked = () => { follow().catch(() => setWait(false)); };
+    setting('share').then((kept) => { if (kept) setShare(kept); }, () => {});
     addEventListener('hashchange', asked);
     giveWay();
     if (linkIn(location.hash)) {
       takeOver(); // now, so that there are not two books in the memory of the tablet
       asked();
     } else (async () => {
+      const last = await setting('boardOpen');
+      if (last) { // as a book, below: one that never gets there is let go of
+        const tries = (await setting('boardTries')) ?? 0;
+        await setSetting('boardTries', tries < TRIES ? tries + 1 : 0);
+        if (tries < TRIES) setBoard(last); else await setSetting('boardOpen', undefined);
+      }
       const id = await setting('reading');
       const book = id && (await allBooks()).find((b) => b.id === id);
       if (!book) return setWait(false);
@@ -180,8 +219,30 @@ function App() {
     })().catch(() => setWait(false)); // the library says what is wrong
     return () => removeEventListener('hashchange', asked);
   }, []);
-  if (opened) return <Reader key={opened.shelved.id} opened={opened} arriving={arriving} boarding={boarding} onBoarding={setBoarding} onLead={lead} onClose={() => { close(); setBoarding(false); setSetting('reading', '').catch(() => {}); }} />;
-  return wait ? <p className="min-h-dvh flex items-center justify-center text-muted text-base">{tr`Abrindo…`}</p> : <Library problem={problem} update={update} wanted={wanted} onGiveUp={() => setWanted(null)} onOpen={open} />;
+  const divided = (to: number) => { setShare(to); setSetting('share', to).catch(() => {}); };
+  const place = (covered = false) => <Place host={host} covered={covered} onPlaced={() => drawing.current?.moved()} />;
+  /** What the board is beside, or over. */
+  const rest = opened ? (
+    <Reader key={opened.shelved.id} opened={opened} arriving={arriving} share={share} onShare={divided} boarding={!!board} board={board && !full ? place : null} drawing={drawing} unled={unled} boardKey={board?.key ?? ''}
+      onBoards={() => setBoards(true)} onClose={() => { close(); setSetting('reading', '').catch(() => {}); }} />
+  ) : (
+    <Halves share={share} edge={<Divider share={share} onShare={divided} />} second={board && !full && <Place host={host} alone onPlaced={() => drawing.current?.moved()} />}>
+      {wait ? <p className={`${board && !full ? 'h-full' : 'min-h-dvh'} flex items-center justify-center text-muted text-base`}>{tr`Abrindo…`}</p>
+        : <Library problem={problem} update={update} wanted={wanted} onGiveUp={() => setWanted(null)} onOpen={open} onBoards={() => setBoards(true)} />}
+    </Halves>
+  );
+  return (
+    <>
+      <div className="contents" inert={full}>{rest}</div>
+      {full && <div className="fixed inset-0 z-40 bg-card" data-full><Place host={host} alone onPlaced={() => drawing.current?.moved()} /></div>}
+      {board && createPortal(
+        <Board key={board.key} board={board.key} drawing={drawing} full={full} whole={opened ? tr`Mostrar o livro ao lado` : tr`Mostrar a biblioteca ao lado`} onFull={phone && !opened ? undefined : () => turnTo({ ...board, full: !full })}
+          trouble={trouble} onTrouble={setTrouble} onBoards={() => setBoards(true)} onClose={() => turnTo(null)} onAddress={followBoard}
+          // Over all of the screen a touch waits for the second of two, as going to the passage takes the board from there.
+          isHere={(to) => !full && to.file === shown.current?.shelved.attachment} onUnmark={() => unled.current()} onMark={(to, said_) => { lead(to, said_).catch((e) => setTrouble({ said: said(e) })); }} />, host)}
+      {boards && <Boards open={board?.key ?? ''} onOpen={(key) => { setBoards(false); if (key !== board?.key) turnTo({ key, full: board ? full : !opened || !!phone }); }} onDeleted={(key) => { if (key === board?.key) turnTo(null); }} onClose={() => setBoards(false)} />}
+    </>
+  );
 }
 
 /** What the foot of the pages says of a highlight that was made, or of one that was there and was deleted. */
@@ -199,13 +260,15 @@ const MAX_PASSAGE = 6000; // characters: that of a citation in Cotejo
  * was not there), or to the codes themselves. Of the citations it also says how it was left, as another device may have changed it since. Of this last, `back` is what does
  * the contrary when Zotero already has it, and `past` the steps before it, with the codes as they were called then.
  */
-type Step = { marks: { key: string; before: Saved | null; after: Saved | null }[]; what: string; /** The reading note after the highlight that was made went to it. */ brought?: Doc } | { of: Before; after: Before } | { made: number; was: Making | null; now: Making | null } | { edits: string[]; back: Parameters<OnEdit>[2]; past: Step[] }
+type Step = { marks: { key: string; before: Saved | null; after: Saved | null }[]; what: string; /** The reading note after the highlight that was made went to it. */ brought?: Doc; /** Its card, if it went to a board. */ carded?: Put } | { of: Before; after: Before } | { made: number; was: Making | null; now: Making | null } | { edits: string[]; back: Parameters<OnEdit>[2]; past: Step[] }
   /** Some old highlights that stay as they are, or no longer. */
   | { kept: string[]; on: boolean }
   /** Where the figure of a caption is: how it was said to be, and how it was left. */
   | { framed: Framed; left: Framed }
   /** A highlight that was there already went to the reading note, which is as it was left. */
-  | { noted: Doc };
+  | { noted: Doc }
+  /** Highlights that were there already went to a board. */
+  | { carded: Put };
 /** What the panel shows: the lists of the book, each in its tab, or something else that a button of the bar opens. What is touched goes over any of them. */
 type Side = 'lists' | 'search' | 'zotero' | 'measures' | null;
 type Tab = 'cited' | 'marks' | 'notes' | /** Those same highlights, by their codes: it has no tab of its own. */ 'codes' | 'outline';
@@ -217,7 +280,26 @@ const NEAR = 1500; // characters: about a screen of an EPUB
 /** Letters: a notice with more than this goes to the foot of the pages, as the bar would cut it. */
 const LONG = 60;
 
-function Reader({ opened, arriving, boarding, onBoarding, onLead, onClose }: { opened: Opened; /** The highlight that a link outside, or a card of the board, led to; a new object means going there again. */ arriving: MarkLink | null; /** Whether the board is open. */ boarding: boolean; onBoarding: (on: boolean) => void; /** Goes to what a card is of, in any book; false is that the book is not here. */ onLead: (to: MarkLink) => Promise<boolean>; onClose: () => void }) {
+interface Reading {
+  opened: Opened;
+  /** The highlight that a link outside, or a card of the board, led to; a new object means going there again. */
+  arriving: MarkLink | null;
+  /** How much of the screen the second view or the board has. */
+  share: number;
+  onShare: (share: number) => void;
+  /** Whether a board is open. It is of the program, which gives its `board`: what shows it here, unless it is over all of the screen. */
+  boarding: boolean;
+  board: ((covered: boolean) => ReactNode) | null;
+  boardKey: string;
+  /** What is asked of it, once it is there. */
+  drawing: { current: Drawing | null };
+  /** Set here: comes back from where a card led, as the touch was the first of two, which write in the card. */
+  unled: { current: () => void };
+  /** Shows the boards there are. */
+  onBoards: () => void;
+  onClose: () => void;
+}
+function Reader({ opened, arriving, share, onShare, boarding, board, boardKey, drawing, unled, onBoards, onClose }: Reading) {
   const { doc, count, shelved } = opened;
   useAwake(opened.awake);
   const epub = isEpub(opened.book);
@@ -338,6 +420,7 @@ function Reader({ opened, arriving, boarding, onBoarding, onLead, onClose }: { o
     setFound(null);
     body.current!.querySelector('[data-scroll]')!.scrollTo({ top: was.top, left: was.left, behavior: 'instant' });
   };
+  unled.current = undoCard;
   const comeBack = () => { landed.current = null; setTarget({ ...back[back.length - 1] }); setBack(back.slice(0, -1)); };
   /** However many places are looked at with `Goto` open, one comes back from it to where one was. */
   const left = useRef(false);
@@ -350,7 +433,6 @@ function Reader({ opened, arriving, boarding, onBoarding, onLead, onClose }: { o
   const [beside, setBeside] = useState<Beside | null>(null);
   /** The board has that same place, under the second view when there are both. */
   const split = !!beside || boarding;
-  const [share, setShare] = useState(opened.share);
   const [line] = useState(() => new Line());
   const [crops] = useState(() => (doc && book ? new Crops(doc, line, book.sizes) : null));
   /** How things were before the screen was divided. */
@@ -385,16 +467,16 @@ function Reader({ opened, arriving, boarding, onBoarding, onLead, onClose }: { o
     setBox(null);
     if (!boarding) join();
   };
-  const drawing = useRef<Drawing | null>(null);
-  const turnBoard = () => {
-    setBox(null);
-    onBoarding(!boarding);
-    if (boarding) { if (!beside) join(); return; }
-    setTouched(null);
-    setQueue(null);
-    if (!beside) whole.current = { side, zoom, own: zoom };
-    setSide(null);
-  };
+  // The board comes and goes by what is outside: its own bar, the list of the boards, a card.
+  const boarded = useRef(boardKey);
+  useLayoutEffect(() => {
+    const was = boarded.current;
+    if (was === boardKey) return;
+    boarded.current = boardKey;
+    if (!boardKey) { if (!beside) join(); return; }
+    if (!split || !was) whole.current ??= { side, zoom, own: zoom };
+    seeBoard();
+  }, [boardKey]);
   const noteBeside = (n: Note) => divide({ note: n, target: { page: n.start_page, offset: n.start_pos, top: true } }, targetOf(calledFrom(n, citations)?.at));
   /** The next rectangle that is drawn on a page is a crop. What is opened meanwhile, as from a list, ends it. */
   const [cropping, setCropping] = useState(false);
@@ -423,7 +505,7 @@ function Reader({ opened, arriving, boarding, onBoarding, onLead, onClose }: { o
   const onTop = panel === 'search';
   /** The notes are at the foot, as the other lists, and go up while the keyboard is there. */
   const noting = panel === 'lists' && tab === 'notes';
-  const keyboard = useKeyboard(noting || (boarding && !panel && !beside));
+  const keyboard = useKeyboard(noting || (!!board && !panel && !beside));
   const body = useRef<HTMLDivElement>(null);
   const place = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -498,13 +580,13 @@ function Reader({ opened, arriving, boarding, onBoarding, onLead, onClose }: { o
     keepMarks(marks).then(() => { setTrouble(''); syncSoon(); }, (e) => setTrouble(marks.length === 1 ? tr`Não consegui guardar o destaque: ${said(e)}. Ele vai se perder se você fechar o livro.` : tr`Não consegui guardar os destaques: ${said(e)}. O que você fez neles vai se perder se você fechar o livro.`));
   };
   /** A highlight becomes this, or goes away. Writing a comment is one step for undoing, however many letters it has. */
-  const change = (key: string, now: Saved | null, what: string, brought?: Doc) => {
+  const change = (key: string, now: Saved | null, what: string, brought?: Doc, carded?: Put) => {
     const last = past.at(-1);
-    const step: Step = { marks: [{ key, before: states.get(key) ?? null, after: now }], what, brought };
+    const step: Step = { marks: [{ key, before: states.get(key) ?? null, after: now }], what, brought, carded };
     if (what === 'comment' && last && 'marks' in last && last.what === what && last.marks[0].key === key) setPast([...past.slice(0, -1), { ...last, marks: [{ ...last.marks[0], after: now }] }]);
     else setPast([...past, step]);
     put(new Map([[key, now]]));
-    if (what === 'add' || !now) setTold(brought ? { step, said: tr`Destacado e levado para a nota`, noted: true } : { step, said: saidOf(now, states.get(key)), made: now ? key : undefined });
+    if (what === 'add' || !now) setTold(carded ? { step, said: tr`Destacado e posto no quadro`, made: key } : brought ? { step, said: tr`Destacado e levado para a nota`, noted: true } : { step, said: saidOf(now, states.get(key)), made: now ? key : undefined });
   };
   /** Puts a code on some highlights, or takes it off. It is one step, and only of those where it changes something. */
   const code = (keys: string[], tag: string, on: boolean) => {
@@ -608,6 +690,8 @@ function Reader({ opened, arriving, boarding, onBoarding, onLead, onClose }: { o
       setTrouble(tr`Não consegui desfazer: ${reason(e)}. Tente de novo.`);
     }
   };
+  /** What was written in a card since stays, as in the reading note, and so does what is tied to it. */
+  const uncard = (put: Put) => { takeOff(put).then((done) => { if (!done) setNotice(tr`O cartão mudou depois, e continua no quadro`); }, (e) => setTrouble(tr`Não consegui tirar o cartão do quadro: ${said(e)}.`)); };
   /** Takes back what a change did, and only that: what came later from Zotero to the same highlight stays. */
   const undo = () => {
     const last = past.at(-1)!;
@@ -627,6 +711,8 @@ function Reader({ opened, arriving, boarding, onBoarding, onLead, onClose }: { o
     // What was written since stays, and then so does the passage.
     if (noted && !readingNote.takeBack(noted)) setNotice(tr`A nota mudou depois, e o trecho continua nela`);
     if ('noted' in last) { setPast(past.slice(0, -1)); return; }
+    if ('carded' in last && last.carded) uncard(last.carded);
+    if (!('marks' in last) && 'carded' in last) { setPast(past.slice(0, -1)); return; }
     if ('kept' in last) {
       if (last.kept.some((key) => old!.kept.has(key) !== last.on)) {
         setPast((past) => past.filter((s) => s !== last));
@@ -846,6 +932,8 @@ function Reader({ opened, arriving, boarding, onBoarding, onLead, onClose }: { o
     setQueue(null);
     tapped.current = null;
     if (listed && boarding) { // the panel would go over the board
+      const { scrollTop: top, scrollLeft: left } = body.current!.querySelector('[data-scroll]')!;
+      beforeCard.current = { top, left, back };
       setTouched(null);
       setFound(rangeOfMark(pages, listed.mark.key));
       visit(listed.page, listed.offset, isCrop(listed.mark) ? listed.mark.boxes?.[0] : undefined);
@@ -898,39 +986,70 @@ function Reader({ opened, arriving, boarding, onBoarding, onLead, onClose }: { o
     change(key, made, 'add');
     card([{ mark: { ...made, key, embedded: false }, page: placesOf(pages, made)[0]?.page ?? range[0][0] }]);
   };
-  /** Puts a highlight on the board, which has then to be seen. A crop takes its picture along. */
-  const putOnBoard = async ({ mark, page }: { mark: Pick<Mark, 'key' | 'kind' | 'text' | 'comment' | 'color' | 'tags' | 'label'>; page: number }) => {
-    const { attachment: file } = shelved;
-    if (!file) { card([]); return; } // which says why
-    if (!saysSomething(mark)) { setNotice(tr`Um destaque sem texto nem comentário não vira cartão.`); return; }
-    if (!drawing.current) { setNotice(tr`O quadro ainda não está aberto`); return; }
+  /** Puts highlights on the board that is open, which has then to be seen, and gives what was put. A crop takes its picture along. */
+  type Carded = Pick<Mark, 'key' | 'kind' | 'text' | 'comment' | 'color' | 'tags' | 'label'>;
+  const mayBoard = () => {
+    if (!shelved.attachment) card([]); // which says why
+    else if (!drawing.current) setNotice(tr`O quadro ainda não está aberto`);
+    else if (drawing.current.locked) setNotice(tr`Este quadro só pode ser visto aqui`);
+    else return true;
+    return false;
+  };
+  const cardsOf = async (marks: { mark: Carded; page: number }[]) => {
+    const all = [];
+    let without = 0;
+    for (const { mark, page } of marks) {
+      const area = isCrop(mark) ? cropOf(pages, mark.key) : null;
+      const picture = area && crops ? await pictureOf(crops, area) : undefined;
+      if (area && !picture) without++;
+      if (gone.current) return null;
+      all.push(drawCards([cardOf(opened.book!, shelved.attachment!, mark, page, area?.box)], opened.book!.work.title, location.origin + location.pathname, picture));
+    }
+    return { cards: piled(all), without };
+  };
+  const seeBoard = () => {
     setTouched(null);
     setQueue(null);
     setSide(null);
     setBeside(null);
-    const area = isCrop(mark) ? cropOf(pages, mark.key) : null;
-    if (area) setNotice(tr`Preparando o cartão…`);
-    const picture = area && crops ? await pictureOf(crops, area) : undefined;
-    if (gone.current) return;
-    if (!drawing.current) { setNotice(tr`O quadro ainda não está aberto`); return; }
-    drawing.current.put(drawCards([cardOf(opened.book!, file, mark, page, area?.box)], opened.book!.work.title, location.origin + location.pathname, picture));
-    setNotice(area && !picture ? tr`Posto no quadro sem a imagem, que não pôde ser desenhada` : tr`Posto no quadro`);
   };
-  const boardOfMark = (key: string) => { const listed = marksOf(pages).find((l) => l.mark.key === key); if (listed) putOnBoard(listed); };
-  /** A passage is highlighted first, as with the cards that are copied. */
+  /** Those that are there already do not go again. */
+  const putOnBoard = async (marks: { mark: Carded; page: number }[]) => {
+    if (!mayBoard()) return;
+    const said = marks.filter((m) => saysSomething(m.mark));
+    if (!said.length) { setNotice(tr`Um destaque sem texto nem comentário não vira cartão.`); return; }
+    const news = said.filter((m) => !drawing.current!.has(m.mark.key));
+    if (!news.length) { setNotice(tr`Já está tudo no quadro`); return; }
+    if (news.length > MOST) { setNotice(tr`São muitos para um desenho só. Escolha até ${MOST}, por um código, por exemplo.`); return; }
+    const on = boardKey;
+    if (news.some((m) => isCrop(m.mark))) setNotice(news.length === 1 ? tr`Preparando o cartão…` : tr`Preparando os cartões…`);
+    const made = await cardsOf(news);
+    if (!made || boardNow.current !== on || !mayBoard()) return; // another one may be there by now
+    seeBoard();
+    const step: Step = { carded: drawing.current!.put(on, made.cards, news.length > 1) };
+    setPast((past) => [...past, step]);
+    setTold({ step, said: news.length === 1 ? tr`Posto no quadro` : tr`${news.length} cartões postos no quadro` });
+    setNotice([
+      made.without > 0 && (news.length === 1 ? tr`Posto no quadro sem a imagem, que não pôde ser desenhada` : tr`Alguns recortes foram sem a imagem, que não pôde ser desenhada`),
+      said.length > news.length && (said.length - news.length === 1 ? tr`Um já estava no quadro` : tr`${said.length - news.length} já estavam no quadro`),
+      marks.length > said.length && (marks.length - said.length === 1 ? tr`Um destaque sem texto nem comentário ficou de fora.` : tr`${marks.length - said.length} destaques sem texto nem comentário ficaram de fora.`),
+    ].filter(Boolean).join('. '));
+  };
+  const boardNow = useRef(boardKey);
+  boardNow.current = boardKey;
+  const boardOfMark = (key: string) => { const listed = marksOf(pages).find((l) => l.mark.key === key); if (listed) putOnBoard([listed]); };
+  /** A passage is highlighted first, as with the cards that are copied, and both are one step. */
   const boardOfPassage = (range: Range) => {
     const made = newMark(pages, range, 'highlight', color);
     if (!made) { setNotice(NO_PLACE); return; }
-    if (!shelved.attachment || !drawing.current) { putOnBoard({ mark: { ...made, key: '' }, page: 0 }); return; } // which says why
+    if (!mayBoard()) return;
     const key = newKey();
-    change(key, made, 'add');
-    putOnBoard({ mark: { ...made, key }, page: placesOf(pages, made)[0]?.page ?? range[0][0] });
+    const cards = drawCards([cardOf(opened.book!, shelved.attachment!, { ...made, key }, placesOf(pages, made)[0]?.page ?? range[0][0])], opened.book!.work.title, location.origin + location.pathname);
+    seeBoard();
+    change(key, made, 'add', undefined, drawing.current!.put(boardKey, cards, false));
   };
-  /** A link that somebody wrote in the drawing. */
-  const followBoard = (address: string) => {
-    if (/^(https?|mailto):/i.test(address)) Object.assign(document.createElement('a'), { href: address, target: '_blank', rel: 'noopener noreferrer' }).click();
-    else setNotice(tr`Este link só abre no computador`);
-  };
+  /** From a highlight to its card. */
+  const findOnBoard = (key: string) => { seeBoard(); drawing.current?.find(key); };
   const turnCropping = () => {
     setCropping(!cropping);
     setTold(null);
@@ -1008,7 +1127,7 @@ function Reader({ opened, arriving, boarding, onBoarding, onLead, onClose }: { o
     <Cropping box={box} holding={gesture} geometry={geometry} onBegin={() => setNotice('')} onCrop={drawFigure} />
     {framed?.crop && <Corners key={framing.at} framed box={box} holding={gesture} geometry={geometry} crop={framed.crop} onBegin={() => setNotice('')} onReshape={(to) => drawFigure(framed.crop!.page, to)} />}
   </> : cropping ? <Cropping box={box} holding={gesture} geometry={geometry} onBegin={() => setNotice('')} onCrop={crop} /> : <>
-    <Selection box={box} gesture={gesture} geometry={geometry} color={color} selected={selected} onBegin={() => { setTold(null); setRemarked(null); }} onAdjust={adjust} onMark={mark} onCite={cite} onNote={takeToNote} onBoard={boarding ? boardOfPassage : undefined} onCard={cardOfPassage}
+    <Selection box={box} gesture={gesture} geometry={geometry} color={color} selected={selected} onBegin={() => { setTold(null); setRemarked(null); }} onAdjust={adjust} onMark={mark} onCite={cite} onNote={takeToNote} onBoard={board ? boardOfPassage : undefined} onCard={cardOfPassage}
       onCopy={(range) => copy(textOf(pages, range)).then((done) => setNotice(done ? tr`Trecho copiado` : tr`Não consegui copiar o trecho`))}
       translation={(range, onClose) => <Translation key={range.flat().join()} pages={pages} range={range} epub={epub} onClose={onClose}
         onCopy={(text) => copy(text).then((done) => setNotice(done ? tr`Tradução copiada` : tr`Não consegui copiar a tradução`))} />}>
@@ -1224,12 +1343,14 @@ function Reader({ opened, arriving, boarding, onBoarding, onLead, onClose }: { o
       {!alone && <header className="flex flex-wrap small:flex-nowrap items-center gap-2 small:gap-1 small:portrait:gap-0.5 p-2 small:p-1 border-b border-line bg-card [&_[aria-pressed=true]]:!border-accent [&_.btn]:min-h-10 [&_.btn]:!py-2 [&_.btn]:!px-3 small:portrait:[&_.btn]:!px-1.5 small:portrait:[&_.btn]:!min-w-9 [&_.btn]:!text-sm">
         <IconButton picture="close" name={tr`Fechar`} onClick={onClose} />
         {back.length > 0 && <button className="btn btn-primary inline-flex items-center gap-1.5" onClick={comeBack}><Picture name="back" /><span className="small:sr-only">{tr`Voltar`}</span></button>}
-        {past.length > 0 && <IconButton picture="undo" name={tr`Desfazer a última mudança`} onClick={undo} />}
+        {/* The board has an undoing of its own, on its side: with both there, this one says of what it is. */}
+        {past.length > 0 && (boarding ? <IconButton picture="undo" name={tr`Desfazer no livro`} onClick={undo}><span className="small:sr-only">{tr`Livro`}</span></IconButton> : <IconButton picture="undo" name={tr`Desfazer a última mudança`} onClick={undo} />)}
         {/* On a phone that stands there is no room for the name of the book beside these two. */}
         <p className={`flex-1 min-w-24 small:min-w-0 truncate text-sm text-muted ${back.length || past.length ? 'small:portrait:invisible' : ''}`} role="status">{(!phone && notice.length <= LONG && notice) || (book?.work.title ?? shelved.title)}</p>
         <button className="btn tabular-nums" onClick={() => { left.current = false; setBox('goto'); }}>{label ? <>{tr`p. ${label}`}<span className="small:portrait:hidden"> · {page}/{count}</span></> : <><span className="small:portrait:hidden">{epub ? tr`Parte` : 'PDF'} · </span>{page}/{count}</>}</button>
         {book && <IconButton picture="search" name={tr`Buscar no livro`} pressed={side === 'search'} onClick={showSearch} />}
         {mayCrop && <IconButton picture="crop" name={tr`Recortar`} pressed={cropping} className="small:portrait:!hidden" onClick={turnCropping} />}
+        {book && !phone && <IconButton picture="board" name={tr`Quadros`} pressed={boarding} aria-haspopup="dialog" onClick={onBoards} />}
         {book && <button className="btn inline-flex items-center gap-1.5" aria-pressed={side === 'lists'} onClick={() => show('lists')}><Picture name="panel" /><span className="small:sr-only">{tr`Painel`}</span></button>}
         {book && <button className="btn relative inline-flex items-center gap-1.5" aria-pressed={side === 'zotero'} onClick={() => show('zotero')}><Picture name="zotero" /><span><span className="small:sr-only">Zotero</span>{waiting > 0 && <><span className="small:sr-only"> · </span>{waiting}</>}{stuck > 0 && <span className="text-[#ffb4b4]"> · {stuck}<span className="small:sr-only"> {tr`para escolher`}</span></span>}</span><Connection small /></button>}
         <button className="btn" aria-label={tr`Aparência`} aria-haspopup="dialog" onClick={() => setBox('view')}>Aa</button>
@@ -1260,19 +1381,12 @@ function Reader({ opened, arriving, boarding, onBoarding, onLead, onClose }: { o
               onNext={() => onward(false)} onResume={() => (todo.has(review.at) ? goOver(review.at) : onward(true))} onEnd={() => endReview()} />}
           </div>
         </div>
-        {split && !panel && <Divider share={share} onShare={(to) => { setShare(to); setSetting('share', to).catch(() => {}); }} />}
+        {split && !panel && <Divider share={share} onShare={onShare} />}
         {(panel || split) && (
           <aside ref={place} onClickCapture={(e) => { if (second.current?.(e) != null) e.stopPropagation(); /* the second of two taps, on what the first one opened */ }}
             style={split ? { '--share': `${share * 100}%` } as CSSProperties : undefined}
             className={`${split ? 'relative landscape:w-(--share) portrait:h-(--share)' : 'landscape:w-[360px] small:landscape:w-[46%] portrait:h-[38%] small:portrait:h-1/2'} landscape:border-l ${onTop ? 'portrait:-order-1 portrait:border-b' : 'portrait:border-t'} border-line bg-card shrink-0 flex flex-col`}>
-            {boarding && <Board covered={!!panel || !!beside} drawing={drawing} onTrouble={setTrouble} onClose={turnBoard} onAddress={followBoard} isHere={(to) => to.file === shelved.attachment}
-              onUnmark={undoCard}
-              onMark={(to) => {
-                const { scrollTop: top, scrollLeft: left } = body.current!.querySelector('[data-scroll]')!;
-                beforeCard.current = { top, left, back };
-                onLead(to).then((here) => { if (!here) setNotice(tr`O livro deste cartão não está neste aparelho.`); }, (e) => setNotice(said(e)));
-              }}
-              onFill={async () => { const all = await invented(shelved.attachment ?? '', count, location.origin + location.pathname); drawing.current?.put(all, true); }} />}
+            {board?.(!!panel || !!beside)}
             {beside && <Division file={opened.file} doc={doc} book={book!} sizes={sizes} line={line} beside={beside} covered={!!panel} onBeside={setBeside} onClose={unite} onText={(page, offset) => go(page, offset)}
               onCited={(note) => { tapped.current = null; setTouched({ citations: citations.filter((c) => c.note_id === note.id && !c.gone), note, mark: null }); }} />}
             {panel === 'lists' && (
@@ -1290,7 +1404,7 @@ function Reader({ opened, arriving, boarding, onBoarding, onLead, onClose }: { o
                   onGo={go} onChoose={(c, here) => { setTouched({ ...ofCitation(book!, c), ...(here && { mark: touched.mark, under: true }) }); setQueue(null); }}
                   onTurn={(under) => setTouched({ ...touched, under })} onNote={noteBeside} divided={!!beside}
                   close={beside && !side ? tr`← Segunda vista` : boarding && !side ? tr`← Quadro` : alone || !side ? tr`Fechar` : side === 'search' ? tr`← Busca` : tab === 'marks' ? tr`← Destaques` : tab === 'codes' ? tr`← Códigos` : tab === 'notes' ? tr`← Notas` : lists.current.cited.everywhere ? tr`← Citações do livro` : tr`← Citações da página`} onClose={() => { if (reviewing) { setReview({ ...review, open: false }); return; } setTouched(null); setQueue(null); }}
-                  onKeep={(key, on) => keep([key], on)} onNoted={takeToNote} onCard={cardOfMark} onBoard={boarding ? boardOfMark : undefined}
+                  onKeep={(key, on) => keep([key], on)} onNoted={takeToNote} onCard={cardOfMark} onBoard={board ? (key) => (drawing.current?.has(key) ? findOnBoard(key) : boardOfMark(key)) : undefined} onIt={board ? (key) => !!drawing.current?.has(key) : undefined}
                   figure={captioned && { name: figured!.shown.length ? tr`Ajustar a figura` : tr`Juntar uma figura`, on: !!framing, onClick: () => (framing ? endFraming() : showFrame(0)) }} />
               : panel === 'search' ? <Search book={book!} finder={search} kept={lists} current={found} onGo={(range) => { setFound(range); visit(...range[0]); }} />
               : panel === 'zotero' ? <Zotero book={shelved.id} />
@@ -1300,7 +1414,7 @@ function Reader({ opened, arriving, boarding, onBoarding, onLead, onClose }: { o
               : tab === 'marks' || tab === 'codes' ? (
                 <>
                   {tab === 'marks' ? <MarkList views={views} book={book!} file={opened.file} crops={crops} codes={codes} coding={coding} kept={lists} onChoose={(key, page, offset, box) => { setTouched({ citations: [], note: null, mark: key }); pointed(key); visit(page, offset, box); }}
-                      onReview={beginReview} onCards={card} onEssential={star} onKeep={keep} onDelete={removeMany}
+                      onReview={beginReview} onCards={card} onBoard={board ? putOnBoard : undefined} onEssential={star} onKeep={keep} onDelete={removeMany}
                       onCode={blocked ? undefined : (key) => setCoded({ key })} onCopy={(text) => copy(text).then((done) => setNotice(done ? tr`Destaques copiados` : tr`Não consegui copiar os destaques`))} />
                     : <Catalogue views={views} book={book!} codes={codes} kept={lists} hide={hideEmpty} blocked={blocked} waiting={library.edits.length} onOpen={setCoded}
                       onHide={(hide) => { setHideEmpty(hide); setSetting('hideEmpty', hide).catch(() => {}); }}
@@ -1320,7 +1434,7 @@ function Reader({ opened, arriving, boarding, onBoarding, onLead, onClose }: { o
         onEdit={editCodes} />}
       {box === 'view' && <View epub={epub} theme={theme} zoom={zoom} onTheme={(t) => { setTheme(t); setSetting('theme', t).catch(() => {}); }} onZoom={enlarge} onClose={() => setBox(null)}
         remarks={remarks} onRemarks={book ? (on) => { setRemarks(on); setRemarked(null); setSetting('remarks', on).catch(() => {}); } : undefined}
-        onBoard={boarding || (book && !phone) ? turnBoard : undefined}
+        onBoard={book ? () => { setBox(null); onBoards(); } : undefined}
         onCrop={mayCrop && !cropping ? () => { setBox(null); turnCropping(); } : undefined}
         divided={!!beside} onDivide={book ? () => (beside ? unite() : divide({ note: null, target: spot() }, null)) : undefined}
         onFocus={() => { setBox(null); turnAlone(); setNotice(tr`A barra volta com um toque fora do texto`); }} onIcons={() => setBox('icons')} onMeasures={() => { setBox(null); show('measures'); }} />}
@@ -1358,7 +1472,7 @@ function MarkState({ mark, standing, onChange }: { mark: Mark; standing: Stands;
   );
 }
 
-function MarkForm({ mark, picture, figures, figure, stuck, coding, writing, standing, onKeep, onNoted, onCard, onBoard, onChange }: { mark: Mark; /** It goes to the board that is open, and then nobody needs to copy it. */ onBoard?: () => void; /** It goes to the reading note. */ onNoted: () => void; /** It is copied as a card for Excalidraw. */ onCard: () => void; /** Whether it is an old one still to go over, or one that was said to stay as it is. */ standing: Stands; onKeep: (on: boolean) => void; /** That of a crop. */ picture: ReactNode; /** Those whose caption it has. */ figures: ReactNode; figure: FigureTool; stuck: Change | undefined; coding: Coding; writing: RefObject<string>; onChange: (change: MarkChange) => void }) {
+function MarkForm({ mark, picture, figures, figure, stuck, coding, writing, standing, onKeep, onNoted, onCard, onBoard, onIt, onChange }: { mark: Mark; /** It goes to the board that is open or, if it is there already (`onIt`), one goes to its card. */ onBoard?: () => void; onIt: boolean; /** It goes to the reading note. */ onNoted: () => void; /** It is copied as a card for Excalidraw. */ onCard: () => void; /** Whether it is an old one still to go over, or one that was said to stay as it is. */ standing: Stands; onKeep: (on: boolean) => void; /** That of a crop. */ picture: ReactNode; /** Those whose caption it has. */ figures: ReactNode; figure: FigureTool; stuck: Change | undefined; coding: Coding; writing: RefObject<string>; onChange: (change: MarkChange) => void }) {
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { // each time, as it may be open already
     if (writing.current !== mark.key) return;
@@ -1369,7 +1483,8 @@ function MarkForm({ mark, picture, figures, figure, stuck, coding, writing, stan
   const common = (
     <>
       <Act picture="note" name={tr`Nota`} label={tr`Levar para a nota`} onClick={onNoted} />
-      {onBoard ? <Act picture="board" name={tr`Quadro`} label={tr`Pôr no quadro`} onClick={onBoard} /> : <Act picture="card" name={tr`Cartão`} label={tr`Copiar como cartão`} onClick={onCard} />}
+      {onBoard && (onIt ? <Act picture="board" name={tr`No quadro`} label={tr`Ver no quadro`} on onClick={onBoard} /> : <Act picture="board" name={tr`Quadro`} label={tr`Pôr no quadro`} onClick={onBoard} />)}
+      <Act picture="card" name={tr`Cartão`} label={tr`Copiar como cartão`} onClick={onCard} />
       {figure && <Act picture="figure" name={tr`Figura`} label={figure.name} on={figure.on} pressed={figure.on} onClick={figure.onClick} />}
     </>
   );
@@ -1379,7 +1494,7 @@ function MarkForm({ mark, picture, figures, figure, stuck, coding, writing, stan
       {figures}
       {mark.comment && <p className="text-sm whitespace-pre-line break-words">{mark.comment}</p>}
       <p className="text-xs text-muted">{tr`Este destaque está dentro do arquivo PDF, feito em outro programa, e não pode ser mudado aqui. No Zotero do computador, abra o PDF e use Arquivo → Importar anotações.`}</p>
-      <div className="flex">{common}</div>
+      <div className="flex flex-wrap">{common}</div>
     </section>
   );
   return (
@@ -1396,7 +1511,7 @@ function MarkForm({ mark, picture, figures, figure, stuck, coding, writing, stan
       </div>
       <MarkCodes mark={mark.key} tags={mark.tags} coding={coding} />
       <textarea ref={field} className="field !text-base" rows={2} aria-label={tr`Comentário`} placeholder={tr`Comentário`} value={mark.comment} onChange={(e) => onChange({ comment: e.target.value })} />
-      <div className="flex">
+      <div className="flex flex-wrap">
         {(standing === 'todo' || standing === 'kept') && <Act picture="keep" name={standing === 'todo' ? tr`Manter` : tr`Rever`} label={standing === 'todo' ? tr`Manter assim` : tr`Pôr a rever`} onClick={() => onKeep(standing === 'todo')} />}
         {onText(mark) && (mark.kind === 'underline' ? <Act picture="marker" name={tr`Destacar`} label={tr`Trocar por destaque`} onClick={() => onChange({ kind: 'highlight' })} /> : <Act picture="underline" name={tr`Sublinhar`} label={tr`Trocar por sublinhado`} onClick={() => onChange({ kind: 'underline' })} />)}
         {common}
@@ -1420,7 +1535,7 @@ function CropShown({ crops, crop }: { crops: Crops; crop: Crop }) {
 }
 
 const NONE: never[] = [];
-function Detail({ book, file, crops, figure, touched, changes, coding, writing, same: alike, queue, onWish, onResize, onMark, onKeep, onNoted, onCard, onBoard, onGo, onChoose, onTurn, onNote, divided, close, onClose }: { /** To the highlight, or to what is under it. */ onTurn: (under: boolean) => void; /** Shows the note in the second view. */ onNote: (note: Note) => void; divided: boolean; /** What the button that lets go of it says. */ close: string; same: number; queue: { at: number; of: number; onStep: (by: number) => void } | null; onWish: (c: Said, want: Wish | null, everywhere: boolean) => void; onResize: (c: Said, range: null) => void; book: Book; /** An EPUB has the pictures. */ file: Blob; /** None in an EPUB. */ crops: Crops | null; figure: FigureTool; touched: Touched; changes: Map<string, Change>; coding: Coding; /** The highlight whose comment takes the focus. */ writing: RefObject<string>; onMark: (key: string, change: MarkChange) => void; onKeep: (key: string, on: boolean) => void; onNoted: (key: string) => void; onCard: (key: string) => void; onBoard?: (key: string) => void; onGo: (page: number, offset: number | null) => void; onChoose: (c: Said, /** It is one of those that were touched. */ here: boolean) => void; onClose: () => void }) {
+function Detail({ book, file, crops, figure, touched, changes, coding, writing, same: alike, queue, onWish, onResize, onMark, onKeep, onNoted, onCard, onBoard, onIt, onGo, onChoose, onTurn, onNote, divided, close, onClose }: { /** To the highlight, or to what is under it. */ onTurn: (under: boolean) => void; /** Shows the note in the second view. */ onNote: (note: Note) => void; divided: boolean; /** What the button that lets go of it says. */ close: string; same: number; queue: { at: number; of: number; onStep: (by: number) => void } | null; onWish: (c: Said, want: Wish | null, everywhere: boolean) => void; onResize: (c: Said, range: null) => void; book: Book; /** An EPUB has the pictures. */ file: Blob; /** None in an EPUB. */ crops: Crops | null; figure: FigureTool; touched: Touched; changes: Map<string, Change>; coding: Coding; /** The highlight whose comment takes the focus. */ writing: RefObject<string>; onMark: (key: string, change: MarkChange) => void; onKeep: (key: string, on: boolean) => void; onNoted: (key: string) => void; onCard: (key: string) => void; onBoard?: (key: string) => void; /** Whether it has a card there. */ onIt?: (key: string) => boolean; onGo: (page: number, offset: number | null) => void; onChoose: (c: Said, /** It is one of those that were touched. */ here: boolean) => void; onClose: () => void }) {
   const { citations, note, mark: markKey } = touched;
   const [both, marked] = [hasBoth(touched), markIn(touched) !== null];
   const mark = markKey === null ? null : findMark(book.contents, markKey);
@@ -1461,7 +1576,7 @@ function Detail({ book, file, crops, figure, touched, changes, coding, writing, 
       {markKey !== null && <div hidden={!marked}>
         {!alone && state && <div className="flex mb-2">{state}</div>}
         {mark ? <MarkForm key={mark.key} mark={mark} picture={crop && <CropShown key={[crop.page, ...crop.box].join('|')} crops={crops!} crop={crop} />} figures={<CaptionedFigures key={mark.key} book={book} file={file} crops={crops} passage={rangeOfMark(book.contents, mark.key)} />} figure={marked && figure} stuck={change && isStuck(change) ? change : undefined} coding={coding} writing={writing} onChange={(what) => onMark(mark.key, what)}
-            standing={stands!} onKeep={(on) => onKeep(mark.key, on)} onNoted={() => onNoted(mark.key)} onCard={() => onCard(mark.key)} onBoard={onBoard && (() => onBoard(mark.key))} />
+            standing={stands!} onKeep={(on) => onKeep(mark.key, on)} onNoted={() => onNoted(mark.key)} onCard={() => onCard(mark.key)} onBoard={onBoard && (() => onBoard(mark.key))} onIt={!!onIt?.(mark.key)} />
           : <p className="text-sm text-muted">{tr`Destaque excluído.`}</p>}
       </div>}
       <div className="space-y-4" hidden={marked}>

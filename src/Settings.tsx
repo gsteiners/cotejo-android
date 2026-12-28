@@ -71,7 +71,7 @@ function Account({ koofr: { who, asking, problem, online, enter, leave }, busy }
       <h2 className="title">Koofr</h2>
       {!who ? (
         <form className="space-y-2" onSubmit={submit}>
-          <p>{trn`Traz sem cabo os livros que o computador enviou. Crie uma senha de aplicativo só para este aparelho em ${<b className="select-text break-all">app.koofr.net/app/admin/preferences/password</b>}, e não use a da sua conta. Ela fica só aqui. O computador fica sabendo quais livros estão neste aparelho e, como os seus outros aparelhos, recebe as suas correções de citações.`}</p>
+          <p>{trn`Traz sem cabo os livros que o computador enviou. Crie uma senha de aplicativo só para este aparelho em ${<b className="select-text break-all">app.koofr.net/app/admin/preferences/password</b>}, e não use a da sua conta. Ela fica só aqui. O computador fica sabendo quais livros estão neste aparelho e, como os seus outros aparelhos, recebe as suas correções de citações e os seus quadros.`}</p>
           <div className="flex flex-wrap gap-2">
             <input className="field !text-base flex-1 min-w-56" type="email" autoComplete="off" aria-label={tr`E-mail do Koofr`} placeholder={tr`E-mail do Koofr`} value={typed.user} onChange={(e) => setTyped({ ...typed, user: e.target.value })} />
             <input className="field !text-base flex-1 min-w-56" type="password" autoComplete="off" aria-label={tr`Senha de aplicativo do Koofr`} placeholder={tr`Senha de aplicativo`} value={typed.password} onChange={(e) => setTyped({ ...typed, password: e.target.value })} />

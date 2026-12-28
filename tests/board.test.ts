@@ -1,41 +1,17 @@
-// The board of Excalidraw beside the page (the prototype): brought apart, kept in the device, and going from the page to a card and back.
+// The board of Excalidraw beside the page: brought apart, touched by fingers, kept in the device, and going from the page to a card and back.
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pack } from './book';
 import { Point, wait } from './browser';
-import { add, address, at, b, fine, folder, go, library, press, settled, site, text } from './setup';
+import { BOARD, boxOf, boxes, kept, openBoard, opened, put, shown, until } from './drawn';
+import { program } from './program';
+import { add, address, at, b, fine, folder, go, library, press, settled, site, stored, text } from './setup';
 
-const BOARD = 'section[aria-label="Quadro"]';
-const shown = () => b.run<boolean>(`!!document.querySelector('${BOARD} canvas.interactive')`);
-interface Kept { elements: { id: string; type: string; x: number; y: number; width: number; height: number; text?: string; fileId?: string; customData?: { cotejo?: { highlight: string; page: number } } }[]; view: { scrollX: number; scrollY: number; zoom: { value: number } } }
-/** What is on the disk. */
-const setting = <T>(name: string) => b.run<T | null>(`new Promise((ok) => { const open = indexedDB.open('stacks-leitor'); open.onsuccess = () => { const r = open.result.transaction('settings').objectStore('settings').get('${name}'); r.onsuccess = () => { open.result.close(); ok(r.result ?? null); }; }; })`);
-const kept = () => setting<Kept>('board');
-const cards = async () => (await kept())?.elements.filter((e) => e.type === 'rectangle').length ?? 0;
-/** Asks now and then: each time, `cards` reads the whole board from the disk, and a slow computer would do nothing else. */
-const until = (what: string, get: () => Promise<unknown>) => b.until(what, async () => { const got = await get(); if (!got) await wait(250); return got; }, 20000);
-
-async function openBoard() {
-  await press('Aparência');
-  await press('Quadro (teste)');
-  await until('the board', shown);
-  await wait(700);
-}
-/** The middle of a box of a card on the screen, by how the board was last kept. */
-async function boxOf(n: number): Promise<Point> {
-  const { elements, view } = (await kept())!;
-  const e = elements.filter((e) => e.type === 'rectangle')[n];
-  const r = await b.run<{ x: number; y: number }>(`(() => { const r = document.querySelector('${BOARD} canvas.interactive').getBoundingClientRect(); return { x: r.x, y: r.y }; })()`);
-  return { x: r.x + (e.x + e.width / 2 + view.scrollX) * view.zoom.value, y: r.y + (e.y + Math.min(e.height / 2, 40) + view.scrollY) * view.zoom.value };
-}
-/** Puts a passage of the page on the board. */
-async function put(line = 4, num = 1) {
-  const before = await cards();
-  await b.drag(await at(line, 0, num), [await at(line, 3, num)], { hold: 600 });
-  await press('Pôr no quadro');
-  await until('the card to be kept', async () => await cards() === before + 3);
-  await wait(300);
+/** A board as full as a large one gets. */
+async function fill() {
+  await b.run(await program());
+  await b.run(`invented('ATTACH22', 12, location.origin + location.pathname).then((all) => keepDrawing(null, undefined, 'Cheio', { ...all, appState: {} })).then(() => 0)`);
 }
 
 beforeEach(async () => {
@@ -184,9 +160,9 @@ test('the board is there after the page is lost, without internet, and a new ver
   await go('about:blank');
   await go(address());
   await settled();
-  await openBoard();
+  await opened(); // by itself, as it was open
   await b.shot('board-offline');
-  expect(await cards()).toBe(3);
+  expect(await boxes()).toBe(3);
   site.on = true;
   const version = await b.run<string>('document.documentElement.dataset.version');
   const asked: string[] = [];
@@ -201,8 +177,8 @@ test('the board is there after the page is lost, without internet, and a new ver
 
 test('what comes damaged is not run, and is asked for again', async () => {
   site.change = (name, t) => (name.startsWith('quadro/') ? `window.wrong = true;${t}` : t);
-  await press('Aparência');
-  await press('Quadro (teste)');
+  await press('Quadros');
+  await press('Criar quadro');
   await until('the trouble', async () => (await text()).includes('chegou com defeito'));
   expect(await b.run('window.wrong ?? false')).toBe(false);
   site.on = false;
@@ -225,9 +201,9 @@ test('a crop goes with its picture, a highlight goes from its panel, and a card 
   await until('its panel', () => b.run('!!document.querySelector("aside textarea")'));
   await b.shot('board-under-panel');
   await press('Pôr no quadro');
-  await until('the card', async () => await cards() === 3);
+  await until('the card', async () => await boxes() === 3);
   expect((await kept())!.elements.filter((e) => e.type === 'image').length).toBe(1);
-  expect(Object.keys((await setting<object>('pictures'))!)).toEqual([(await kept())!.elements.find((e) => e.type === 'image')!.fileId!]);
+  expect((await stored('pictures')).length).toBe(1);
   await b.shot('board-crop');
   // Another book.
   const file = (await import('./book')).pdf(12, 500);
@@ -238,12 +214,13 @@ test('a crop goes with its picture, a highlight goes from its panel, and a card 
   await add('palco.pdf', 'palco.stacks');
   await press('Um palco');
   await settled();
-  await openBoard();
+  await until('the board', shown); // it never left
+  await wait(500);
   await b.tap(await boxOf(0));
   await until('the other book', async () => (await b.run<string>('document.querySelector("header")?.innerText ?? ""')).includes('An Invented Book'));
   await until('the board', shown);
   await wait(500);
-  expect(await cards()).toBe(3);
+  expect(await boxes()).toBe(3);
   await press('Fechar o quadro');
   expect(await shown()).toBe(false);
   expect(await text()).toContain('Nesta página');
@@ -251,20 +228,20 @@ test('a crop goes with its picture, a highlight goes from its panel, and a card 
 });
 
 test('the board full of invented cards opens, moves and leads to pages', async () => {
+  await fill();
   await openBoard();
-  await press('Encher para testar');
-  await until('the cards', async () => await cards() === 360);
   const { elements } = (await kept())!;
+  expect(await boxes()).toBe(360);
   expect(elements.filter((e) => e.type === 'image').length).toBe(20);
-  expect(Object.keys((await setting<object>('pictures'))!).length).toBe(20);
-  await wait(600);
+  expect((await stored('pictures')).length).toBe(20);
   await b.shot('board-full');
   await press('Fechar o quadro');
   await openBoard();
+  await until('where it is looked at', async () => (await kept())!.view.zoom.value < 1);
   // One that is on the screen, and not under the bars.
-  const boxes = (await kept())!.elements.filter((e) => e.type === 'rectangle');
+  const all = (await kept())!.elements.filter((e) => e.type === 'rectangle');
   let on = -1;
-  for (let n = 0; n < boxes.length && on < 0; n += 3) { const p = await boxOf(n); if (boxes[n].customData!.cotejo!.page > 3 && p.y > 220 && p.y < 480 && p.x > 640 && p.x < 1130) on = n; }
+  for (let n = 0; n < all.length && on < 0; n += 3) { const p = await boxOf(n); if (all[n].customData!.cotejo!.page > 3 && p.y > 220 && p.y < 480 && p.x > 640 && p.x < 1130) on = n; }
   await b.tap(await boxOf(on));
   await until('its page', () => b.run('document.querySelector("[data-scroll]").scrollTop > 500'));
   fine();
@@ -293,10 +270,10 @@ test('on a tablet that stands the board is under the page, goes over it to be wr
   await press('Aparência');
   await press('Dividir a tela');
   await until('the second view', () => b.run('!!document.querySelector(\'section[aria-label="Segunda vista"]\')'));
-  expect(await b.run(`document.querySelector('${BOARD}').inert`)).toBe(true);
+  expect(await b.run(`!!document.querySelector('${BOARD}').closest('[inert]')`)).toBe(true);
   await press('Fechar a divisão');
   await wait(300);
-  expect(await b.run(`document.querySelector('${BOARD}').inert`)).toBe(false);
+  expect(await b.run(`!!document.querySelector('${BOARD}').closest('[inert]')`)).toBe(false);
   expect(await shown()).toBe(true);
   fine();
 });
@@ -309,7 +286,7 @@ test('a note opened from its citation takes the place of the board, which comes 
   await until('the note', () => b.run('!!document.querySelector(\'section[aria-label="Segunda vista"] canvas\')'));
   await wait(500);
   await b.shot('board-note');
-  const seen = () => b.run<string>(`getComputedStyle(document.querySelector('${BOARD}')).opacity`);
+  const seen = () => b.run<string>(`getComputedStyle(document.querySelector('${BOARD}').closest('[data-place]')).opacity`);
   expect(await seen()).toBe('0'); // or it shows through
   await press('Fechar a divisão');
   await wait(300);
@@ -321,10 +298,9 @@ test('a note opened from its citation takes the place of the board, which comes 
 });
 
 test('a pinch over a full board only stretches what is drawn, and then all of it is drawn at the new size', async () => {
+  await fill();
   await openBoard();
-  await press('Encher para testar');
-  await until('the cards', async () => await cards() === 360);
-  await wait(800);
+  await until('where it is looked at', async () => (await kept())!.view.zoom.value < 1);
   await b.run(`void (window.draws = 0, (() => { const d = CanvasRenderingContext2D.prototype.drawImage; CanvasRenderingContext2D.prototype.drawImage = function (...a) { draws++; return d.apply(this, a); }; })())`);
   const scene = `document.querySelector('${BOARD} .excalidraw__canvas-wrapper canvas')`;
   const pts = (d: number) => [{ x: 900 - d, y: 330 }, { x: 900 + d, y: 330 }];

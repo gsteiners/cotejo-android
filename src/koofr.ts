@@ -164,6 +164,10 @@ const KINDS: Request['what'][] = ['confirm', 'reject', 'update', 'resize', 'crea
 const changing = new Set<(books: string[]) => void>();
 /** Says in which books something came from another device. */
 export const watchRequests = (f: (books: string[]) => void) => { changing.add(f); return () => { changing.delete(f); }; };
+const redrawn = new Set<(keys: string[]) => void>();
+/** Says which boards changed, or have more of their pictures, whoever changed them. */
+export const watchBoards = (f: (keys: string[]) => void) => { redrawn.add(f); return () => { redrawn.delete(f); }; };
+export const boardsChanged = (keys: string[]) => redrawn.forEach((f) => f(keys));
 
 const listed = async (k: Koofr) => (json(await ask(k, `/api/v2.1/mounts/${encodeURIComponent(k.mount)}/files/list?path=${encodeURIComponent(FOLDER)}`)) as { files: Listed[] }).files;
 const asOf = (k: Koofr, { size, modified, hash }: Listed) => JSON.stringify([k.user, size, modified, hash]);
@@ -218,7 +222,7 @@ async function boards(k: Koofr, id: string, files: Listed[]) {
       const versions = await told(k, f, unpacked);
       if (versions) sides[who] = { as: asOf(k, f), versions };
     }
-    await takeBoard(key, sides, (who) => now.has(who));
+    if (await takeBoard(key, sides, (who) => now.has(who))) boardsChanged([key]);
   }
   const pictures = await picturesHere();
   for (const board of await allBoards()) {
@@ -230,6 +234,7 @@ async function boards(k: Koofr, id: string, files: Listed[]) {
         if (await pictureName({ mimeType, dataURL }) !== name) throw new Error('picture');
         await keepPicture({ name, mimeType, dataURL });
         pictures.add(name);
+        boardsChanged([board.key]);
       });
       const picture = !f && await pictureOf(name);
       if (!picture) continue;

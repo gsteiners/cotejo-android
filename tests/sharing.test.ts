@@ -3,8 +3,9 @@ import { expect, test } from 'bun:test';
 import { FILE, PICTURE, fileName, toFile } from '../src/boards';
 import type { Board } from '../src/store';
 import { board, boards, draw, el, exchange, net, online, photo, run, seen, take, words } from './drawing';
+import { BOARD, canvas, openBoard, opened, tapOn, until } from './drawn';
 import { files, koofr } from './koofr';
-import { b, fine } from './setup';
+import { b, fine, press } from './setup';
 
 test('two devices understand each other without the computer', async () => {
   await take('tablet');
@@ -58,6 +59,46 @@ test('what came while the user was drawing is joined to what they drew', async (
   expect(next.key).toBe(old.key);
   const again = await run<Board>(`const [{ key, versions: [over] }] = await allBoards(); return keepDrawing(key, over, over.name, over.scene);`);
   expect(again.versions[0]).toEqual(next.versions[0]); // nothing was drawn
+});
+
+test('what another device does comes to the board that is open, over what is drawn here, and a board deleted there says so', async () => {
+  await take('phone');
+  const { key } = await draw(null, (_, given) => given, { name: 'Aberto', given: [el('one')] });
+  await exchange();
+  await take('tablet');
+  await exchange();
+  await openBoard('Aberto');
+  const count = `document.querySelector('${BOARD} canvas.interactive')`;
+  await b.run(`void (${count}.own = true)`);
+  net.on = false;
+  await run(`const [one] = await allBoards(); window.old = one.versions[0]; return 0;`);
+  await run(`await keepDrawing('${key}', window.old, 'Outro nome', { ...window.old.scene, files: {}, elements: [...window.old.scene.elements, ${JSON.stringify(el('two', { x: 300 }))}] }); return 0;`);
+  net.on = true;
+  await exchange();
+  await b.run('void document.dispatchEvent(new Event("visibilitychange"))');
+  await until('the name', () => b.run(`document.querySelector('[data-board-name]').innerText === 'Outro nome'`));
+  // Drawn here after that: it goes over what came, and nothing is lost.
+  await tapOn(`${BOARD} label[title^="Retângulo"]`);
+  const { x, y } = await canvas();
+  await b.drag({ x: x + 120, y: y + 250 }, [{ x: x + 220, y: y + 320 }]);
+  await until('all three', async () => seen(await board(key)).length === 3);
+  expect(await b.run(`${count}.own`)).toBe(true); // it was not opened again
+  await exchange();
+  await b.shot('board-joined');
+  await take('phone');
+  await exchange();
+  expect(seen(await board(key)).length).toBe(3);
+  await run(`const [one] = await allBoards(); const [h] = one.versions; await keepDrawing(one.key, h, h.name, { ...h.scene, files: {} }, true); return 0;`);
+  await exchange();
+  await take('tablet');
+  await opened();
+  await b.run('void dispatchEvent(new Event("online"))'); // the reader itself asks Koofr, and says it to the board
+  await until('to be told', () => b.run(`document.querySelector('${BOARD}').innerText.includes('foi excluído em outro aparelho')`));
+  await b.shot('board-gone');
+  await press('Manter o quadro');
+  await until('it to be back', async () => !(await board(key)).versions[0].gone);
+  await until('nothing more to say', () => b.run(`!document.querySelector('${BOARD}').innerText.includes('foi excluído')`));
+  fine();
 });
 
 test('what is there and is not understood stops nothing, and what goes away from there goes again', async () => {

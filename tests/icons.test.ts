@@ -24,7 +24,7 @@ test.skipIf(!existsSync(cotejo))('a picture that Cotejo has too is drawn as ther
 test('the legend has every picture that is used, each once, and no other', () => {
   const legend = [...own.slice(own.indexOf('const LEGEND')).matchAll(/\['(\w+)', tr`/g)].map((m) => m[1]);
   expect([...legend, ...PLAIN].sort()).toEqual([...picturesIn(own).keys()].sort());
-  const code = readdirSync(SRC).filter((f) => f.endsWith('.tsx') && f !== 'icons.tsx').map((f) => readFileSync(join(SRC, f), 'utf8'));
+  const code = [...readdirSync(SRC), ...readdirSync(join(SRC, 'board')).map((f) => `board/${f}`)].filter((f) => f.endsWith('.tsx') && f !== 'icons.tsx').map((f) => readFileSync(join(SRC, f), 'utf8'));
   const inUse = (name: string) => [own.slice(own.indexOf('} satisfies'), own.indexOf('const LEGEND')), ...code].some((c) => new RegExp(`(picture|name)=("${name}"|\\{[^}]*'${name}')`).test(c));
   expect([...picturesIn(own).keys()].filter((name) => !inUse(name))).toEqual([]);
   expect(code.filter((c) => c.includes('<svg'))).toEqual([]); // and none is drawn anywhere else

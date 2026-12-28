@@ -4,8 +4,10 @@ import { CaptureUpdateAction, Excalidraw, MainMenu, getCommonBounds, hashElement
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types';
 import type { AppState, BinaryFileData, BinaryFiles, ExcalidrawImperativeAPI, ExcalidrawInitialDataState } from '@excalidraw/excalidraw/types';
 import { PointerEvent as ReactPointerEvent, useEffect, useRef } from 'react';
+import type { Element } from '../boards';
 import type { Drawn } from '../cards';
 import type { MarkLink } from '../links';
+import { Put, bare, highlightsIn, leftOf, markOf, putIn } from './elements';
 import { paces } from './pace';
 
 const BETWEEN = 24;
@@ -18,31 +20,52 @@ const STILL = 10;
 /** Pixels: with less than this over the keyboard, there is no room for the bars and for what is being written. */
 const LOW = 340;
 
-/** What a card says of the highlight it is of: in all its boxes, and not in the text inside them. */
-const markOf = (e: ExcalidrawElement): MarkLink | undefined => e.customData?.cotejo;
+/** Where the board is looked at. It is of this device alone. */
+export interface Seen { scrollX: number; scrollY: number; zoom: { value: number } }
+/** Of what is kept of a drawing besides its elements, what may change here. */
+export type Paper = Pick<AppState, 'viewBackgroundColor' | 'gridSize' | 'gridStep' | 'gridModeEnabled'>;
+/** By their `fileId`. */
+export type Pictures = Record<string, { mimeType: string; dataURL: string }>;
 
-/** What is kept of a drawing. The pictures are apart, as they are large and seldom change. */
-export interface Scene { elements: readonly object[]; view: { scrollX: number; scrollY: number; zoom: { value: number } } | null; background: string }
-export type Pictures = Record<string, object>;
-
-/** What the reader asks of the drawing. */
+/** What the reader asks of the drawing. The elements are as they are on the screen (`bare`), and go on changing: who keeps them makes a copy. */
 export interface Drawing {
-  /** As it is now, and which pictures are in it. */
-  take: () => { scene: Scene; pictures: Pictures };
-  /** Puts cards in a free place of what is on the screen. They are chosen, to be moved at once, unless they are `many`. */
-  put: (cards: Drawn, many?: boolean) => void;
+  /** It is only to be seen. */
+  locked: boolean;
+  /** As it was last told, also when it is no longer on the screen. */
+  take: () => { elements: readonly Element[]; paper: Paper; files: Pictures; seen: Seen };
+  /** Tells one drawing from another, but not where it is looked at. */
+  stamp: () => string;
+  /** The user is in the middle of something, which another drawing in its place would spoil. */
+  busy: () => boolean;
+  /** Puts in its place what came from elsewhere. It is not a step of the undoing of here. */
+  replace: (elements: Element[], paper: Partial<Paper>) => void;
+  show: (pictures: Pictures) => void;
+  /** Puts cards in a free place of what is on the screen. A single one is chosen, to be moved at once. */
+  put: (board: string, cards: Drawn, many: boolean) => Put;
+  /** Takes off cards that were put there, or says that they changed since and stay. */
+  takeOff: (put: Put) => boolean;
+  has: (highlight: string) => boolean;
+  /** Goes to the card of a highlight. */
+  find: (highlight: string) => void;
+  /** It was moved to another place of the page. */
+  moved: () => void;
   /** How long each frame of the last pinches took, in ms. */
   paces: () => readonly number[];
 }
 export interface Props {
-  scene: Scene | null;
+  elements: Element[];
+  paper: Partial<Paper>;
+  /** Null is to look at all that there is. */
+  seen: Seen | null;
   pictures: Pictures;
+  locked: boolean;
   lang: 'pt' | 'en';
   /** When it is loaded. */
   onReady: (drawing: Drawing) => void;
   /** Something that is kept changed. */
   onChange: () => void;
-  onMark: (mark: MarkLink) => void;
+  /** `said` is the reference that the card has written in it. */
+  onMark: (mark: MarkLink, said: string) => void;
   /** Whether it is of the book beside the board, to which nothing is lost by going at once. */
   isHere: (mark: MarkLink) => boolean;
   /** The touch that led there was the first of two: what was wanted was to write in the card. */
@@ -50,7 +73,13 @@ export interface Props {
   onAddress: (address: string) => void;
 }
 
-export function Canvas({ scene, pictures, lang, onReady, onChange, onMark, isHere, onUnmark, onAddress }: Props) {
+const paperOf = ({ viewBackgroundColor, gridSize, gridStep, gridModeEnabled }: AppState): Paper => ({ viewBackgroundColor, gridSize, gridStep, gridModeEnabled });
+const ofScreen = (elements: Element[]) => elements as unknown as ExcalidrawElement[];
+const filesOf = (pictures: Pictures) => Object.entries(pictures).map(([id, p]) => ({ id, mimeType: p.mimeType, dataURL: p.dataURL, created: Date.now() }) as BinaryFileData);
+/** Deleted, as Excalidraw says it. */
+const dropped = (e: ExcalidrawElement): ExcalidrawElement => ({ ...e, isDeleted: true, version: e.version + 1, versionNonce: crypto.getRandomValues(new Uint32Array(1))[0] >>> 1, updated: Date.now() });
+
+export function Canvas({ elements: first, paper, seen, pictures, locked, lang, onReady, onChange, onMark, isHere, onUnmark, onAddress }: Props) {
   const api = useRef<ExcalidrawImperativeAPI>(null);
   const box = useRef<HTMLDivElement>(null);
   /** As it was last told, and null until it is loaded. The drawing empties itself when it goes away, and it may be asked for then. */
@@ -58,11 +87,11 @@ export function Canvas({ scene, pictures, lang, onReady, onChange, onMark, isHer
   const known = useRef('');
   const tall = useRef(0);
   const change = (elements: readonly ExcalidrawElement[], appState: AppState, files: BinaryFiles) => {
-    const first = !now.current;
+    const fresh = !now.current;
     now.current = { elements, appState, files };
-    const { scrollX, scrollY, zoom, viewBackgroundColor } = appState;
-    const stamp = [hashElementsVersion(elements), scrollX, scrollY, zoom.value, viewBackgroundColor].join(' ');
-    if (first) onReady(drawing.current);
+    const { scrollX, scrollY, zoom } = appState;
+    const stamp = [drawing.current.stamp(), scrollX, scrollY, zoom.value].join(' ');
+    if (fresh) { onReady(drawing.current); if (!seen) requestAnimationFrame(() => api.current?.scrollToContent(undefined, { fitToContent: true, animate: false })); }
     else if (stamp !== known.current) onChange();
     known.current = stamp;
     const height = appState.editingTextElement ? elements.find((e) => e.id === appState.editingTextElement!.id)?.height ?? 0 : 0;
@@ -88,22 +117,56 @@ export function Canvas({ scene, pictures, lang, onReady, onChange, onMark, isHer
     if (by) api.current!.updateScene({ appState: { scrollY: state!.scrollY + by / value }, captureUpdate: CaptureUpdateAction.NEVER });
   };
   useEffect(() => {
-    const observer = new ResizeObserver(look);
+    const observer = new ResizeObserver(() => { look(); api.current?.refresh(); });
     observer.observe(box.current!);
     return () => { observer.disconnect(); cancelAnimationFrame(frame.current); };
   }, []);
 
   const drawing = useRef<Drawing>({
     paces,
+    locked,
     take: () => {
-      const { elements, appState: { scrollX, scrollY, zoom, viewBackgroundColor }, files } = now.current!;
-      const seen = elements.filter((e) => !e.isDeleted);
-      const pictures = Object.fromEntries(seen.flatMap((e) => (e.type === 'image' && e.fileId && files[e.fileId] ? [[e.fileId, files[e.fileId]]] : [])));
-      return { scene: { elements: seen, view: { scrollX, scrollY, zoom: { value: zoom.value } }, background: viewBackgroundColor }, pictures };
+      const { elements, appState, files } = now.current!;
+      const { scrollX, scrollY, zoom } = appState;
+      return { elements, paper: paperOf(appState), files: files as Pictures, seen: { scrollX, scrollY, zoom: { value: zoom.value } } };
     },
-    put: ({ elements: cards, files }, many = false) => {
-      const { getAppState, getSceneElements, getSceneElementsIncludingDeleted, addFiles, updateScene, scrollToContent } = api.current!;
-      const drawn = restoreElements(cards as unknown as ExcalidrawElement[], null);
+    stamp: () => [hashElementsVersion(now.current!.elements), ...Object.values(paperOf(now.current!.appState))].join(' '),
+    busy: () => {
+      const s = api.current!.getAppState();
+      return pressed.current.fingers.size > 0 || !!(s.editingTextElement || s.newElement || s.multiElement || s.resizingElement || s.editingLinearElement || s.croppingElementId || s.selectedElementsAreBeingDragged || s.isResizing || s.isRotating);
+    },
+    replace: (elements, paper) => {
+      const old = new Map(api.current!.getSceneElementsIncludingDeleted().map((e) => [e.id, e]));
+      const next = new Set(elements.map((e) => e.id));
+      // What did not change is the same object, or all of it would be drawn again. What is gone stays as deleted, for the undoing of here.
+      const news = new Map(restoreElements(ofScreen(elements), null).map((e) => [e.id, e]));
+      const same = (e: ExcalidrawElement) => { const was = old.get(e.id); return was && !was.isDeleted && was.version === e.version && was.versionNonce === e.versionNonce ? was : e; };
+      update({
+        elements: [...[...news.values()].map(same), ...[...old.values()].filter((e) => !next.has(e.id)).map((e) => (e.isDeleted ? e : dropped(e)))],
+        appState: paper as AppState, captureUpdate: CaptureUpdateAction.NEVER,
+      });
+    },
+    show: (pictures) => api.current!.addFiles(filesOf(pictures)),
+    takeOff: (put) => {
+      const all = api.current!.getSceneElementsIncludingDeleted();
+      const { left, changed } = leftOf(put, all);
+      // Not a step of the undoing of here either, which would bring back a card whose highlight is gone.
+      if (left.size && !changed) update({ elements: all.map((e) => (left.has(e.id) ? dropped(e) : e)), captureUpdate: CaptureUpdateAction.NEVER });
+      return !changed;
+    },
+    has: (highlight) => highlightsIn(now.current!.elements).has(highlight),
+    find: (highlight) => {
+      const boxes = api.current!.getSceneElements().filter((e) => markOf(e)?.highlight === highlight);
+      if (!boxes.length) return;
+      const groups = new Set(boxes[0].groupIds);
+      const card = boxes.filter((e) => !groups.size || e.groupIds.some((g) => groups.has(g))); // it may have more than one
+      if (!locked) choose(card);
+      api.current!.scrollToContent(card, { animate: true });
+    },
+    moved: () => api.current?.refresh(),
+    put: (board, { elements: cards, files }, many) => {
+      const { getAppState, getSceneElements, getSceneElementsIncludingDeleted, addFiles, scrollToContent } = api.current!;
+      const drawn = restoreElements(ofScreen(cards.map(bare)), null);
       const [x0, y0, x1, y1] = getCommonBounds(drawn);
       const [width, height] = [x1 - x0, y1 - y0];
       const state = getAppState();
@@ -115,16 +178,22 @@ export function Canvas({ scene, pictures, lang, onReady, onChange, onMark, isHer
       const steps = (from: number, to: number) => Array.from({ length: Math.min(40, Math.max(1, Math.ceil((to - from) / 40))) }, (_, i) => from + i * 40);
       const place = steps(left, corner.x + seenX - width).flatMap((x) => steps(top, corner.y + seenY - Math.min(height, seenY / 2)).map((y) => [x, y])).find(([x, y]) => free(x, y));
       const [x, y] = place ?? [left, Math.max(top, ...there.filter(([x0, , x1]) => x0 < left + width && x1 > left).map((b) => b[3] + BETWEEN))];
-      // Here a touch on a card does what its links do, and their signs would cover a board seen from afar. What goes to a file needs them again.
-      const placed = drawn.map((e) => ({ ...e, x: e.x + x - x0, y: e.y + y - y0, index: null, link: markOf(e) ? null : e.link }));
+      const placed = drawn.map((e) => ({ ...e, x: e.x + x - x0, y: e.y + y - y0, index: null }));
       addFiles(Object.values(files) as unknown as BinaryFileData[]);
-      updateScene({
-        elements: [...getSceneElementsIncludingDeleted(), ...placed],
-        appState: many ? undefined : { selectedElementIds: Object.fromEntries(placed.filter((e) => !('containerId' in e && e.containerId)).map((e) => [e.id, true as const])), selectedGroupIds: Object.fromEntries(placed.flatMap((e) => e.groupIds.map((g) => [g, true]))) },
-        captureUpdate: CaptureUpdateAction.IMMEDIATELY,
-      });
+      update({ elements: [...getSceneElementsIncludingDeleted(), ...placed], captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+      if (!many) choose(placed);
       if (!place || y + height > corner.y + seenY || x + width > corner.x + seenX) scrollToContent(placed, many ? { fitToContent: true } : { animate: true, fitToViewport: false });
+      return putIn(board, placed);
     },
+  });
+  /** It says at once how the scene is, as Excalidraw only tells it when it draws. */
+  const update = (what: Parameters<ExcalidrawImperativeAPI['updateScene']>[0]) => {
+    api.current!.updateScene(what);
+    now.current = { ...now.current!, elements: api.current!.getSceneElementsIncludingDeleted(), appState: { ...now.current!.appState, ...what.appState } };
+  };
+  const choose = (all: readonly ExcalidrawElement[]) => api.current!.updateScene({
+    appState: { selectedElementIds: Object.fromEntries(all.filter((e) => !('containerId' in e && e.containerId)).map((e) => [e.id, true as const])), selectedGroupIds: Object.fromEntries(all.flatMap((e) => e.groupIds.map((g) => [g, true]))) },
+    captureUpdate: CaptureUpdateAction.NEVER,
   });
 
   // A touch on a card goes to its passage, but not moving it, nor staying on it for the menu. Two of them write in it: in this book the first goes there at once, and the second comes back; another book, which takes the board away for a moment, waits for it.
@@ -138,9 +207,18 @@ export function Canvas({ scene, pictures, lang, onReady, onChange, onMark, isHer
     fingers.add(e.pointerId);
     pressed.current = { at: e.timeStamp, x: e.clientX, y: e.clientY, fingers, more: fingers.size > 1, moved: false };
   };
-  const goTo = (mark?: MarkLink) => {
+  /** The reference is the first line of the box that leads to Zotero. */
+  const saidIn = (box: ExcalidrawElement) => {
+    const all = api.current!.getSceneElements() as readonly Element[];
+    const about = all.find((e) => (e.link ?? e.customData?.address)?.startsWith('zotero:') && e.groupIds.some((g: string) => box.groupIds.includes(g)));
+    const words = about && all.find((e) => e.containerId === about.id);
+    return String(words?.originalText ?? '').split('\n')[0];
+  };
+  const goTo = (box?: ExcalidrawElement) => {
+    const mark = box && markOf(box);
     if (!mark || (led.current && performance.now() - led.current < TWICE)) return; // the second of two
-    if (isHere(mark)) { led.current = performance.now(); onMark(mark); } else following.current = window.setTimeout(() => { if (!api.current?.getAppState().editingTextElement) onMark(mark); }, TWICE);
+    const said = saidIn(box!);
+    if (isHere(mark)) { led.current = performance.now(); onMark(mark, said); } else following.current = window.setTimeout(() => { if (!api.current?.getAppState().editingTextElement) onMark(mark, said); }, locked ? 0 : TWICE);
   };
   const click = (tool: AppState['activeTool'], { hit, origin }: Parameters<Parameters<ExcalidrawImperativeAPI['onPointerUp']>[0]>[1], e: PointerEvent) => {
     const { more, moved, at } = pressed.current;
@@ -150,7 +228,7 @@ export function Canvas({ scene, pictures, lang, onReady, onChange, onMark, isHer
     const on = hit.element ?? all.findLast((x) => origin.x >= x.x && origin.x <= x.x + x.width && origin.y >= x.y && origin.y <= x.y + x.height);
     const { containerId } = (on ?? {}) as { containerId?: string | null };
     const box = containerId ? all.find((x) => x.id === containerId) : on;
-    goTo(box && markOf(box));
+    goTo(box);
   };
   useEffect(() => {
     // Before Excalidraw hears of it. Once it is moving, it goes to where the finger is, and nothing is lost.
@@ -161,19 +239,35 @@ export function Canvas({ scene, pictures, lang, onReady, onChange, onMark, isHer
       else if (api.current?.getAppState().activeTool.type === 'selection' && (e.target as Element).matches?.('canvas')) e.stopImmediatePropagation();
     };
     addEventListener('pointermove', move, true);
-    const up = (e: PointerEvent) => { pressed.current.fingers.delete(e.pointerId); };
+    const up = (e: PointerEvent) => {
+      const { fingers, more, moved, at } = pressed.current;
+      const own = fingers.delete(e.pointerId);
+      // Excalidraw does not say what is touched in a drawing that is only to be seen.
+      if (!locked || !own || more || moved || e.type !== 'pointerup' || e.button > 0 || e.timeStamp - at > PRESS || !(e.target as Element).matches?.('canvas')) return;
+      const { x, y } = viewportCoordsToSceneCoords(e, api.current!.getAppState());
+      goTo(api.current!.getSceneElements().findLast((b) => markOf(b) && x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height));
+    };
+    // While a finger is on the board, Excalidraw takes as its own what any other does in the window, as one that scrolls the page. After those of the
+    // reader heard of it, and before Excalidraw does.
+    const others = (e: PointerEvent) => { if (pressed.current.fingers.size && !pressed.current.fingers.has(e.pointerId) && !box.current?.contains(e.target as Node)) e.stopPropagation(); };
+    document.addEventListener('pointermove', others);
+    document.addEventListener('pointerup', others);
+    // And it counts all the fingers that are on the screen.
+    const touched = (e: TouchEvent) => { if ([...e.touches].some((t) => !box.current?.contains(t.target as Node))) e.stopPropagation(); };
+    const own = box.current!;
+    own.addEventListener('touchstart', touched, true);
+    own.addEventListener('touchend', touched, true);
     addEventListener('pointerup', up, true);
     addEventListener('pointercancel', up, true);
-    return () => { clearTimeout(following.current); removeEventListener('pointermove', move, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', up, true); };
+    return () => { clearTimeout(following.current); removeEventListener('pointermove', move, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', up, true); document.removeEventListener('pointermove', others); document.removeEventListener('pointerup', others); own.removeEventListener('touchstart', touched, true); own.removeEventListener('touchend', touched, true); };
   }, []);
 
   const initial = useRef<ExcalidrawInitialDataState>({
-    elements: (scene?.elements ?? []) as ExcalidrawElement[], files: pictures as BinaryFiles, scrollToContent: !scene?.view,
-    appState: { ...(scene?.view as Partial<AppState>), ...(scene && { viewBackgroundColor: scene.background }) },
+    elements: ofScreen(first), files: Object.fromEntries(filesOf(pictures).map((f) => [f.id, f])), scrollToContent: !seen, appState: { ...paper, ...(seen as Partial<AppState>) },
   });
   return (
     <div ref={box} style={{ height: '100%' }} onPointerDownCapture={down}>
-      <Excalidraw initialData={initial.current} onChange={change} theme="light" langCode={lang === 'pt' ? 'pt-BR' : 'en'} validateEmbeddable={false} aiEnabled={false}
+      <Excalidraw initialData={initial.current} onChange={change} theme="light" viewModeEnabled={locked} langCode={lang === 'pt' ? 'pt-BR' : 'en'} validateEmbeddable={false} aiEnabled={false}
         excalidrawAPI={(it) => { api.current = it; it.onPointerUp(click); }}
         onLinkOpen={(element, e) => {
           e.preventDefault();

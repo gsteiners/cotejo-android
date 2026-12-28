@@ -5,7 +5,9 @@ import { join, resolve } from 'node:path';
 import type { Scene } from '../src/boards';
 import { Device, board, boards, draw, el, exchange, net, online, photo, seen, take, words } from './drawing';
 import { files, serve } from './koofr';
-import { fine, folder } from './setup';
+import { openBoard, put, until } from './drawn';
+import { add, b, fine, folder, library, press, settled } from './setup';
+import { pack } from './book';
 
 const COTEJO = resolve(process.env.COTEJO_DIR ?? join(import.meta.dir, '../../cotejo'), 'backend');
 let computer: { ask: <T>(method: string, url: string, body?: object) => Promise<T>; end: () => void } | null = null;
@@ -125,5 +127,35 @@ test.skipIf(!existsSync(COTEJO))('the tablet, the phone and the computer end wit
   expect(drawn('Peça 1 (2)').elements.map((e) => e.id)).toEqual(['A', 'B']);
   await act('tablet');
   expect([(await board(key)).versions[0].gone, seen(await board(key)).length]).toEqual([false, 2]);
+  fine();
+}, 240000);
+
+test.skipIf(!existsSync(COTEJO))('the cards that the reader puts on a board have their links in the vault, and what is drawn there comes back', async () => {
+  if (!computer) await turnOn();
+  await take('tablet');
+  await library();
+  writeFileSync(join(folder, 'marked.stacks'), pack(12, readFileSync(join(folder, 'book.pdf')).length, [], undefined, 'ATTACH22'));
+  await add('marked.stacks');
+  await press('An Invented Book');
+  await settled();
+  await openBoard('Com cartões');
+  await put();
+  await exchange();
+  await sync();
+  const links = () => drawn('Com cartões').elements.filter((e) => e.type === 'rectangle').map((e) => e.link);
+  const said = links();
+  expect(said).toEqual([expect.stringContaining('#/leitor?destaque='), expect.stringContaining('zotero:'), expect.stringContaining('#destaque=')]);
+  expect(JSON.stringify(drawn('Com cartões'))).not.toContain('"address"');
+  // Obsidian draws beside the card, and the board that is open in the tablet has it.
+  const scene = drawn('Com cartões');
+  writeFileSync(inVault('Com cartões'), JSON.stringify({ ...scene, elements: [...scene.elements, el('obsidian', { x: 900 })] }));
+  await sync();
+  await b.run('void dispatchEvent(new Event("online"))');
+  await until('it to come', async () => (await boards()).some((one) => seen(one).some((e) => e.id === 'obsidian')));
+  await put(8); // over what came
+  await exchange();
+  await sync();
+  expect(links().filter((l) => l?.includes('#/leitor')).length).toBe(2);
+  expect(drawn('Com cartões').elements.some((e) => e.id === 'obsidian' && !e.isDeleted)).toBe(true);
   fine();
 }, 240000);

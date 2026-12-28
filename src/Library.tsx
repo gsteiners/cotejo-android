@@ -8,7 +8,7 @@ import { IconButton, Picture } from './icons';
 import { Connection } from './Connection';
 import { Downloads, InKoofr, Wanted, useKoofr } from './Downloads';
 import { Asked } from './Correct';
-import { Koofr, packageOf, sendSoon, there, watchRequests } from './koofr';
+import { Koofr, packageOf, sendSoon, there, watchBoards, watchRequests } from './koofr';
 import { many, mb, number, tr, trn, when } from './lang';
 import { Field } from './Lists';
 import { isNoteStuck } from './notes';
@@ -238,7 +238,7 @@ function Sought({ link, koofr: { who, there, found, asking }, busy, onDownload, 
   );
 }
 
-export function Library({ problem, update, wanted, onGiveUp, onOpen }: { problem: string; update: (() => void) | null; /** What a link asks for, in a book that is not here. */ wanted: MarkLink | null; onGiveUp: () => void; onOpen: (book: Shelved, to?: MarkLink) => void }) {
+export function Library({ problem, update, wanted, onGiveUp, onOpen, onBoards }: { /** Shows the boards there are. */ onBoards: () => void; problem: string; update: (() => void) | null; /** What a link asks for, in a book that is not here. */ wanted: MarkLink | null; onGiveUp: () => void; onOpen: (book: Shelved, to?: MarkLink) => void }) {
   const [shelf, setShelf] = useState<Shelf | null>(null);
   const [busy, setBusy] = useState('');
   const [said_, setSaid] = useState<string[]>(problem ? [problem] : []);
@@ -252,6 +252,7 @@ export function Library({ problem, update, wanted, onGiveUp, onOpen }: { problem
   const { turn } = useSync();
   useEffect(() => { refresh(); }, [turn]);
   useEffect(() => watchRequests(() => { refresh(); }), []);
+  useEffect(() => watchBoards(() => { refresh(); }), []);
   useEffect(() => {
     const offered = (e: Event) => { e.preventDefault(); setOffer(e as Offer); };
     addEventListener('beforeinstallprompt', offered);
@@ -308,6 +309,7 @@ export function Library({ problem, update, wanted, onGiveUp, onOpen }: { problem
         <span className="flex-1 min-w-0 pl-2"><Connection /></span>
         <div className="flex flex-wrap gap-2">
           {offer && <button className="btn" onClick={() => { offer.prompt(); setOffer(null); }}>{tr`Instalar##aplicativo`}</button>}
+          <button className="btn inline-flex items-center gap-1.5" aria-haspopup="dialog" onClick={onBoards}><Picture name="board" />{tr`Quadros`}</button>
           <button className="btn" aria-label={tr`Configurações`} title={tr`Configurações`} aria-haspopup="dialog" onClick={() => setSettings(true)}><Picture name="settings" /></button>
           <label className={`btn btn-primary cursor-pointer ${busy ? 'opacity-50 pointer-events-none' : ''}`}>{tr`Adicionar livros`}
             <input type="file" multiple className="sr-only" disabled={!!busy} onChange={(e) => { choose([...e.target.files!]); e.target.value = ''; }} />

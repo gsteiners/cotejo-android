@@ -131,7 +131,7 @@ const OF_LIST = '!grow-0 !basis-auto !min-w-14 !h-12 text-muted';
 const SEVERAL = '//'; // in the list to choose from: no code has this key
 export const KINDS: Record<string, string> = { underline: tr`sublinhado`, note: tr`nota na página`, text: tr`texto na página`, image: tr`recorte`, ink: tr`desenho` };
 
-export function MarkList({ views, book, file, crops, codes, coding, kept, onChoose, onCode, onCopy, onCards, onReview, onEssential, onKeep, onDelete }: { views: Views; /** Copies these as cards for Excalidraw. */ onCards: (marks: Listed[]) => void; /** Goes over these, one after the other. */ onReview: (keys: string[]) => void; onEssential: (keys: string[], on: boolean) => void; /** The old ones stay as they are. */ onKeep: (keys: string[]) => void; onDelete: (keys: string[]) => void; book: Book; /** An EPUB has the pictures. */ file: Blob; /** None in an EPUB. */ crops: Crops | null; codes: Code[]; /** To put codes on those that are chosen. */ coding: Coding; kept: RefObject<Kept>; onChoose: (key: string, page: number, offset: number | null, box?: Crop['box']) => void; /** Opens a code, to be changed; undefined when they cannot be. */ onCode?: (key: string) => void; onCopy: (text: string) => void }) {
+export function MarkList({ views, book, file, crops, codes, coding, kept, onChoose, onCode, onCopy, onCards, onBoard, onReview, onEssential, onKeep, onDelete }: { views: Views; /** Puts these on the board that is open. */ onBoard?: (marks: Listed[]) => void; /** Copies these as cards for Excalidraw. */ onCards: (marks: Listed[]) => void; /** Goes over these, one after the other. */ onReview: (keys: string[]) => void; onEssential: (keys: string[], on: boolean) => void; /** The old ones stay as they are. */ onKeep: (keys: string[]) => void; onDelete: (keys: string[]) => void; book: Book; /** An EPUB has the pictures. */ file: Blob; /** None in an EPUB. */ crops: Crops | null; codes: Code[]; /** To put codes on those that are chosen. */ coding: Coding; kept: RefObject<Kept>; onChoose: (key: string, page: number, offset: number | null, box?: Crop['box']) => void; /** Opens a code, to be changed; undefined when they cannot be. */ onCode?: (key: string) => void; onCopy: (text: string) => void }) {
   const [asked, ask] = useAsked(kept, 'marks');
   const all = useMemo(() => marksOf(book.contents, book.review), [book.contents, book.review]);
   const colors = useMemo(() => { const own = new Set(all.map((l) => l.mark.color)); return [...COLORS.filter(([c]) => own.delete(c)), ...[...own].map((c): [string, string] => [c, tr`cor ${c}`])]; }, [all]);
@@ -232,6 +232,7 @@ export function MarkList({ views, book, file, crops, codes, coding, kept, onChoo
         <div className="flex-1"><Count>{found.length === all.length ? many(all.length, tr`destaque`, tr`destaques`) : tr`${n(found.length)} de ${n(all.length)} destaques`}</Count></div>
         {!picking && found.some((l) => !l.mark.embedded) && <Act picture="select" name={tr`Selecionar`} label={tr`Selecionar destaques`} className={OF_LIST} onClick={() => pick([])} />}
         {!picking && found.length > 0 && <Act picture="copy" name={tr`Copiar`} label={tr`Copiar estes destaques`} className={OF_LIST} onClick={() => onCopy(asText(book, found))} />}
+        {!picking && found.length > 0 && onBoard && <Act picture="board" name={tr`Quadro`} label={tr`Pôr estes destaques no quadro`} className={OF_LIST} onClick={() => onBoard(found)} />}
         {!picking && found.length > 0 && <Act picture="card" name={tr`Cartões`} label={tr`Copiar estes destaques como cartões`} className={OF_LIST} onClick={() => onCards(found)} />}
       </div>
       {picking && (
@@ -245,6 +246,7 @@ export function MarkList({ views, book, file, crops, codes, coding, kept, onChoo
             <Act picture="code" name={tr`Códigos…`} on={picked.length > 0} disabled={!picked.length} onClick={() => setCoded({ keys: picked, changed: false })} />
             <Act picture="star" name={tr`Essencial`} full={starred} pressed={starred} disabled={!picked.length} onClick={() => act((keys) => onEssential(keys, !starred))} />
             {todo.length > 0 && <Act picture="keep" name={`${tr`Manter`}${stay.length > 0 && stay.length < picked.length ? ` · ${n(stay.length)}` : ''}`} label={tr`Manter assim`} disabled={!stay.length} onClick={() => act(onKeep, stay)} />}
+            {onBoard && <Act picture="board" name={tr`Quadro`} label={tr`Pôr no quadro`} disabled={!picked.length} onClick={() => act((keys) => onBoard(all.filter((l) => keys.includes(l.mark.key))))} />}
             <Act picture="trash" name={tr`Excluir`} danger disabled={!picked.length} onClick={removeAll} />
           </div>
         </div>

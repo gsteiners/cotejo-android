@@ -105,23 +105,26 @@ export function Scroller({ view, onView, width, tops, total, zoom, target, topOf
   now.current = { hold, zoom, onZoom, carried, onPlace, view };
   useEffect(() => { // not through React, whose listeners cannot stop the browser from scrolling
     const el = box.current!;
-    const between = (e: TouchEvent) => {
-      const [a, b] = [e.touches[0], e.touches[1]];
+    /** Those that are here, and not on the board or on the second view. */
+    const own = (e: TouchEvent) => [...e.touches].filter((t) => el.contains(t.target as Node));
+    const between = ([a, b]: Touch[]) => {
       const rect = el.getBoundingClientRect();
       return { distance: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), x: (a.clientX + b.clientX) / 2 - rect.left, y: (a.clientY + b.clientY) / 2 - rect.top };
     };
     const start = (e: TouchEvent) => {
-      if (e.touches.length !== 2 || gesture.current?.on || gesture.current?.pen) return; // a hand that rests while the other selects
+      const fingers = own(e);
+      if (fingers.length !== 2 || gesture.current?.on || gesture.current?.pen) return; // a hand that rests while the other selects
       e.preventDefault();
-      const { distance, x, y } = between(e);
+      const { distance, x, y } = between(fingers);
       now.current.hold(x, y);
       pinch.current = { distance, ratio: 1, x, y };
       inner.current!.style.transformOrigin = `${el.scrollLeft + x}px ${el.scrollTop + y}px`;
     };
     const move = (e: TouchEvent) => {
-      if (!pinch.current || e.touches.length !== 2) return;
+      const fingers = pinch.current ? own(e) : [];
+      if (!pinch.current || fingers.length !== 2) return;
       e.preventDefault();
-      const { distance, x, y } = between(e);
+      const { distance, x, y } = between(fingers);
       const wanted = now.current.zoom * (distance / pinch.current.distance);
       pinch.current.ratio = Math.min(4, Math.max(0.5, wanted)) / now.current.zoom;
       inner.current!.style.transform = `scale(${pinch.current.ratio})`;

@@ -1,5 +1,5 @@
 // What the tablet keeps. The names are of this program alone: other apps at the same address share the storage of the browser.
-import type { Pictures, Scene } from './board/Canvas';
+import type { Seen } from './board/Canvas';
 import { Clock, Lean, Picture, Scene as Drawing, Version, drawn, heard, join, lean, merge as mergeDrawings, packed, pruned, same, saidOf, unpacked } from './boards';
 import type { Codebook } from './codes';
 import { FigureMark, Framed, PackedFigures, framing, joinedFigures } from './figures';
@@ -491,6 +491,7 @@ export interface Board { key: string; versions: Version[]; told: Record<string, 
 export interface KeptPicture extends Picture { name: string }
 
 export const allBoards = () => read<Board[]>('boards', (s) => s.getAll());
+export const boardOf = (key: string) => read<Board | undefined>('boards', (s) => s.get(key));
 /** Whether what is newest in a board is in no file of Koofr, and so may exist only here. */
 export const isOnlyHere = (b: Board) => !Object.values(b.told).some((t) => t.said === saidOf(b.versions[0]));
 export const pictureOf = (name: string) => read<KeptPicture | undefined>('pictures', (s) => s.get(name));
@@ -518,14 +519,18 @@ const newest = (key: string, head: Version, known: Version[], told: Board['told'
  */
 export async function keepDrawing(key: string | null, over: Version | undefined, name: string, scene: Drawing, gone = false): Promise<Board> {
   const told = await lean(scene, over?.scene);
+  return keepLean(key, over, name, told.scene, told.pictures, gone);
+}
+/** The same with a drawing that is already as it is told, and only its new pictures. */
+export async function keepLean(key: string | null, over: Version | undefined, name: string, scene: Lean, pictures: Map<string, Picture> = new Map(), gone = false): Promise<Board> {
   const { id } = await deviceHere();
   key ??= [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
   return (await changeBoard(key, (old) => {
     const head = old?.versions[0];
     const late = head && over && saidOf(head) !== saidOf(over);
-    const now = drawn(head, id, new Date().toISOString().replace(/\.\d+/, ''), late && name === over.name ? head.name : name, late ? mergeDrawings(over.scene, told.scene, head.scene).scene as Lean : told.scene, gone);
+    const now = drawn(head, id, new Date().toISOString().replace(/\.\d+/, ''), late && name === over.name ? head.name : name, late ? mergeDrawings(over.scene, scene, head.scene).scene as Lean : scene, gone);
     return head && same(head, now) ? undefined : newest(key!, now, [...old?.versions ?? [], now], old?.told ?? {});
-  }, [...told.pictures].map(([name, p]) => ({ name, ...p }))))!;
+  }, [...pictures].map(([name, p]) => ({ name, ...p }))))!;
 }
 /** Takes what the files of the others say, all of those there are of a board. Gives whether the drawing changed. */
 export async function takeBoard(key: string, sides: Record<string, { as: string; versions: Version[] }>, still: (who: string) => boolean): Promise<boolean> {
@@ -545,18 +550,10 @@ export async function takeBoard(key: string, sides: Record<string, { as: string;
 export const boardArrived = (key: string, who: string, as: string, sent: Version) => changeBoard(key, (old) => old && { ...old, told: { ...old.told, [who]: { as, clock: sent.clock, said: saidOf(sent) } } });
 
 /** `reading` is the book that is open, `tries` how many times it began to be opened by itself and did not get there, `copied` when the last safety copy was made, `recent` the keys of the last codes used, `told` the last list of books that went to Koofr, `asked` the last requests, `device` which one of the user's devices this is, `theme` the paper that books are read on, `order` that of the books in the library, `edits` what was done to the codes and Zotero does not have, `awake` whether the screen stays on while a book is open, `share` how much of the screen the second view has, `hideEmpty` whether the tree of the codes shows only those the book has, and `remarks` whether the margin says where there are comments, which it does until the user says no. */
-interface Settings { reading: string; tries: number; copied: string; account: Account; codebook: Codebook; edits: Edit[]; hideEmpty: boolean; remarks: boolean; recent: string[]; koofr: Koofr; told: string; asked: string; device: Device; theme: Theme; awake: boolean; share: number; order: Order; translateInto: Language; /** The board of the prototype, and its pictures, which are large and seldom change. */ board: Scene; pictures: Pictures }
+interface Settings { reading: string; tries: number; copied: string; account: Account; codebook: Codebook; edits: Edit[]; hideEmpty: boolean; remarks: boolean; recent: string[]; koofr: Koofr; told: string; asked: string; device: Device; theme: Theme; awake: boolean; share: number; order: Order; translateInto: Language; /** The board that is open, to be opened again if Android closes the page, and how many times it began to be and did not get there. */ boardOpen: BoardOpen; boardTries: number; /** Where each board is looked at, by its key. */ seen: Record<string, Seen> }
+export interface BoardOpen { key: string; /** It has all of the screen. */ full: boolean }
 export const setting = <K extends keyof Settings>(name: K) => read<Settings[K] | undefined>('settings', (s) => s.get(name));
 export const setSetting = <K extends keyof Settings>(name: K, value: Settings[K] | undefined) => write('settings', (s) => { if (value === undefined) s.delete(name); else s.put(value, name); });
-
-/** The board of the prototype, which stays in this device: it is none of those of `boards`, and goes neither to Koofr nor to the safety copy. */
-export async function boardKept(): Promise<{ scene: Scene | null; pictures: Pictures }> {
-  const from = (await database()).transaction('settings').objectStore('settings');
-  const [scene, pictures] = await Promise.all([got<Scene | undefined>(from.get('board')), got<Pictures | undefined>(from.get('pictures'))]);
-  return { scene: scene ?? null, pictures: pictures ?? {} };
-}
-/** Both, or neither; null is that the pictures are the same. */
-export const keepBoard = (scene: Scene, pictures: Pictures | null) => write('settings', (s) => { s.put(scene, 'board'); if (pictures) s.put(pictures, 'pictures'); });
 
 /** `moved` is that, before each device had files of its own in Koofr, this one wrote those that were for all. */
 export interface Device { id: string; moved: boolean }

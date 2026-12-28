@@ -7,6 +7,7 @@ A reader of PDF and EPUB for Android tablets and phones, companion of [Cotejo](h
 - **Citations:** marked in the text, each beside its note. You confirm or correct one, change its passage, say that it is not a citation or make a new one, and Cotejo receives that. With Koofr, your other devices show it too.
 - **Highlights:** with a finger or a pen, with colours and comments. They go to your Zotero account and come from it, in Zotero's own format.
 - **Codes:** the themes you give to the highlights, in a tree, with colours and memos. They are the same as in Cotejo and in the Zotero plugin [QDA Codes](https://github.com/gsteiners/zotero-qda-codes).
+- **Boards:** a drawing beside the book, with your highlights as cards. Tie them with arrows, write between them, and tap a card to go back to its passage, also in another book. A board is kept on the device as you draw and, through Koofr, it goes to your other devices, to Cotejo and to Obsidian. It is drawn with [Excalidraw](https://excalidraw.com/).
 - **Cards for Excalidraw:** copy a highlight, or those of a list, and paste them in a drawing, as one of Obsidian. Each card has links that open the highlight here, in Cotejo and in Zotero.
 - **Search:** in the whole text of the book, and in the lists of its highlights and citations, with filters.
 - **Translation:** of a chosen passage, done on the device, between Portuguese, English, Spanish, French, German and Italian.
@@ -73,10 +74,22 @@ To send highlights to Zotero and bring those made there, make a key at [zotero.o
 - If the same highlight changed on both sides, the reader asks which one to keep, in the library and in the panel *Zotero* of the book.
 - **Renaming, joining or deleting a code changes the whole library**, also in books that are not on the device. Joining and deleting cannot be undone after they reach Zotero.
 
+## Boards
+
+Tap *Boards*, in the library or in a book (on a phone, in *Aa*), to make one or open it. It opens beside the book, and the button in its bar gives it the whole screen. It stays when you change books, and needs none.
+
+- **To put something there,** choose a passage and tap *Board*, or use the same button in the panel of a highlight or in the list. A passage that was only chosen is highlighted too. The panel then says *On the board*, which leads to the card.
+- **To write in a card,** tap it twice. One tap goes to the passage.
+- **There are two undos:** the one marked *Book*, at the top, is of the highlights and of what you put on the board. The one inside the board is of what you drew there.
+- **There is no save button.** With Koofr connected, the board goes there by itself. In Cotejo, *Synchronise* takes it to your Obsidian vault and brings back what changed there.
+- **To delete a board** takes it from your other devices too, but not its file from the vault.
+
+A board with something that this version of Excalidraw does not know can only be seen, so that nothing of it is lost.
+
 ## Your data
 
 - **There is no server of this project.** The page is only the program. Your books, highlights and notes stay on the device, and the reader sends nothing to its author.
-- **It talks to two services, and only if you connect them.** Zotero gets your highlights and codes. Koofr has the books and packages that the computer sent, and gets from the device the list of books it has and what you said of the citations, of the figures and of old highlights, which your other devices read there. The boards made in Cotejo also go through it, each device with a file of its own.
+- **It talks to two services, and only if you connect them.** Zotero gets your highlights and codes. Koofr has the books and packages that the computer sent, and gets from the device the list of books it has and what you said of the citations, of the figures and of old highlights, which your other devices read there. The boards also go through it, with the passages and pictures of their cards, each device with a file of its own.
 - **The Zotero key and the Koofr password** are kept on the device. To take one back, delete it in your account of that service.
 - **Translation** downloads the translator and the languages the first time, after asking: 5 MB, and some 24 MB for each direction, or two directions between languages that are not English. After that it works without internet, and the passage does not leave the device. *Open in another app* is the exception: it gives the passage to the app you choose. The languages can be deleted in *Settings*.
 - **Safety copy:** what has not gone to Zotero or Cotejo yet exists only on the device. *Make a copy*, in the library, keeps it in a file, without the books.

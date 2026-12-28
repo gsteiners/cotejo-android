@@ -112,7 +112,7 @@ export function Selection({ box, gesture, geometry, color, selected, children, o
   onNote: (range: Range) => void;
   /** Copies it as a card for Excalidraw. */
   onCard: (range: Range) => void;
-  /** Puts it on the board that is open, and then nobody needs to copy it. */
+  /** Puts it on the board that is open. Then it has the place of the card, which can still be copied from the panel of the highlight. */
   onBoard?: (range: Range) => void;
   /** What takes the place of the bar when the passage is to be translated. */
   translation: (range: Range, onClose: () => void) => ReactNode;

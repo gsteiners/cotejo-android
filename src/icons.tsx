@@ -19,6 +19,7 @@ export const PICTURES = {
   panel: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M14.5 4v16" /></>,
   card: <><rect x="8" y="8" width="13" height="13" rx="1.5" /><path d="M16 4.5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h.5" /></>,
   board: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M7 8.5h5v3.5H7zM13 14h4v2.5h-4zM12 10h3v4" /></>,
+  whole: <path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5" />,
   close: <path d="M6 6l12 12M18 6L6 18" />,
   beside: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M12 4v16" /></>,
   crop: <path d="M6.5 2v15.5H22M2 6.5h15.5V22" />,
@@ -81,12 +82,12 @@ const LEGEND: [string, [PictureName, string][]][] = [
   ]],
   [tr`Num trecho ou destaque`, [
     ['underline', tr`Sublinhar`], ['marker', tr`Destacar, em vez de sublinhar`], ['star', tr`Essencial: os destaques que mais importam`], ['code', tr`Códigos: os temas de um destaque`], ['comment', tr`Comentar`], ['cite', tr`Criar uma citação que o Cotejo não achou`],
-    ['note', tr`Levar para a nota de leitura`], ['copy', tr`Copiar o texto`], ['card', tr`Copiar como cartão, para colar no Excalidraw`], ['board', tr`Pôr no quadro, quando ele está aberto`], ['translate', tr`Traduzir`], ['figure', tr`Dizer onde está a figura da legenda`],
+    ['note', tr`Levar para a nota de leitura`], ['copy', tr`Copiar o texto`], ['card', tr`Copiar como cartão, para colar no Excalidraw`], ['board', tr`Quadros, e pôr no que está aberto`], ['translate', tr`Traduzir`], ['figure', tr`Dizer onde está a figura da legenda`],
     ['keep', tr`Manter como está, ao rever`], ['skip', tr`Pular, e rever depois`], ['trash', tr`Excluir`],
   ]],
   [tr`Nas listas e nas vistas`, [
     ['filter', tr`Filtrar os destaques`], ['select', tr`Selecionar vários`], ['expand', tr`Expandir todos os códigos`], ['collapse', tr`Recolher todos os códigos`], ['beside', tr`Dividir a tela em duas vistas`], ['show', tr`Ver no texto`],
-    ['quotes', tr`Citações da nota`], ['pencil', tr`Editar`], ['bar', tr`Ocultar a barra`], ['again', tr`Procurar de novo`],
+    ['quotes', tr`Citações da nota`], ['pencil', tr`Editar`], ['whole', tr`Quadro em tela cheia`], ['bar', tr`Ocultar a barra`], ['again', tr`Procurar de novo`],
   ]],
 ];
 export const Legend = () => LEGEND.map(([where, pictures]) => (

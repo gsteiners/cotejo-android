@@ -1,6 +1,6 @@
-// A board as full as a large one gets, to see how the device copes with it: invented cards, about the theatre, and invented pictures. Only of the prototype.
-import { Drawn, Picture, draw, jpegOf } from '../cards';
-import { COLORS } from '../marks';
+// A board as full as a large one gets, to see how the device copes with it: invented cards, about the theatre, and invented pictures.
+import { Drawn, Picture, draw, jpegOf } from '../src/cards';
+import { COLORS } from '../src/marks';
 
 const [CARDS, PICTURES, COLUMNS] = [100, 20, 7];
 const WHO = ['O empresário', 'A primeira atriz', 'O ponto', 'O cenógrafo', 'A companhia', 'O crítico do jornal', 'O maestro', 'A bilheteria'];
