@@ -288,6 +288,73 @@ test('on a phone a board alone has all of the screen, and lying down it goes bes
   } finally { await screen(1204, 612); }
 });
 
+const LYING = [640, 340] as const, STANDING = [360, 640] as const;
+const screen = async ([width, height]: readonly [number, number], scale = 3) => { await b.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: true }); await wait(500); };
+/** Counts from now on the times that the board had all of the screen, even for a moment. */
+const watchGrowing = () => b.run(`void (window.grew = 0, new MutationObserver(() => { if (document.querySelector('[data-full]')) grew++; }).observe(document.body, { subtree: true, childList: true }))`);
+
+test('on a phone the board stays where it is while a card opens another book beside it', async () => {
+  await toLibrary();
+  await another();
+  await press('An Invented Book');
+  await settled();
+  await openBoard('No celular');
+  await put();
+  await toLibrary();
+  await press('Um palco');
+  await settled();
+  try {
+    for (const size of [LYING, STANDING]) {
+      await screen(size);
+      await settled();
+      await watchGrowing();
+      await b.tap(await boxOf(0));
+      await until('the book of the card', async () => (await title()).includes('An Invented Book') || await b.run('document.querySelector("[data-scroll]") && !document.querySelector("header p")?.innerText.includes("Um palco")'));
+      await settled();
+      expect(await b.run('window.grew')).toBe(0);
+      expect(await shown()).toBe(true);
+      await screen([1204, 612], 2.125);
+      await toLibrary();
+      await press('Um palco');
+      await settled();
+    }
+    fine();
+  } finally { await screen([1204, 612], 2.125); }
+});
+
+test('on a phone the library is beside the board, as the book was, and another book is chosen there', async () => {
+  await toLibrary();
+  await another();
+  try {
+    for (const size of [LYING, STANDING]) {
+      await screen(size);
+      await press('An Invented Book');
+      await settled();
+      if (!await shown()) {
+        await press('Aparência');
+        await openBoard('No celular');
+        await press('Mostrar o livro ao lado');
+        await settled();
+      }
+      await watchGrowing();
+      await toLibrary();
+      await b.shot(`phone-library-${size[0]}`);
+      expect(await shown()).toBe(true);
+      await press('Um palco');
+      await settled();
+      expect(await shown()).toBe(true);
+      expect(await b.run('window.grew')).toBe(0);
+      await toLibrary();
+      // And over all of the screen, when it is asked for.
+      await press('Quadro em tela cheia');
+      await until('all of the screen', full);
+      await press('Mostrar a biblioteca ao lado');
+      expect(await full()).toBe(false);
+    }
+    fine();
+  } finally { await screen([1204, 612], 2.125); }
+});
+
 test('ten passages of two books, tied and read again without internet, and then they go to Koofr by themselves', async () => {
   await start();
   await toLibrary();

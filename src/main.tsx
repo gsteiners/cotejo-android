@@ -168,8 +168,8 @@ function App() {
     setTrouble(null);
     setSetting('boardOpen', to ?? undefined).catch(() => {});
   };
-  /** Without a book there is nothing to be beside it on a phone. */
-  const full = !!board && (board.full || (!!phone && !opened));
+  /** Only what was asked for, also on a phone: from one book to another there is none for a moment, and the library is where the next one is chosen. */
+  const full = !!board?.full;
   /** To what a card of the board is of, which then has to be seen. */
   const lead = async (to: MarkLink, said: string) => {
     setTrouble(null);
@@ -180,7 +180,7 @@ function App() {
     setTrouble({
       said: said ? tr`O livro deste cartão não está neste aparelho: ${said}` : tr`O livro deste cartão não está neste aparelho.`,
       // The library says whether Koofr has it, and brings it. Then it opens at the highlight, with the board where it is.
-      act: { name: tr`Procurar o livro`, onClick: () => { close(); setSetting('reading', '').catch(() => {}); if (phone) turnTo(null); else beside(); setTrouble(null); setWanted(to); } },
+      act: { name: tr`Procurar o livro`, onClick: () => { close(); setSetting('reading', '').catch(() => {}); beside(); setTrouble(null); setWanted(to); } },
     });
   };
   /** A link in the drawing, which somebody wrote or brought with a card. */
@@ -236,7 +236,7 @@ function App() {
       <div className="contents" inert={full}>{rest}</div>
       {full && <div className="fixed inset-0 z-40 bg-card" data-full><Place host={host} alone onPlaced={() => drawing.current?.moved()} /></div>}
       {board && createPortal(
-        <Board key={board.key} board={board.key} drawing={drawing} full={full} whole={opened ? tr`Mostrar o livro ao lado` : tr`Mostrar a biblioteca ao lado`} onFull={phone && !opened ? undefined : () => turnTo({ ...board, full: !full })}
+        <Board key={board.key} board={board.key} drawing={drawing} full={full} whole={opened ? tr`Mostrar o livro ao lado` : tr`Mostrar a biblioteca ao lado`} onFull={() => turnTo({ ...board, full: !full })}
           trouble={trouble} onTrouble={setTrouble} onBoards={() => setBoards(true)} onClose={() => turnTo(null)} onAddress={followBoard}
           // Over all of the screen a touch waits for the second of two, as going to the passage takes the board from there.
           isHere={(to) => !full && to.file === shown.current?.shelved.attachment} onUnmark={() => unled.current()} onMark={(to, said_) => { lead(to, said_).catch((e) => setTrouble({ said: said(e) })); }} />, host)}

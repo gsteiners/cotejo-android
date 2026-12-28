@@ -26,8 +26,8 @@ export function Board({ board, drawing, full, whole, trouble, onTrouble, onFull,
   /** What is asked of the drawing, once it is open. */
   drawing: { current: Drawing | null };
   full: boolean;
-  /** Goes from all of the screen to beside what `whole` says, and back. Missing where there is no room for both. */
-  onFull?: () => void;
+  /** Goes from all of the screen to beside what `whole` says, and back. */
+  onFull: () => void;
   whole: string;
   trouble: Trouble | null;
   onTrouble: (trouble: Trouble | null) => void;
@@ -96,7 +96,7 @@ export function Board({ board, drawing, full, whole, trouble, onTrouble, onFull,
     <section aria-label={tr`Quadro`} className="absolute inset-x-0 top-(--above,0px) bottom-(--under,0px) flex flex-col bg-card text-base">
       <div className="flex items-center gap-1 p-1 border-b border-line shrink-0 [&_.btn]:min-h-10 [&_.btn]:!px-2.5 [&_.btn]:!text-sm">
         <button className="btn !bg-transparent !border-0 flex-1 min-w-0 flex items-center gap-2 text-left" aria-label={tr`Quadros: ${name}`} aria-haspopup="dialog" onClick={onBoards}><Picture name="board" /><span className="truncate" data-board-name>{name}</span></button>
-        {onFull && <IconButton picture={full ? 'beside' : 'whole'} name={full ? whole : tr`Quadro em tela cheia`} onClick={onFull} />}
+        <IconButton picture={full ? 'beside' : 'whole'} name={full ? whole : tr`Quadro em tela cheia`} onClick={onFull} />
         <IconButton picture="close" name={tr`Fechar o quadro`} onClick={onClose} />
       </div>
       {unkept && <p className="error !my-0 !rounded-none" role="alert">{unkept}</p>}
