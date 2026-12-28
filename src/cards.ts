@@ -30,7 +30,8 @@ export interface Picture { id: string; dataURL: string; width: number; height: n
 export const MOST = 60;
 /** Letters that are copied with a picture. Android refuses what is close to 1 MB, also counting what other programs are passing at that moment. */
 export const LONGEST_COPY = 500_000;
-/** The pictures that are tried, in pixels across, until one fits. In Cotejo they have 820. */
+/** What a picture has in Cotejo, in pixels across, and those that are tried here until one fits in a copy. */
+const PIXELS = 820;
 const WIDTHS = [600, 450, 300];
 const PATIENCE = 15_000; // ms for the page of a crop to be drawn
 
@@ -91,7 +92,7 @@ const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (n) =
 const seed = () => crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
 
 type Element = Record<string, unknown> & { height: number };
-interface Drawn { elements: Element[]; files: Record<string, { mimeType: 'image/jpeg'; id: string; dataURL: string; created: number }> }
+export interface Drawn { elements: Element[]; files: Record<string, { mimeType: 'image/jpeg'; id: string; dataURL: string; created: number }> }
 const element = (type: string, more: Record<string, unknown> & { height: number }): Element => ({
   id: newId(), type, angle: 0, strokeColor: '#1e1e1e', backgroundColor: 'transparent', fillStyle: 'solid', strokeWidth: 1, strokeStyle: 'solid', roughness: 0, opacity: 100,
   groupIds: [], frameId: null, roundness: null, seed: seed(), version: 1, versionNonce: seed(), isDeleted: false, boundElements: null, updated: Date.now(), link: null, locked: false, ...more,
@@ -165,15 +166,15 @@ export const asCopied = (drawn: Drawn) => JSON.stringify({ type: 'excalidraw/cli
 // --------------------------------------------------------------------------- the picture of a crop
 
 /** As the page is drawn, or null if it cannot be. A rough one may come first, and is better than none if the other does not come. */
-const drawnOf = (crops: Crops, crop: Crop) => new Promise<Blob | null>((done) => {
+const drawnOf = (crops: Crops, crop: Crop, wide = WIDTHS[0]) => new Promise<Blob | null>((done) => {
   let [best, over, leave] = [null as Blob | null, false, () => {}];
   const end = () => { if (over) return; over = true; clearTimeout(timer); leave(); done(best); };
   const timer = setTimeout(end, PATIENCE);
-  const stop = crops.ask(crop, WIDTHS[0], (blob, last) => { best = blob; if (last) end(); }, end);
+  const stop = crops.ask(crop, wide, (blob, last) => { best = blob; if (last) end(); }, end);
   if (over) stop(); else leave = stop;
 });
 
-async function jpegOf(from: ImageBitmap, wide: number): Promise<Picture | null> {
+export async function jpegOf(from: ImageBitmap | HTMLCanvasElement, wide: number): Promise<Picture | null> {
   const canvas = document.createElement('canvas');
   const width = canvas.width = Math.min(wide, from.width);
   const height = canvas.height = Math.max(1, Math.round((width * from.height) / from.width));
@@ -186,6 +187,14 @@ async function jpegOf(from: ImageBitmap, wide: number): Promise<Picture | null> 
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-1', await blob.arrayBuffer()));
   const dataURL = await new Promise<string>((made, failed) => { const reader = new FileReader(); reader.onload = () => made(reader.result as string); reader.onerror = () => failed(reader.error); reader.readAsDataURL(blob); });
   return { id: Array.from(digest, (n) => n.toString(16).padStart(2, '0')).join(''), dataURL, width, height };
+}
+
+/** The picture of a crop for a card that goes to the board of here, where there is no clipboard to be too large for: with the points it has in Cotejo. */
+export async function pictureOf(crops: Crops, crop: Crop): Promise<Picture | undefined> {
+  try {
+    const blob = await drawnOf(crops, crop, PIXELS);
+    return (blob && await jpegOf(await createImageBitmap(blob), PIXELS)) ?? undefined;
+  } catch { return undefined; /* the card goes without it */ }
 }
 
 /** The card of a crop with its picture, to be copied: as large as fits. Null is that there is none that does. */

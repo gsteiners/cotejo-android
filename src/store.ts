@@ -1,4 +1,5 @@
 // What the tablet keeps. The names are of this program alone: other apps at the same address share the storage of the browser.
+import type { Pictures, Scene } from './board/Canvas';
 import type { Codebook } from './codes';
 import { FigureMark, Framed, PackedFigures, framing, joinedFigures } from './figures';
 import { Edit, Move, NewEdit, hasUnder, movedChange, movedState, movesOf } from './edits';
@@ -473,9 +474,18 @@ export const noteRefused = (sent: Written, problem: string) => withNotes(sent.bo
 });
 
 /** `reading` is the book that is open, `tries` how many times it began to be opened by itself and did not get there, `copied` when the last safety copy was made, `recent` the keys of the last codes used, `told` the last list of books that went to Koofr, `asked` the last requests, `device` which one of the user's devices this is, `theme` the paper that books are read on, `order` that of the books in the library, `edits` what was done to the codes and Zotero does not have, `awake` whether the screen stays on while a book is open, `share` how much of the screen the second view has, `hideEmpty` whether the tree of the codes shows only those the book has, and `remarks` whether the margin says where there are comments, which it does until the user says no. */
-interface Settings { reading: string; tries: number; copied: string; account: Account; codebook: Codebook; edits: Edit[]; hideEmpty: boolean; remarks: boolean; recent: string[]; koofr: Koofr; told: string; asked: string; device: Device; theme: Theme; awake: boolean; share: number; order: Order; translateInto: Language }
+interface Settings { reading: string; tries: number; copied: string; account: Account; codebook: Codebook; edits: Edit[]; hideEmpty: boolean; remarks: boolean; recent: string[]; koofr: Koofr; told: string; asked: string; device: Device; theme: Theme; awake: boolean; share: number; order: Order; translateInto: Language; /** The board of the prototype, and its pictures, which are large and seldom change. */ board: Scene; pictures: Pictures }
 export const setting = <K extends keyof Settings>(name: K) => read<Settings[K] | undefined>('settings', (s) => s.get(name));
 export const setSetting = <K extends keyof Settings>(name: K, value: Settings[K] | undefined) => write('settings', (s) => { if (value === undefined) s.delete(name); else s.put(value, name); });
+
+/** The only board there is, which stays in this device: it goes neither to Koofr nor to the safety copy. */
+export async function boardKept(): Promise<{ scene: Scene | null; pictures: Pictures }> {
+  const from = (await database()).transaction('settings').objectStore('settings');
+  const [scene, pictures] = await Promise.all([got<Scene | undefined>(from.get('board')), got<Pictures | undefined>(from.get('pictures'))]);
+  return { scene: scene ?? null, pictures: pictures ?? {} };
+}
+/** Both, or neither; null is that the pictures are the same. */
+export const keepBoard = (scene: Scene, pictures: Pictures | null) => write('settings', (s) => { s.put(scene, 'board'); if (pictures) s.put(pictures, 'pictures'); });
 
 /** `moved` is that, before each device had files of its own in Koofr, this one wrote those that were for all. */
 export interface Device { id: string; moved: boolean }

@@ -23,7 +23,7 @@ export function Box({ name, className, first, onClose, children }: { name: strin
 }
 
 /** What of the reading is seldom changed: the paper, the size, hiding the bar, and what the program measured. */
-export function View({ epub, theme, zoom, onTheme, onZoom, onFocus, onDivide, divided, onCrop, remarks, onRemarks, onIcons, onMeasures, onClose }: { epub: boolean; /** Missing where there is nothing to divide. */ onDivide?: () => void; divided: boolean; /** Missing where nothing can be cropped. */ onCrop?: () => void; /** Whether the signs of the comments are shown. */ remarks: boolean; /** Missing where there are no highlights. */ onRemarks?: (on: boolean) => void; theme: Theme; zoom: number; onTheme: (theme: Theme) => void; onZoom: (zoom: number) => void; onFocus: () => void; /** What the pictures of the buttons are. */ onIcons: () => void; onMeasures: () => void; onClose: () => void }) {
+export function View({ epub, theme, zoom, onTheme, onZoom, onFocus, onDivide, divided, onBoard, onCrop, remarks, onRemarks, onIcons, onMeasures, onClose }: { epub: boolean; /** Missing where there is nothing to divide. */ onDivide?: () => void; divided: boolean; /** Opens the board, or closes it. Missing where there is none. */ onBoard?: () => void; /** Missing where nothing can be cropped. */ onCrop?: () => void; /** Whether the signs of the comments are shown. */ remarks: boolean; /** Missing where there are no highlights. */ onRemarks?: (on: boolean) => void; theme: Theme; zoom: number; onTheme: (theme: Theme) => void; onZoom: (zoom: number) => void; onFocus: () => void; /** What the pictures of the buttons are. */ onIcons: () => void; onMeasures: () => void; onClose: () => void }) {
   return (
     <Box name={tr`Aparência`} className="left-auto right-2 w-[340px] backdrop:bg-transparent" onClose={onClose}>
       <div role="group" aria-label={tr`Fundo da página`}>
@@ -49,6 +49,7 @@ export function View({ epub, theme, zoom, onTheme, onZoom, onFocus, onDivide, di
           {/* Its button is in the bar, but on a phone that stands there is no room for it. */}
           {onCrop && <Act picture="crop" name={tr`Recortar`} className="!hidden small:portrait:!flex" onClick={onCrop} />}
           {onDivide && <Act picture="beside" name={divided ? tr`Fechar a divisão` : tr`Dividir a tela`} onClick={onDivide} />}
+          {onBoard && <Act picture="board" name={tr`Quadro (teste)`} onClick={onBoard} />}
           <Act picture="bar" name={tr`Ocultar a barra`} onClick={onFocus} />
         </div>
         <p className="text-xs text-muted mt-2 text-right">{tr`Um toque fora do texto também a oculta e mostra.`}</p>

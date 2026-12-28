@@ -3,8 +3,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import ts from 'typescript';
 import { EN } from '../src/lang/en';
 
-/** What seems Portuguese and is not a text of the interface: the folder in Koofr, the words by which a language is known, the note of the codebook, and the name of one, which is the same in both. */
-const NOT_TEXT = [/^src\/lang\//, /koofr\.ts: \/Leitor do Stacks$/, /translate\.ts: (?:que|les|der|che) /, /edits\.ts: <p>This note /, /Settings\.tsx: Português \(Brasil\)$/];
+/** What seems Portuguese and is not a text of the interface: the folder in Koofr, the words by which a language is known, the note of the codebook, the name of one, which is the same in both, and the invented cards. */
+const NOT_TEXT = [/^src\/lang\//, /koofr\.ts: \/Leitor do Stacks$/, /translate\.ts: (?:que|les|der|che) /, /edits\.ts: <p>This note /, /Settings\.tsx: Português \(Brasil\)$/, /board\/invented\.ts: /];
 const PORTUGUESE = /[à-öø-úÀ-ÖØ-Ú]|\s(?:de|do|da|dos|das|em|no|na|com|sem|para|por|que|uma?|os|as|ao|não)(?:\s|$)|^(?:de|do|da|em|no|na|com|sem|para|por|que|uma?|os|as|ao)\s/i;
 
 const used = new Set<string>();

@@ -15,6 +15,7 @@
     "copies": "bun scripts/copies.ts"
   },
   "dependencies": {
+    "@excalidraw/excalidraw": "0.18.1",
     "fzstd": "0.1.1",
     "pdfjs-dist": "^6.5.438",
     "prosemirror-commands": "^1.7.3",

@@ -2,7 +2,14 @@
 const PREFIX = 'stacks-leitor-';
 const CACHE = `${PREFIX}__VERSION__`;
 const FILES = ['./', './manifest.webmanifest', './manifest.en.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable.png'];
-const fill = async () => (await caches.open(CACHE)).addAll(FILES.map((f) => new Request(f, { cache: 'reload' })));
+/** The board of Excalidraw (`board/load.ts` keeps it here the first time one is opened). Who never opened one never waits for it. */
+const BOARD = new Request('./quadro/__BOARD__', { cache: 'reload', integrity: 'sha256-__BOARD_HASH__' });
+const usesBoard = async () => {
+  for (const name of await caches.keys()) if (name.startsWith(PREFIX) && (await (await caches.open(name)).keys()).some((r) => r.url.includes('/quadro/'))) return true;
+  return false;
+};
+// A new version comes with its board, or a board would stop opening without internet.
+const fill = async () => (await caches.open(CACHE)).addAll([...FILES.map((f) => new Request(f, { cache: 'reload' })), ...(await usesBoard() ? [BOARD] : [])]);
 
 self.addEventListener('install', (e) => e.waitUntil(fill()));
 // A new version waits until the user asks for it: a page being read is not changed under them.

@@ -1,15 +1,75 @@
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { defineConfig, type Plugin } from 'vite'
+import { build, defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+
+/**
+ * What Excalidraw has and the board does not use stays out: the other languages, the diagrams of Mermaid, making letters smaller for an SVG, and the
+ * letters for Chinese and Japanese (13 MB), which are said to be of the device. The other letters go inside the script, as the page may only take
+ * them from there, and the CDN, which would be asked for them, is taken out. A new version that has not what is looked for here stops the build.
+ */
+const boardParts: Plugin = {
+  name: 'board-parts',
+  enforce: 'pre',
+  buildStart() { found.clear() },
+  resolveId(id, from) {
+    if (!from?.includes('@excalidraw')) return
+    const [, what] = /^\.\/(locales|subset)[/-]/.exec(id) ?? /^@excalidraw\/(mermaid)-to-excalidraw$/.exec(id) ?? []
+    if (!what || /\/(en|pt-BR|percentages)-\w+\.js$/.test(id)) return
+    found.add(what)
+    return '\0left-out'
+  },
+  load(id) { if (id === '\0left-out') return 'export default {}' },
+  transform(code, id) {
+    if (!id.includes('@excalidraw/excalidraw/dist/') || !id.endsWith('.js')) return
+    const ours = code.replace(/"\.\/(fonts\/(\w+)\/[^"]+\.woff2)"/g, (_, file, name) => {
+      found.add(name === 'Xiaolai' ? name : 'fonts')
+      return name === 'Xiaolai' ? '"local:"' : `"data:font/woff2;base64,${readFileSync(`node_modules/@excalidraw/excalidraw/dist/prod/${file}`, 'base64')}"`
+    }).replace(/\b[\w$]+\.push\(new URL\([\w$]+, ?[\w$]+\.ASSETS_FALLBACK_URL\)\)/g, () => { found.add('CDN'); return '0' })
+      // On a wide screen its panel of colours opens by itself over whatever is touched, and over what is being written: here it always waits for its button, as on a phone.
+      .replace(/\b([\w$]+)=730,(?=[\w$]+=1e3,[\w$]+=500,)/, (_, name) => { found.add('layout'); return `${name}=1e5,` })
+    return ours === code ? undefined : { code: ours, map: null }
+  },
+  buildEnd() {
+    const missing = ['locales', 'subset', 'mermaid', 'Xiaolai', 'fonts', 'CDN', 'layout'].filter((what) => !found.has(what))
+    if (missing.length) this.error(`Excalidraw changed: see boardParts for ${missing.join(', ')}`)
+  },
+}
+const found = new Set<string>()
+
+/** The board (`src/board`), built as a script apart, which the reader brings when one is opened (`load.ts`) and knows by its SHA-256. */
+let built: Promise<{ file: string; size: number; hash: string; code: string }> | undefined
+const board = () => built ??= (async () => {
+  const made = await build({
+    configFile: false, logLevel: 'warn', publicDir: false, plugins: [boardParts, react()],
+    build: {
+      write: false, target: 'es2022', assetsInlineLimit: () => true, modulePreload: false, chunkSizeWarningLimit: 10000,
+      rollupOptions: { input: 'src/board/index.tsx', preserveEntrySignatures: 'strict', output: { format: 'es', inlineDynamicImports: true } },
+    },
+  })
+  const files = (Array.isArray(made) ? made : [made]).flatMap((m) => ('output' in m ? m.output : []))
+  const [script] = files
+  if (files.length !== 1 || script.type !== 'chunk') throw new Error(`The board should be one script, and is ${files.map((f) => f.fileName).join(', ')}`)
+  const hash = createHash('sha256').update(script.code).digest('hex')
+  return { file: `${hash.slice(0, 24)}.js`, size: Buffer.byteLength(script.code), hash, code: script.code }
+})()
+const boardApart: Plugin = {
+  name: 'board-apart',
+  resolveId: (id) => (id === 'virtual:board' ? '\0virtual:board' : undefined),
+  async load(id) {
+    if (id !== '\0virtual:board') return
+    const { code: _, ...about } = await board()
+    return `export const board = ${JSON.stringify(about)}`
+  },
+}
 
 /** Puts the script and the styles inside the page, so that the program is one file, and marks it and its service worker with a version made from what they are. */
 const oneFile: Plugin = {
   name: 'one-file',
   enforce: 'post',
-  generateBundle(_, bundle) {
+  async generateBundle(_, bundle) {
     const page = bundle['index.html']
     if (page?.type !== 'asset') throw new Error('index.html is missing')
     let html = String(page.source).replace(/<script[^>]*src=[^>]*><\/script>|<link[^>]*rel="(stylesheet|modulepreload)"[^>]*>/g, '')
@@ -21,13 +81,15 @@ const oneFile: Plugin = {
       else throw new Error(`${name} would be left out of the page`)
       delete bundle[name]
     }
-    const worker = readFileSync('src/sw.js', 'utf8')
+    const { file, hash, code } = await board()
+    const worker = readFileSync('src/sw.js', 'utf8').replace('__BOARD__', file).replace('__BOARD_HASH__', Buffer.from(hash, 'hex').toString('base64'))
     const version = createHash('sha256').update(html).update(worker)
     for (const name of readdirSync('public').sort()) version.update(readFileSync(`public/${name}`))
     const mark = (text: string) => text.replaceAll('__VERSION__', short)
     const short = version.digest('hex').slice(0, 10)
     page.source = mark(html)
     this.emitFile({ type: 'asset', fileName: 'sw.js', source: mark(worker) })
+    this.emitFile({ type: 'asset', fileName: `quadro/${file}`, source: code })
   },
 }
 
@@ -55,7 +117,7 @@ const wholeScans: Plugin = {
 
 export default defineConfig({
   base: './',
-  plugins: [react(), tailwindcss(), oneFile],
+  plugins: [boardApart, react(), tailwindcss(), oneFile],
   build: { assetsInlineLimit: () => true, cssCodeSplit: false, modulePreload: false, chunkSizeWarningLimit: 10000, target: 'es2022' },
   worker: { format: 'iife', plugins: () => [wholeScans] },
 })

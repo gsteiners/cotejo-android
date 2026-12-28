@@ -92,7 +92,7 @@ const same = (a: Range | null, b: Range) => !!a && a.flat().join() === b.flat().
  * Choosing a passage with a finger or a pen, and the bar that says what to do with it. A highlight or a citation that was touched has the same
  * handles, and no bar: what can be done with it is in the side panel. It is drawn over the pages, inside what scrolls.
  */
-export function Selection({ box, gesture, geometry, color, selected, children, onBegin, onMark, onAdjust, onCopy, onCite, onNote, onCard, translation }: {
+export function Selection({ box, gesture, geometry, color, selected, children, onBegin, onMark, onAdjust, onCopy, onCite, onNote, onCard, onBoard, translation }: {
   box: RefObject<HTMLDivElement | null>;
   gesture: RefObject<Gesture | null>;
   geometry: Geometry;
@@ -112,6 +112,8 @@ export function Selection({ box, gesture, geometry, color, selected, children, o
   onNote: (range: Range) => void;
   /** Copies it as a card for Excalidraw. */
   onCard: (range: Range) => void;
+  /** Puts it on the board that is open, and then nobody needs to copy it. */
+  onBoard?: (range: Range) => void;
   /** What takes the place of the bar when the passage is to be translated. */
   translation: (range: Range, onClose: () => void) => ReactNode;
 }) {
@@ -367,7 +369,8 @@ export function Selection({ box, gesture, geometry, color, selected, children, o
             <Act picture="cite" name={tr`Citação`} label={tr`Criar citação`} onClick={() => { onCite(chosen); setChosen(null); }} />
             <Act picture="note" name={tr`Nota`} label={tr`Levar para a nota`} onClick={() => { onNote(chosen); setChosen(null); }} />
             <Act picture="copy" name={tr`Copiar`} onClick={() => { onCopy(chosen); setChosen(null); }} />
-            <Act picture="card" name={tr`Cartão`} label={tr`Copiar como cartão`} onClick={() => { onCard(chosen); setChosen(null); }} />
+            {onBoard ? <Act picture="board" name={tr`Quadro`} label={tr`Pôr no quadro`} onClick={() => { onBoard(chosen); setChosen(null); }} />
+              : <Act picture="card" name={tr`Cartão`} label={tr`Copiar como cartão`} onClick={() => { onCard(chosen); setChosen(null); }} />}
             <Act picture="translate" name={tr`Traduzir`} onClick={() => setTranslating(true)} />
             <Act picture="close" name={tr`Cancelar`} onClick={() => setChosen(null)} />
           </div>

@@ -264,6 +264,7 @@ test('the safety copy has them, for the computer and for another tablet', async 
   await press('Fechar');
   await library();
   await b.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: folder });
+  await b.until('the library', () => b.run(`[...document.querySelectorAll('button')].some((x) => x.textContent === 'Fazer uma cópia' && !x.disabled)`)); // a touch before it would be lost
   await press('Fazer uma cópia');
   const copy = await b.until('the copy', () => readdirSync(folder).find((f) => f.startsWith('cópia do leitor') && f.endsWith('.json')));
   const { figures } = JSON.parse(readFileSync(join(folder, copy), 'utf-8'));
