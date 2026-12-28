@@ -10,6 +10,13 @@ else console.log('Without Cotejo here, the test of the packages was left out.');
 // The longest first, as they are about as long as their files, or the end would wait for one of them alone. More than six leave no room for other work in the same computer, and then some give up waiting.
 const lengthOf = ([f]: [string, string[]]) => statSync(`${import.meta.dir}/../${f.endsWith('.py') ? f : `tests/${f}`}`).size;
 runs.sort((a, b) => lengthOf(b) - lengthOf(a));
+// `SHARD=2/3` runs the second of three parts, for as many computers to share the work, as in the CI. Each part has some of the long ones.
+if (process.env.SHARD) {
+  const [part, of] = process.env.SHARD.split('/').map(Number);
+  if (!(part >= 1 && part <= of)) throw new Error(`SHARD is a part and how many there are, as 2/3, and not ${process.env.SHARD}`);
+  runs.splice(0, Infinity, ...runs.filter((_, i) => (i / of & 1 ? of - 1 - i % of : i % of) === part - 1)); // there and back, or the first part would have the longest of each turn
+  console.log(`Part ${part} of ${of}: ${runs.length} files.`);
+}
 const AT_ONCE = Number(process.env.AT_ONCE) || Math.min(6, Math.max(4, cpus().length >> 1));
 const failed: string[] = [];
 async function run([f, command]: [string, string[]]) {

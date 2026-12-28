@@ -76,7 +76,7 @@ test('the codes of the highlight just made are chosen without opening it, also w
 
 test('the comment is written at once, and letting go brings back what there was', async () => {
   await press('Painel'); // closed
-  await wait(300);
+  await settled();
   await mark(6);
   await does('Comentar');
   expect(await quote()).toBe('Line 6 is here');
@@ -101,6 +101,7 @@ test('the comment is written at once, and letting go brings back what there was'
   await b.run('document.activeElement.blur()');
   await press('← Citações da página');
   await press('Painel');
+  await settled(); // closing it scrolls the pages a little, and a finger that comes just then only stops them
   await mark(10);
   await does('Comentar');
   await b.run('[...document.querySelectorAll("aside button")].find((e) => e.ariaLabel === "Fechar").click()');
@@ -163,7 +164,8 @@ test('a citation that was said to be none comes back from there, also from the m
   await press('Conferir a duvidosa');
   await wait(400);
   await press('Confirmar');
-  await b.until('the end', async () => (await text()).includes('Fim das duvidosas'));
+  // Not what the text says, which may be the end of before: the citation that was said to be none was the last one too.
+  await b.until('the end', () => b.run('!document.querySelector("[data-queue]")'));
   expect(await toast()).toBe('');
   fine();
 });

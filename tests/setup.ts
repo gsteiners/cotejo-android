@@ -6,7 +6,7 @@ import { extname, join, resolve } from 'node:path';
 import { PAGE, pack, pdf, wordBox } from './book';
 import { Point, launch, wait } from './browser';
 
-setDefaultTimeout(60000);
+setDefaultTimeout(120000); // more than some waits of `until` one after the other, so that it is they that say what did not come
 const PAGES = 12;
 const DIST = resolve(import.meta.dir, '../dist');
 export let b: Awaited<ReturnType<typeof launch>>;
@@ -24,14 +24,28 @@ export async function at(line: number, index: number, num = 1, partX = 0.5, part
   const scale = sheet.width / PAGE.width;
   return { x: sheet.x + (x0 + (x1 - x0) * partX) * scale, y: sheet.y + (y0 + (y1 - y0) * partY) * scale };
 }
+/** Asks until the answer is the same after some time: what comes late, as from the disk, may still move the rest. */
+async function calm<T>(what: string, get: () => Promise<T | null>, ms: number): Promise<T> {
+  let last = '';
+  return b.until(what, async () => {
+    const got = await get();
+    const now = JSON.stringify(got);
+    if (got !== null && now === last) return got;
+    last = now;
+    await wait(ms);
+    return null;
+  });
+}
+/** Presses a button once it is there, can be pressed and does not move any more. */
 export async function press(name: string) {
-  const p = await b.run<Point | null>(`(() => {
+  const place = () => b.run<Point | null>(`(() => {
     const el = [...document.querySelectorAll('button')].find((e) => e.getClientRects().length && !e.closest('[inert]') && (e.getAttribute('aria-label') ?? e.innerText).startsWith(${JSON.stringify(name)}));
-    if (!el) return null;
+    if (!el || el.disabled) return null;
     el.scrollIntoView({ block: 'nearest' });
     const r = el.getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
   })()`);
+  const p = await calm(name, place, 30).catch(() => null);
   if (!p) throw new Error(`There is no button “${name}” ${await b.run('[document.querySelectorAll("[data-chosen]").length, document.querySelector("[data-page]")?.closest(".overflow-auto").scrollTop, document.body.innerText.slice(0,300)].join(" # ")')}`);
   await b.tap(p);
 }
@@ -124,9 +138,10 @@ export async function settled() {
   // With other browsers at work, what is kept in the disk may take more than ten seconds to be read.
   try { await b.until('a page', () => b.run('!!document.querySelector("[data-page] canvas")'), 25000); }
   catch (e) { throw new Error(`${(e as Error).message}, and there is: ${await b.run('[location.href, document.readyState, document.querySelectorAll("[data-page]").length, document.body?.innerText.slice(0, 300)].join(" | ")')}`); }
-  await wait(300);
+  await calm('the pages to settle', () => b.run<number[] | null>('(() => { const e = document.querySelector("[data-page]")?.closest(".overflow-auto"); return e && [e.scrollTop, e.scrollLeft, e.scrollHeight, e.clientWidth, e.querySelectorAll("canvas").length]; })()'), 300);
 }
-export const library = () => b.until('the library', () => b.run('!!document.querySelector("input[type=file]")'));
+/** The library, with its books: they come from the disk after the rest, and the account of Zotero after them, which pushes down what is under it. */
+export const library = () => calm('the library', () => b.run<number | null>('document.querySelector("input[type=file]") && document.querySelector("main footer") && document.querySelector("main").getBoundingClientRect().height'), 150);
 export async function go(to: string) {
   await b.send('Page.navigate', { url: to });
   await wait(100);

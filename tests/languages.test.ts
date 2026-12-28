@@ -46,9 +46,9 @@ test('what came before the internet went is kept, and what comes damaged is not 
   await press('Baixar e traduzir');
   await step('failed');
   expect(await box()).toContain('O que já veio ficou guardado');
+  await fresh(); // only then is it counted: the page that was left was still asking again for the others
   mozilla.before = () => {};
   const before = mozilla.asked.length;
-  await fresh();
   await word(6, 2);
   await press('Traduzir');
   await step('ask');

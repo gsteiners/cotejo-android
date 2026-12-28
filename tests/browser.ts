@@ -15,7 +15,7 @@ export async function launch() {
   const inLinux = process.platform !== 'linux' ? [] : ['--disable-dev-shm-usage', ...(process.getuid?.() ? [] : ['--no-sandbox'])]; // a container has little shared memory, and for root it does not open with its sandbox
   const folder = mkdtempSync(join(tmpdir(), 'leitor-'));
   const child = spawn(program, [...(process.env.WINDOW ? [] : ['--headless=new']), ...inLinux, '--remote-debugging-port=0', `--user-data-dir=${folder}`, '--no-first-run', '--pull-to-refresh=1' /* as in Android: pulling down what does not scroll any more opens the page again */, '--no-default-browser-check', 'about:blank'], { stdio: 'ignore', env: process.platform !== 'linux' ? process.env : { ...process.env, LC_ALL: 'C.UTF-8' } /* or files with accents in their names are lost there */ });
-  const until = async <T>(what: string, get: () => T | Promise<T>, ms = 8000): Promise<NonNullable<T>> => {
+  const until = async <T>(what: string, get: () => T | Promise<T>, ms = 25000): Promise<NonNullable<T>> => {
     for (const end = Date.now() + ms; ; await wait(50)) {
       const got = await get();
       if (got) return got;
@@ -55,7 +55,7 @@ export async function launch() {
   await send('Runtime.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: 1204, height: 612, deviceScaleFactor: 2.125, mobile: true }); // the user's tablet
   await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-  await send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  await send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.SLOWER) || 4 }); // about the user's tablet, from a quick computer: the CI, which is slow already, asks for less
   const { userAgent } = await send('Browser.getVersion');
   /** The language of the browser, from the next page on: what the interface is in until the user chooses. */
   const speak = (acceptLanguage: string) => send('Emulation.setUserAgentOverride', { userAgent, acceptLanguage });

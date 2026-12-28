@@ -72,7 +72,6 @@ test('one after the other, and at the end those that were skipped; another day i
   await b.until('the end', async () => (await text()).includes('Só ficou este, que você pulou'));
   expect(await left()).toBe(-1);
 
-  await press('← Destaques').catch(() => {});
   expect(await chip('A rever')).toBe('A rever · 1');
   await press('Fechar');
   await library();
@@ -302,8 +301,6 @@ test('on a phone the bar is within reach and leaves the page to be seen', async 
       await on(1);
       await press('Terminar a revisão');
       await press('Fechar');
-      await library().catch(() => {});
-      if (!(await b.run('!!document.querySelector("[data-book]")'))) await press('Fechar');
       await library();
     }
   } finally {

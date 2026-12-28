@@ -19,7 +19,7 @@ async function open(to = LYING, title = 'An Invented Book') {
   await go('about:blank');
   await size(to);
   await go(address());
-  await b.until('the book or the library', () => b.run(`!!document.querySelector("[data-scroll]") || document.body.innerText.includes('${title}')`));
+  await b.until('the book or the library', () => b.run(`!!document.querySelector("[data-scroll]") || document.body?.innerText.includes('${title}')`));
   await wait(200);
   if (await b.run('!document.querySelector("[data-scroll]")')) await press(title);
   await settled();

@@ -13,6 +13,15 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # The tests are shared by three computers, so that each has only two browsers at once: these computers are slow, and with more the tests give up waiting.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    env:
+      SHARD: ${{ matrix.part }}/3
+      AT_ONCE: 2
+      SLOWER: 2
     steps:
       - uses: actions/checkout@v7
         with:

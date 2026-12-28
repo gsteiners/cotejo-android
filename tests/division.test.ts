@@ -199,7 +199,7 @@ test('a page of a PDF is made to be read in half of a phone, and is as it was af
   await go('about:blank');
   await size(LYING);
   await go(address());
-  await b.until('the book or the library', () => b.run('!!document.querySelector("[data-scroll]") || document.body.innerText.includes("An Invented Book")'));
+  await b.until('the book or the library', () => b.run('!!document.querySelector("[data-scroll]") || document.body?.innerText.includes("An Invented Book")'));
   await wait(200);
   if (await b.run('!document.querySelector("[data-scroll]")')) await press('An Invented Book');
   await settled();

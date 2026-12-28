@@ -1,6 +1,6 @@
 // Putting codes on the highlights with a finger, and what zotero.org gets.
 import { beforeEach, expect, test } from 'bun:test';
-import { wait } from './browser';
+import { Point, wait } from './browser';
 import { add, address, at, b, fine, go, library, press, settled, text } from './setup';
 import { addPack, connectTo, inTheComputer, mark, noteOfCodes, only, open, panel, read, syncNow, zotero } from './zotero';
 
@@ -22,6 +22,13 @@ const said = async (what: string) => {
   await b.send('Input.insertText', { text: what });
   await wait(100);
 };
+/** A finger on a book that has just opened. It leaves without waiting for the page to answer: that takes long while the page is busy, and would be a finger that holds still, which selects. */
+async function touch(p: Point) {
+  const down = b.touch('touchStart', [p]);
+  await wait(40);
+  await Promise.all([down, b.touch('touchEnd', [])]);
+  await wait(120);
+}
 const tagsOf = (key: string) => zotero.items.get(key)!.tags.map((t: { tag: string }) => t.tag);
 
 test('a code goes on and off with a touch, and Zotero gets the tag as the plugin writes it', async () => {
@@ -31,7 +38,7 @@ test('a code goes on and off with a touch, and Zotero gets the tag as the plugin
   await addPack([[1, 6, 0, 3], [1, 8, 0, 3]]);
   await connectTo();
   await read();
-  await b.tap(await at(6, 1));
+  await touch(await at(6, 1));
   expect(await text()).toContain('Seu destaque · lida');
   await press('Pôr códigos');
   // The search does not take the focus, which would open the keyboard; and a deleted code is not there.
@@ -163,7 +170,7 @@ test('a key that does not read notes gives the codes without colours, and the pa
   await connectTo();
   expect(await text()).toContain('Allow notes access');
   await read();
-  await b.tap(await at(6, 1));
+  await touch(await at(6, 1));
   await press('Códigos…');
   expect(await shown()).toEqual(['luz', 'luz/lente ✓']);
   expect(await picker<string>('return d.innerText')).toContain('não lê notas');

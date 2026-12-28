@@ -4,7 +4,7 @@ import { readdirSync } from 'node:fs';
 import { wait } from './browser';
 import { add, address, agree, at, b, fine, folder, go, library, press, settled, text } from './setup';
 import { closed, fill, has, library4, note, offline, online, pick, sent, submit, tagsOf, tree } from './tree';
-import { connectTo, inTheComputer, noteOfCodes, open, panel, still, syncNow, zotero } from './zotero';
+import { arrives, connectTo, inTheComputer, noteOfCodes, open, panel, still, syncNow, zotero } from './zotero';
 
 beforeEach(async () => {
   await open();
@@ -114,8 +114,7 @@ test('two codes become one, and one is deleted, only after saying what happens',
   await b.shot('catalogue-asking');
   await b.run('document.querySelector("dialog [data-yes]").click()');
   await closed();
-  await press('Expandir todos');
-  await has(['luz 2', 'luz/lente 1', 'luz/ponto 1', 'vazio 0']);
+  await has(['luz 2', 'luz/lente 1', 'luz/ponto 1', 'vazio 0']); // the one that stayed is shown, so what it is in was opened
   await panel();
   await syncNow();
   expect(tagsOf('MARK0002')).toEqual(['cod: luz/lente', 'lida']);
@@ -209,6 +208,9 @@ test('the safety copy has what was done to the codes and did not go', async () =
   await press('Fechar');
   await library();
   await b.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: folder });
+  // The account comes from the disk after the books, and pushes the button down: a touch before that would miss it.
+  const button = () => b.run<number | undefined>('[...document.querySelectorAll("section[aria-label=Zotero] ~ section button")].find((e) => e.innerText === "Fazer uma cópia")?.getBoundingClientRect().y');
+  await b.until('the button to stay', async () => { const y = await button(); await wait(250); return y !== undefined && y === await button(); });
   await press('Fazer uma cópia');
   const copy = await b.until('the copy', () => readdirSync(folder).find((f) => f.startsWith('cópia do leitor') && f.endsWith('.json')));
   await go('about:blank');
@@ -217,6 +219,7 @@ test('the safety copy has what was done to the codes and did not go', async () =
   await library();
   await add(copy, 'book.pdf', 'zotero.stacks');
   await connectTo(true);
+  await arrives('the note, which goes last', () => note().meta.água);
   expect(tagsOf('MARK0005')).toEqual(['cod: Água/lente']);
   expect(note().meta.água).toMatchObject({ memo: 'O que é da luz.' });
   fine();
