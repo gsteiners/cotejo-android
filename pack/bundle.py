@@ -151,7 +151,7 @@ def bundle(conn: sqlite3.Connection, work_id: int) -> Dict[str, Any]:
         ],
         "notes": notes,
         "citations": [
-            {**{k: r[k] for k in CITATION}, "origins": json.loads(r["origins_json"])}
+            {**{k: r[k] for k in CITATION}, "origins": json.loads(r["origins_json"]), **({"via": True} if r["via_source_id"] else {})}
             for r in conn.execute("SELECT * FROM citation_events WHERE citing_work_id = ? AND document_id = ? ORDER BY page_num, id", (work_id, doc["id"]))
         ],
         "library": library(conn, work_id),

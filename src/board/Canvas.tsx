@@ -6,8 +6,8 @@ import type { AppState, BinaryFileData, BinaryFiles, ExcalidrawImperativeAPI, Ex
 import { PointerEvent as ReactPointerEvent, useEffect, useRef } from 'react';
 import type { Element } from '../boards';
 import type { Drawn } from '../cards';
-import type { MarkLink } from '../links';
-import { Put, bare, highlightsIn, leftOf, markOf, putIn } from './elements';
+import { MarkLink, ofLink } from '../links';
+import { Put, bare, cardsIn, leftOf, markOf, putIn } from './elements';
 import { paces } from './pace';
 
 const BETWEEN = 24;
@@ -44,9 +44,9 @@ export interface Drawing {
   put: (board: string, cards: Drawn, many: boolean) => Put;
   /** Takes off cards that were put there, or says that they changed since and stay. */
   takeOff: (put: Put) => boolean;
-  has: (highlight: string) => boolean;
+  has: (key: string) => boolean;
   /** Goes to the card of a highlight. */
-  find: (highlight: string) => void;
+  find: (key: string) => void;
   /** It was moved to another place of the page. */
   moved: () => void;
   /** How long each frame of the last pinches took, in ms. */
@@ -154,9 +154,9 @@ export function Canvas({ elements: first, paper, seen, pictures, locked, lang, o
       if (left.size && !changed) update({ elements: all.map((e) => (left.has(e.id) ? dropped(e) : e)), captureUpdate: CaptureUpdateAction.NEVER });
       return !changed;
     },
-    has: (highlight) => highlightsIn(now.current!.elements).has(highlight),
-    find: (highlight) => {
-      const boxes = api.current!.getSceneElements().filter((e) => markOf(e)?.highlight === highlight);
+    has: (key) => cardsIn(now.current!.elements).has(key),
+    find: (key) => {
+      const boxes = api.current!.getSceneElements().filter((e) => !!markOf(e) && ofLink(markOf(e)!) === key);
       if (!boxes.length) return;
       const groups = new Set(boxes[0].groupIds);
       const card = boxes.filter((e) => !groups.size || e.groupIds.some((g) => groups.has(g))); // it may have more than one

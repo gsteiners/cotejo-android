@@ -2,10 +2,11 @@
 // page, database or network, and nothing of Excalidraw.
 import type { Element, Scene } from '../boards';
 import type { Drawn } from '../cards';
-import type { MarkLink } from '../links';
+import { MarkLink, ofLink } from '../links';
 
-/** What a card says of the highlight it is of: in all its boxes, and not in the text inside them. */
+/** What a card says of the highlight, or the citation, it is of: in all its boxes, and not in the text inside them. */
 export const markOf = (e: Element): MarkLink | undefined => e.customData?.cotejo;
+const keyOf = (mark?: MarkLink) => mark && ofLink(mark);
 
 /**
  * An element as it goes to the screen. There a touch on a card does what the links of its boxes do, and their signs would cover a board seen from
@@ -14,7 +15,8 @@ export const markOf = (e: Element): MarkLink | undefined => e.customData?.cotejo
  */
 export function bare(e: Element): Element {
   const mark = markOf(e);
-  return mark?.highlight && typeof e.link === 'string' && e.link.includes(mark.highlight) ? { ...e, link: null, customData: { ...e.customData, address: e.link } } : e;
+  const ours = mark?.highlight || (mark?.citation && mark.file); // its name is written in another way in an address
+  return ours && typeof e.link === 'string' && e.link.includes(ours) ? { ...e, link: null, customData: { ...e.customData, address: e.link } } : e;
 }
 /** As it is kept, and told to the others: with its link, by which Obsidian and Cotejo open the highlight. */
 export function dressed(e: Element): Element {
@@ -39,7 +41,7 @@ export function leftOf({ ids, said }: Put, elements: readonly Element[]): { left
 }
 
 /** The highlights that have a card, by their keys. */
-export const highlightsIn = (elements: readonly Element[]) => new Set(elements.flatMap((e) => (!e.isDeleted && markOf(e)?.highlight) || []));
+export const cardsIn = (elements: readonly Element[]) => new Set(elements.flatMap((e) => (!e.isDeleted && keyOf(markOf(e))) || []));
 
 const BETWEEN = 24, TALLEST = 2000;
 /** Cards drawn apart, each at the same place, one under the other and in columns. */

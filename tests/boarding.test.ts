@@ -76,6 +76,31 @@ test('cards have no link on the screen, and are kept with it', async () => {
   fine();
 });
 
+test('a citation goes to the board as a highlight does, and its card leads to it', async () => {
+  await openBoard();
+  await b.tap(await at(4, 1));
+  await press('Pôr no quadro');
+  await until('the card to be kept', async () => await boxes() === 3);
+  expect(await marks()).toBe(0);
+  const card = (await kept())!.elements.filter((e) => e.type === 'rectangle');
+  expect(card.map((e) => e.link)).toEqual([expect.stringContaining('#/leitor?citacao='), 'zotero://open-pdf/library/items/ATTACH22?page=1', expect.stringContaining('#citacao=')]);
+  expect(card.every((e) => !e.customData?.address && e.customData?.cotejo.citation && !e.customData.cotejo.highlight)).toBe(true);
+  await b.shot('board-citation');
+  // It is there already, and the panel says so.
+  await b.tap(await at(4, 1));
+  await press('Ver no quadro');
+  await wait(600);
+  expect(await boxes()).toBe(3);
+  await b.run('void document.querySelector("[data-scroll]").scrollTo(0, 3000)');
+  await wait(400);
+  const far = await scroll();
+  await b.tap(await boxOf(0));
+  await until('the passage', async () => await scroll() < far - 500);
+  await press('Desfazer no livro');
+  await until('the card to go', async () => await boxes() === 0);
+  fine();
+});
+
 test('the board stays from one book to another and without any, over all of the screen or beside, and is there when Android closed the page', async () => {
   await openBoard();
   await put();

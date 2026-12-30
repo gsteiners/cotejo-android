@@ -4,10 +4,10 @@
 
 A reader of PDF and EPUB for Android tablets and phones, companion of [Cotejo](https://github.com/gsteiners/cotejo), a workbench for reading and citation analysis made for research in history. The computer finds the citations; the tablet shows the book with them, without internet. The interface is in **English** or **Brazilian Portuguese**.
 
-- **Citations:** marked in the text, each beside its note. You confirm or correct one, change its passage, say that it is not a citation or make a new one, and Cotejo receives that. With Koofr, your other devices show it too.
+- **Citations:** marked in the text, each beside its note. You confirm or correct one, change its passage or its note, say that it is not a citation or make a new one, and Cotejo receives that. With Koofr, your other devices show it too.
 - **Highlights:** with a finger or a pen, with colours and comments. They go to your Zotero account and come from it, in Zotero's own format.
 - **Codes:** the themes you give to the highlights, in a tree, with colours and memos. They are the same as in Cotejo and in the Zotero plugin [QDA Codes](https://github.com/gsteiners/zotero-qda-codes).
-- **Boards:** a drawing beside the book, with your highlights as cards. Tie them with arrows, write between them, and tap a card to go back to its passage, also in another book. A board is kept on the device as you draw and, through Koofr, it goes to your other devices, to Cotejo and to Obsidian. It is drawn with [Excalidraw](https://excalidraw.com/).
+- **Boards:** a drawing beside the book, with your highlights and citations as cards. Tie them with arrows, write between them, and tap a card to go back to its passage, also in another book. A board is kept on the device as you draw and, through Koofr, it goes to your other devices, to Cotejo and to Obsidian. It is drawn with [Excalidraw](https://excalidraw.com/).
 - **Cards for Excalidraw:** copy a highlight, or those of a list, and paste them in a drawing, as one of Obsidian. Each card has links that open the highlight here, in Cotejo and in Zotero.
 - **Search:** in the whole text of the book, and in the lists of its highlights and citations, with filters.
 - **Translation:** of a chosen passage, done on the device, between Portuguese, English, Spanish, French, German and Italian.
@@ -78,7 +78,7 @@ To send highlights to Zotero and bring those made there, make a key at [zotero.o
 
 Tap *Boards*, in the library or in a book (on a phone, in *Aa*), to make one or open it. It opens beside the book, and the button in its bar gives it the whole screen. It stays when you change books, and needs none.
 
-- **To put something there,** choose a passage and tap *Board*, or use the same button in the panel of a highlight or in the list. A passage that was only chosen is highlighted too. The panel then says *On the board*, which leads to the card.
+- **To put something there,** choose a passage and tap *Board*, or use the same button in the panel of a highlight or a citation, or in the list of highlights. A passage that was only chosen is highlighted too. The panel then says *On the board*, which leads to the card.
 - **To write in a card,** tap it twice. One tap goes to the passage.
 - **There are two undos:** the one marked *Book*, at the top, is of the highlights and of what you put on the board. The one inside the board is of what you drew there.
 - **There is no save button.** With Koofr connected, the board goes there by itself. In Cotejo, *Synchronise* takes it to your Obsidian vault and brings back what changed there.

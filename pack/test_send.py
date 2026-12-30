@@ -222,6 +222,15 @@ class TestDevices(KoofrCase):
         said = self.look()["tablet"]
         return said["at"][14:16], {b["id"]: b["made"] for b in said["books"]}
 
+    def test_corrections_of_notes_come_beside_the_others(self):
+        said = lambda minute, *renoted: json.dumps({"format": 1, "at": f"2026-03-01T10:{minute:02}:00Z", "requests": [], "renoted": renoted}).encode()
+        Fake.files["pedidos-0000000a.json"] = said(1, {"id": "NOTE1"}, {"id": "NOTE2"})
+        Fake.files["pedidos-0000000b.json"] = said(2, {"id": "NOTE1", "withdrawn": True})
+        self.assertEqual({k: v for k, v in self.look()["requests"].items() if k in ("requests", "renoted")}, {"requests": [], "renoted": [{"id": "NOTE1", "withdrawn": True}, {"id": "NOTE2"}]})
+        Fake.files.pop("pedidos-0000000b.json")
+        self.asked("pedidos-0000000a.json", 3)
+        self.assertNotIn("renoted", self.look()["requests"])
+
     def test_the_books_of_all_are_told_as_one(self):
         self.told("tablet.json", 1, ("a", "2026-01"), ("gone", "2026-01"))
         self.assertEqual(self.books(), ("01", {"a": "2026-01", "gone": "2026-01"}))

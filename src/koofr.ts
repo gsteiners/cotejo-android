@@ -7,7 +7,7 @@ import { FILE, PICTURE, fileName, fromFile, packed, pictureName, toFile, unpacke
 import { openBook } from './book';
 import { FigureMark, isFigureMark } from './figures';
 import type { KeptMark } from './old';
-import type { Request } from './requests';
+import { Request, apart } from './requests';
 import { Shelved, allBoards, allBooks, allFigures, allKept, allRequests, boardArrived, deviceHere, fileOf, isOnlyHere, keepAnswered, keepPicture, leaving, ours, pictureOf, picturesHere, setSetting, setting, takeBoard, takeFigures, takeKept, takeRequests } from './store';
 
 const API = 'https://app.koofr.net'; // with that of Zotero, the only addresses the page may reach: see the CSP in index.html
@@ -146,7 +146,7 @@ async function send(k: Koofr, id: string): Promise<boolean> {
   try {
     const { kept, figures } = await marks();
     // Beside the requests and not among them, as a Cotejo that does not know of them would refuse the whole file.
-    await put(k, `pedidos-${id}.json`, { requests: await leaving(), ...(kept.length && { kept }), ...(figures.length && { figures }) });
+    await put(k, `pedidos-${id}.json`, { ...apart(await leaving()), ...(kept.length && { kept }), ...(figures.length && { figures }) });
     await setSetting('asked', these);
     if (await now() === these) say('sent'); else sendSoon();
     return true;
@@ -160,7 +160,7 @@ async function send(k: Koofr, id: string): Promise<boolean> {
 interface Listed { name: string; type: string; size: number; modified?: number; hash?: string }
 /** What each of the other devices asks, as it was last read: a file that did not change is not read again. */
 const heard = new Map<string, { as: string; requests: Request[]; kept: KeptMark[]; figures: FigureMark[] }>();
-const KINDS: Request['what'][] = ['confirm', 'reject', 'update', 'resize', 'create'];
+const KINDS: Request['what'][] = ['confirm', 'reject', 'update', 'resize', 'create', 'note'];
 const changing = new Set<(books: string[]) => void>();
 /** Says in which books something came from another device. */
 export const watchRequests = (f: (books: string[]) => void) => { changing.add(f); return () => { changing.delete(f); }; };
@@ -179,8 +179,8 @@ async function receive(k: Koofr, id: string, files: Listed[]) {
     const as = asOf(k, { name, ...f });
     if (heard.get(name)?.as === as) continue;
     try {
-      const said = json(await read(k, name)) as { format: number; requests: Request[]; kept?: KeptMark[]; figures?: FigureMark[] };
-      if (said.format === 1) heard.set(name, { as, kept: (said.kept ?? []).filter((m) => m.book && m.key && m.at && typeof m.kept === 'boolean'), figures: (said.figures ?? []).filter(isFigureMark), requests: said.requests.filter((r) => r.id && r.book && Array.isArray(r.of) && KINDS.includes(r.what)) });
+      const said = json(await read(k, name)) as { format: number; requests: Request[]; renoted?: Request[]; kept?: KeptMark[]; figures?: FigureMark[] };
+      if (said.format === 1) heard.set(name, { as, kept: (said.kept ?? []).filter((m) => m.book && m.key && m.at && typeof m.kept === 'boolean'), figures: (said.figures ?? []).filter(isFigureMark), requests: [...said.requests, ...said.renoted ?? []].filter((r) => r.id && r.book && Array.isArray(r.of) && KINDS.includes(r.what)) });
     } catch (e) {
       if (e instanceof Refused && e.again) throw e; // the others wait for the internet too
     } // it was being written, and is read the next time

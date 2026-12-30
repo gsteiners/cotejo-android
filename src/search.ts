@@ -159,7 +159,7 @@ export const asText = (book: Book, marks: Listed[]) => [`${[book.work.authors, b
 /** What is asked of the citations. One that was looked at here is not doubtful any more, so of those two it is one or the other. */
 export interface CitedFilter { said: string; state: '' | 'doubtful' | 'here'; primary: boolean }
 export const ALL_CITED: CitedFilter = { said: '', state: '', primary: false };
-export const lookedAtHere = (c: Said) => !!(c.request || c.resized);
+export const lookedAtHere = (c: Said) => !!(c.request || c.resized || c.renoted);
 export const isPrimary = (c: Said) => c.cited_kind !== 'work';
 
 /** The citations in the order of the book. One whose passage was not found goes after the others of its page. */

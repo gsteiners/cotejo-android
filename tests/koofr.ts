@@ -20,7 +20,7 @@ const nothing = () => ({
   /** What the user said there of the citations, the same way. */
   requests: { times: 0, all: [] as Request[] },
   /** What each device wrote, by the name of the file. */
-  written: {} as Record<string, { books?: unknown[]; requests?: Request[]; figures?: FigureMark[]; moved?: boolean }>,
+  written: {} as Record<string, { books?: unknown[]; requests?: Request[]; renoted?: Request[]; figures?: FigureMark[]; moved?: boolean }>,
   /** The boards and the pictures that a device sent, in order. */
   sent: [] as string[],
   /** Does something in the middle: gives false for the answer to be lost, or a number to answer with that error. */
@@ -64,7 +64,7 @@ export async function start() {
       if (said.format !== 1 || !/^\d{4}-.*T[\d:]+Z$/.test(said.at)) return answer(400);
       koofr.written[filename] = said;
       if (filename.startsWith('tablet')) koofr.told = { times: koofr.told.times + 1, books: said.books };
-      else koofr.requests = { times: koofr.requests.times + 1, all: said.requests };
+      else koofr.requests = { times: koofr.requests.times + 1, all: [...said.requests, ...said.renoted ?? []] };
       return answer(200, '{}');
     }
     const wrote = new Map(Object.entries(koofr.written).map(([n, said]) => [n, new TextEncoder().encode(JSON.stringify(said))]));

@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test';
 import { existsSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { cardOf } from '../src/cards';
+import { cardOf, workCited } from '../src/cards';
 import { crop, pack, pdf, wordBox } from './book';
 import { listed, searchFor } from './lists';
 import { add, address, at, b, fine, folder, library, press, settled, text } from './setup';
@@ -50,6 +50,31 @@ test('a passage is highlighted and copied as a card, with the three links and th
   expect(await b.run<number>('document.querySelectorAll("[data-page] > .cover").length')).toBeGreaterThan(0);
   await b.shot('card-copied');
   fine();
+});
+
+test('a citation is copied as a card, with its name in the place of the highlight', async () => {
+  await open([]);
+  await b.tap(await at(4, 1));
+  await b.shot('card-citation-panel');
+  await press('Copiar como cartão');
+  const card = await taken();
+  expect(texts(card)).toEqual(['“Here a sentence”\n\nCita: Someone, A Cited Work (1901)', '(Nobody, 2000, p. 11) Um palco', 'Abrir no tablet ou celular']);
+  const { citation } = boxes(card)[0].customData.cotejo;
+  expect(citation).toMatch(/^1\.\d+\.[0-9a-f]{8}\.1$/);
+  expect(boxes(card).map((e) => e.customData.cotejo)).toEqual(Array(3).fill({ citation, file: 'PALCO222', page: 1 }));
+  expect(boxes(card).map((e) => e.link)).toEqual([
+    `http://127.0.0.1:8000/#/leitor?citacao=${citation}&arquivo=PALCO222&p=1`, 'zotero://open-pdf/library/items/PALCO222?page=1', `${address()}#citacao=${citation}&arquivo=PALCO222&p=1`,
+  ]);
+  expect(boxes(card)[0].strokeColor).toBe('#338ced');
+  fine();
+});
+
+test('what is cited is said in few words', () => {
+  const said = (kind: string, author: string, title: string, year = 0) => workCited({ cited_kind: kind, cited_author_name: author, cited_title: title, cited_year: year });
+  expect(said('work', 'Ana Prado', 'A luz do palco: uma história', 1990)).toBe('Ana Prado, A luz do palco (1990)');
+  expect(said('photograph', '', 'O palco vazio', 1901)).toBe('O palco vazio (1901)');
+  expect(said('newspaper', 'Correio do Palco', 'Correio do Palco, 2 mar. 1901', 1901)).toBe('Correio do Palco (1901)');
+  expect(said('archival', 'Teatro', `Livro de contas ${'da casa '.repeat(20)}`)).toMatch(/^Livro de contas .{80,83}…$/);
 });
 
 test('from the panel a card has the comment and the codes, also of a highlight that is inside the PDF', async () => {
@@ -138,6 +163,7 @@ const MADE = Array.from({ length: 40 }, (_, i) => ({
   text: i % 9 === 4 ? '' : 'A luz desce sobre o palco vazio, e a companhia ainda não chegou. '.repeat(1 + (i % 11)).trim() + (i % 5 ? '' : ` https://exemplo.org/${'x'.repeat(90)}`),
   comment: i % 3 ? '' : 'Comparar com a “primeira” montagem; rever. '.repeat(1 + (i % 13)).trim(), color: i % 8 ? ['#ffd400', '#ff6666', '#2ea8e5'][i % 3] : 'amarelo',
   codes: i % 4 ? ['luz/ponto', 'cena'].slice(0, i % 3) : [], said: `(Hale, 1990, p. ${i})`,
+  ...(i % 6 === 5 && { highlight: '', citation: `${i}.90.811c9dc5v.nota & ${i}`, cites: 'Ana Prado, A luz do palco (1990)', color: '', codes: [] }),
 }));
 test.if(existsSync(COTEJO))('the cards are the same as those of Cotejo', async () => {
   const entry = join(folder, 'cards.ts');

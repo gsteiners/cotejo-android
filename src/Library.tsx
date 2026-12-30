@@ -223,8 +223,8 @@ type Offer = Event & { prompt: () => Promise<unknown> };
 function Sought({ link, koofr: { who, there, found, asking }, busy, onDownload, onSettings, onGiveUp }: { link: MarkLink; koofr: InKoofr; busy: boolean; onDownload: (from: Koofr, wanted: Wanted) => void; onSettings: () => void; onGiveUp: () => void }) {
   const book = found.find((w) => w.attachment === link.file);
   return (
-    <section className="card p-3 space-y-3 text-sm" aria-label={tr`O destaque do link`} data-sought={link.file}>
-      <p>{book ? (book.whole ? tr`O destaque deste link está em “${book.title}”, que não está neste aparelho.` : tr`O destaque deste link está em “${book.title}”, que aqui está sem o pacote.`)
+    <section className="card p-3 space-y-3 text-sm" aria-label={tr`O livro do link`} data-sought={link.file}>
+      <p>{book ? (book.whole ? tr`Este link leva a “${book.title}”, que não está neste aparelho.` : tr`Este link leva a “${book.title}”, que aqui está sem o pacote.`)
         : who === null ? tr`O livro deste link não está neste aparelho. Para procurá-lo no Koofr, conecte a sua conta nas configurações.`
         : there ? tr`O livro deste link não está neste aparelho, nem no Koofr. Envie a obra ao tablet pelo Cotejo.`
         : who === undefined || asking ? tr`O livro deste link não está neste aparelho. Procurando no Koofr…`

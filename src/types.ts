@@ -12,6 +12,11 @@ export const SOURCE_KINDS: Record<string, { label: string }> = {
   law: { label: tr`Legislação` },
   parliament: { label: tr`Debates do parlamento` },
   'court case': { label: tr`Processo judicial` },
+  diary: { label: tr`Diário ou memórias` },
+  photograph: { label: tr`Fotografia` },
+  map: { label: tr`Mapa ou planta` },
+  painting: { label: tr`Pintura` },
+  image: { label: tr`Outro documento imagético` },
 };
 
 const GREY = '#64748b';
@@ -61,6 +66,8 @@ export interface Citation {
   resolved: number;
   /** The extracted references it stands for, which is how Cotejo knows it again. Not in the first packages. */
   origins?: Origin[];
+  /** It is quoted in another work, which comes from the same reference. */
+  via?: boolean;
 }
 
 export interface Origin { page: number; pos: number; note: string; raw: string }

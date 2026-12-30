@@ -33,9 +33,10 @@ export async function launch() {
   const dialogs: { message: string; accept: boolean }[] = [];
   let acceptDialogs = true;
   let last = 0;
-  const send = (method: string, params: object = {}): Promise<any> => new Promise((resolve, reject) => {
+  /** To this page or, with `sessionId`, to another that `Target.attachToTarget` gave. */
+  const send = (method: string, params: object = {}, sessionId?: string): Promise<any> => new Promise((resolve, reject) => {
     waiting.set(++last, { resolve, reject });
-    socket.send(JSON.stringify({ id: last, method, params }));
+    socket.send(JSON.stringify({ id: last, method, params, sessionId }));
   });
   socket.addEventListener('message', ({ data }) => {
     const m = JSON.parse(String(data));

@@ -6,7 +6,7 @@ import { many, tr, when } from '../lang';
 import { said } from '../Library';
 import { Board, isOnlyHere } from '../store';
 import { Box } from '../View';
-import { highlightsIn } from './elements';
+import { cardsIn } from './elements';
 import { boardsHere, deleteBoard, newBoard, renameBoard } from './keep';
 
 /** The boards of this device: to open one, to make another, and to change the name of one or delete it. Nothing of Excalidraw is loaded for this. */
@@ -55,7 +55,7 @@ export function Boards({ open, onOpen, onDeleted, onClose }: { /** The key of th
         <ul className="space-y-1">
           {all.map((b) => {
             const { name, at, scene } = b.versions[0];
-            const cards = highlightsIn(scene.elements).size;
+            const cards = cardsIn(scene.elements).size;
             return (
               <li key={b.key} data-listed-board={b.key} className="flex items-center gap-1">
                 {renaming?.key === b.key ? (

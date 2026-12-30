@@ -8,7 +8,7 @@ import type { Koofr } from './koofr';
 import { tr } from './lang';
 import { KeptMark, Packed, joinedKept, keeping } from './old';
 import { Change, Saved, There, chosen, compared, isNothing, isUndone, merge, nextChange, settled } from './states';
-import { Request, joined } from './requests';
+import { Request, apart, joined } from './requests';
 import type { Order } from './shelf';
 import type { Language } from './translate';
 import type { Theme } from './View';
@@ -653,13 +653,13 @@ export async function idOf(pdf: File): Promise<string> {
 
 // --------------------------------------------------------------------------- safety copy
 
-interface Copy { boards?: ReturnType<typeof packed>[]; pictures?: KeptPicture[]; program: typeof NAME; format: 1; at: string; books: Pick<Shelved, 'id' | 'title' | 'authors' | 'year' | 'pdfSize'>[]; changes: Change[]; requests?: Request[]; kept?: KeptMark[]; figures?: FigureMark[]; edits?: Edit[]; notes?: Written[] }
+interface Copy { boards?: ReturnType<typeof packed>[]; pictures?: KeptPicture[]; program: typeof NAME; format: 1; at: string; books: Pick<Shelved, 'id' | 'title' | 'authors' | 'year' | 'pdfSize'>[]; changes: Change[]; requests?: Request[]; renoted?: Request[]; kept?: KeptMark[]; figures?: FigureMark[]; edits?: Edit[]; notes?: Written[] }
 
 /** Cotejo reads the requests of this same file, for who does not use Koofr. */
 export async function safetyCopy(): Promise<File> {
   const at = new Date().toISOString();
   const books = (await allBooks()).map(({ id, title, authors, year, pdfSize }) => ({ id, title, authors, year, pdfSize }));
-  const copy: Copy = { program: NAME, format: 1, at, books, changes: await allChanges(), requests: await leaving(), kept: (await allKept()).filter((m) => !m.theirs), figures: (await allFigures()).filter((m) => !m.theirs), edits: await setting('edits'), notes: await allWritten(),
+  const copy: Copy = { program: NAME, format: 1, at, books, changes: await allChanges(), ...apart(await leaving()), kept: (await allKept()).filter((m) => !m.theirs), figures: (await allFigures()).filter((m) => !m.theirs), edits: await setting('edits'), notes: await allWritten(),
     boards: (await allBoards()).map((b) => packed(b.key, '', b.versions)), pictures: await read<KeptPicture[]>('pictures', (s) => s.getAll()) };
   return new File([JSON.stringify(copy)], tr`cópia do leitor ${at.slice(0, 16).replace('T', ' ').replace(':', 'h')}.json`, { type: 'application/json' });
 }
@@ -677,7 +677,7 @@ export async function restore(file: File): Promise<number> {
   // If the user has said anything else of the citations of a book since, that is what counts.
   const all = await allRequests();
   const [asked, known] = [new Set(ours(all).map((r) => r.book)), new Set(all.map((r) => r.id))]; // one that another device says is here already, as it is now
-  const requests = (copy.requests ?? []).filter((r) => !asked.has(r.book) && !known.has(r.id));
+  const requests = [...copy.requests ?? [], ...copy.renoted ?? []].filter((r) => !asked.has(r.book) && !known.has(r.id));
   await write('requests', (s) => requests.forEach((r) => s.put(r)));
   const said = new Map((await allKept()).map((m) => [`${m.book}/${m.key}`, m.at]));
   const marks = (copy.kept ?? []).filter((m) => (said.get(`${m.book}/${m.key}`) ?? '') < m.at);

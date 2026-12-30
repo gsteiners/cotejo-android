@@ -41,6 +41,8 @@ const drawn = (num = 1) => b.run<number[] | null>(`(() => {
   return [(a.x - p.x) * by, (a.y - p.y) * by, (a.right - p.x) * by, (a.bottom - p.y) * by];
 })()`);
 const near = (is: number[] | null, should: number[], by = 1.5) => { if (!is || is.some((v, i) => Math.abs(v - should[i]) > by)) throw new Error(`${is?.map((n) => n.toFixed(1))} is not ${should}`); };
+/** Waits for the figure to be drawn there: it is shown only after it was kept in the disk, which others may be using. */
+const comes = (should: number[], by = 1.5) => b.until(`the figure at ${should}`, async () => { const is = await drawn(); return !!is && is.every((v, i) => Math.abs(v - should[i]) <= by); });
 /** Which parts of the pages the panel shows as figures. */
 const shown = () => b.run<string[]>(`[...document.querySelectorAll('aside [data-figures] [data-picture-of]')].filter((e) => e.getClientRects().length).map((e) => e.dataset.pictureOf)`);
 const framing = () => b.run<string>(`document.querySelector('[data-framebar] p')?.innerText ?? ''`);
@@ -59,18 +61,18 @@ test('the figure is drawn again, its corners move, and what has the same caption
   await wait(300);
   expect(await framing()).toBe('Arraste os cantos, ou desenhe a figura de novo.');
   expect(await buttons()).toEqual(['Juntar outra parte', 'Tirar a figura', 'Pronto']);
-  near(await drawn(), BOX);
+  await comes(BOX);
   expect(await panel()).toBe(true); // there is room for it beside the pages
   await b.shot('framing');
 
   await draw([60, 100], [300, 170]);
-  near(await drawn(), [60, 100, 300, 170]);
+  await comes([60, 100, 300, 170]);
   expect(await buttons()).toContain('Usar a automática');
   const corner = await b.run<Point>(`(() => { const r = document.querySelector('[data-corner=se] span').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
   const by = (await sheet()).width / PAGE.width;
   await b.drag(corner, [{ x: corner.x + 40 * by, y: corner.y + 20 * by }]);
   await wait(250);
-  near(await drawn(), [60, 100, 340, 190]);
+  await comes([60, 100, 340, 190]);
   await b.tap(await on(200, 260)); // too small to be one, and it opens nothing
   await b.until('why not', async () => (await text()).includes('A área é pequena demais'));
   near(await drawn(), [60, 100, 340, 190]);
@@ -94,11 +96,11 @@ test('the figure is drawn again, its corners move, and what has the same caption
   await cited();
   expect(await shown()).toEqual([adjusted]);
   await press('Desfazer a última');
-  await wait(300);
+  await b.until('the first stroke', async () => ![undefined, adjusted].includes((await shown())[0]));
   const [before] = await shown();
   near(before.split('|').slice(1).map(Number), [60, 100, 300, 170]);
   await press('Desfazer a última');
-  await wait(300);
+  await b.until('the figure of Cotejo', async () => (await shown())[0] === first);
   expect(await shown()).toEqual([first]);
   expect(await b.run('!!document.querySelector("[aria-label^=Desfazer]")')).toBe(false);
   fine();
@@ -112,14 +114,14 @@ test('it is in many parts, one is taken off, and then all; the one that Cotejo f
   expect(await framing()).toBe('Arraste para desenhar a outra parte.');
   expect(await drawn()).toBe(null);
   await draw([60, 90], [300, 140]);
-  near(await drawn(), [60, 90, 300, 140]);
+  await comes([60, 90, 300, 140]);
   expect(await buttons()).toEqual(['Seguinte (2 de 2)', 'Juntar outra parte', 'Usar a automática', 'Tirar esta', 'Pronto']);
   await press('Seguinte (2 de 2)');
   await wait(300);
-  near(await drawn(), BOX);
+  await comes(BOX);
   await press('Tirar esta');
   await wait(300);
-  near(await drawn(), [60, 90, 300, 140]);
+  await comes([60, 90, 300, 140]);
   await press('Tirar a figura');
   await wait(300);
   expect([await framing(), await drawn(), await buttons()]).toEqual(['Arraste para desenhar a figura.', null, ['Usar a automática', 'Pronto']]);
@@ -134,7 +136,7 @@ test('it is in many parts, one is taken off, and then all; the one that Cotejo f
   await press('Juntar uma figura');
   await press('Usar a automática');
   await wait(300);
-  near(await drawn(), BOX);
+  await comes(BOX);
   expect(await buttons()).toEqual(['Juntar outra parte', 'Tirar a figura', 'Pronto']);
   await press('Pronto');
   expect(await shown()).toEqual([`1|${BOX.join('|')}`]);
@@ -179,7 +181,7 @@ test('on a phone that stands the bar fits, the panel gives way to the page, and 
   await press('Ajustar a figura');
   await wait(400);
   expect(await panel()).toBe(false);
-  near(await drawn(), BOX, 2);
+  await comes(BOX, 2);
   await press('Juntar outra parte');
   await draw([60, 100], [300, 150]);
   const fits = await b.run<{ left: number; right: number; top: number; bottom: number; high: number }>(`(() => {

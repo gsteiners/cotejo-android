@@ -49,6 +49,13 @@ export async function press(name: string) {
   if (!p) throw new Error(`There is no button “${name}” ${await b.run('[document.querySelectorAll("[data-chosen]").length, document.querySelector("[data-page]")?.closest(".overflow-auto").scrollTop, document.body.innerText.slice(0,300)].join(" # ")')}`);
   await b.tap(p);
 }
+/** A finger on a book that has just opened. It leaves without waiting for the page to answer: that takes long while the page is busy, and would be a finger that holds still, which selects. */
+export async function touch(p: Point) {
+  const down = b.touch('touchStart', [p]);
+  await wait(40);
+  await Promise.all([down, b.touch('touchEnd', [])]);
+  await wait(120);
+}
 export const handle = (edge: 'start' | 'end') => b.run<Point>(`(() => { const r = document.querySelector('[data-edge="${edge}"] span').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
 /** Writes in the box that is open. */
 export async function type(what: string) {

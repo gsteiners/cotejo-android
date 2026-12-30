@@ -288,7 +288,7 @@ export function MarkList({ views, book, file, crops, codes, coding, kept, onChoo
 export function Cited({ c }: { c: Said }) {
   return (
     <span className={c.gone ? 'block line-through opacity-60' : 'block'}>
-      <span className="block text-xs text-muted">{[c.cited_kind !== 'work' && SOURCE_KINDS[c.cited_kind]?.label, pageLabel(c), STANCES[c.stance]?.label, !c.review && c.confidence === 'low' && tr`duvidosa`, c.gone ? tr`não é citação` : c.made ? (c.request?.theirs ? tr`criada em outro aparelho` : tr`criada aqui`) : (c.request || c.resized) && ((c.request ?? c.resized)!.theirs ? tr`conferida em outro aparelho` : tr`conferida aqui`)].filter(Boolean).join(' · ')}</span>
+      <span className="block text-xs text-muted">{[c.cited_kind !== 'work' && SOURCE_KINDS[c.cited_kind]?.label, pageLabel(c), STANCES[c.stance]?.label, !c.review && c.confidence === 'low' && tr`duvidosa`, c.gone ? tr`não é citação` : c.made ? (c.request?.theirs ? tr`criada em outro aparelho` : tr`criada aqui`) : (c.request || c.resized) && ((c.request ?? c.resized)!.theirs ? tr`conferida em outro aparelho` : tr`conferida aqui`), c.renoted && tr`nota corrigida`].filter(Boolean).join(' · ')}</span>
       <span className="block font-medium break-words">{c.cited_author_name || tr`Autor não identificado`}</span>
       <span className="block text-sm text-muted break-words">{c.cited_title || tr`Título não identificado`}{c.cited_year ? `, ${c.cited_year}` : ''}</span>
     </span>

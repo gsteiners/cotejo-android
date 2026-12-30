@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { Listed, Making, Name, Request, Wish, backTo, changedSince, doubtful, isOpen, joined, make as made, makingOf, namesOf, noteOf, searcher, wish, wishes, withRequests } from '../src/requests';
+import { Listed, Making, Name, Request, Wish, apart, backTo, besideNote, changedSince, doubtful, isOpen, joined, make as made, makingOf, namesOf, noteOf, searcher, wish, wishes, withRequests } from '../src/requests';
 import type { Citation, Note } from '../src/types';
 
 let last = 0;
@@ -52,6 +52,27 @@ test('what is said of the passage and what is said of the work leave each other 
   expect(over(wish([], about, name(1), { what: 'reject' }, id), [make(1, { review: 'corrected', quote_passage: 'Outro trecho' })])).toMatchObject({ citations: [{ gone: true }], lost: 0 });
   const before = wishes(both, name(1), 'passage');
   expect(over(backTo(wish(both, about, name(1), null, id, 'passage'), about, before, id)).citations[0].quote_passage).toBe('Outro trecho');
+});
+
+test('a note is corrected for all the citations it has, apart from the rest, and only while it is what was seen', () => {
+  const note = (id: number, number: string, text: string, start_page = 1) => ({ id, number, text, start_page, start_pos: id }) as Note;
+  const notes = [note(11, '4', 'Correio do Palco,'), note(12, '1', 'January 1962, em Hale'), note(13, '5', 'Luz, A terra', 2)];
+  const cut = [1, 2, 3].map((n) => make(n, { note_id: n < 3 ? 12 : 13, note_text: n < 3 ? '[1] January 1962, em Hale' : '[5] Luz, A terra' }));
+  const names = namesOf(cut);
+  const said = (requests: Request[], citations = cut) => withRequests(citations, namesOf(citations), requests, notes);
+  const join: Wish = { what: 'note', note: { join: 'before', was: '[1] January 1962, em Hale' } };
+  const r = wish(wish([], about, [names.get(1)!], { what: 'reject' }, id), about, [names.get(1)!], join, id);
+  expect(said(r).citations.map((c) => [c.note_text, !!c.gone, !!c.renoted, isOpen(c)])).toEqual([['[4] Correio do Palco, 1 January 1962, em Hale', true, true, false], ['[4] Correio do Palco, 1 January 1962, em Hale', false, true, true], ['[5] Luz, A terra', false, false, true]]);
+  const typed = wish(r, about, [names.get(1)!], { what: 'note', note: { number: '4', text: 'O que é', was: '[1] January 1962, em Hale' } }, id);
+  expect([typed.length, said(typed).citations[1].note_text]).toEqual([2, '[4] O que é']);
+  expect(said(wish(typed, about, [names.get(1)!], null, id, 'note')).citations[1].note_text).toBe(cut[1].note_text);
+  expect(changedSince(typed, wishes(r, [names.get(1)!], 'note'))).toBe(true);
+  expect(said(backTo(typed, about, wishes(r, [names.get(1)!], 'note'), id)).citations[1].note_text).toContain('Correio');
+  // In a package that has it already, or where the note is another.
+  expect(said(r, cut.map((c) => ({ ...c, note_text: '[4] Outra' })))).toMatchObject({ citations: [{ note_text: '[4] Outra' }, {}, {}], lost: 1 });
+  expect([besideNote(notes, notes[0], 'before'), besideNote(notes, notes[0], 'after'), besideNote(notes, notes[2], 'after')]).toEqual([false, true, false]);
+  expect(apart(r)).toEqual({ requests: [r[0]], renoted: [r[1]] });
+  expect(apart([r[0]])).toEqual({ requests: [r[0]] });
 });
 
 test('a citation made here is one more, and each change of it is a request in place of the last', () => {

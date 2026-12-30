@@ -1,17 +1,17 @@
-// Highlights as cards for Excalidraw, in the text that it copies itself: one pastes it in a drawing of Obsidian. It does as `cards/draw.ts` of Cotejo,
+// Highlights, and citations, as cards for Excalidraw, in the text that it copies itself: one pastes it in a drawing of Obsidian. It does as `cards/draw.ts` of Cotejo,
 // with the data as `cards`, in `excerpts.py`, gives them: a change to one goes to the other, and `cards.test.ts` compares them.
 //
 // A card is three boxes in a group, each with its link: the passage opens the highlight in Cotejo; the reference, with the codes, in Zotero; and the
-// last one, here. All of them keep the keys in `customData`, by which Cotejo knows of which highlight a card is.
+// last one, here. All of them keep the keys in `customData`, by which Cotejo knows of which highlight or citation a card is.
 import type { Book, Mark } from './book';
 import { isEpub } from './book';
 import { isCode, pathOf } from './codes';
 import type { Crops } from './crops';
 import { tr } from './lang';
-import { MarkLink, inCotejo, inReader } from './links';
+import { MarkLink, inCotejo, inReader, nameOf } from './links';
 import { Box, Crop, isCrop } from './marks';
 import { citedAs, inZotero, insideMarks } from './notes';
-import { pageLabel } from './types';
+import { Citation, pageLabel } from './types';
 
 export interface Card extends MarkLink {
   /** Of a crop. */
@@ -22,6 +22,8 @@ export interface Card extends MarkLink {
   codes: string[];
   /** The citation, as (Silva, 2010, p. 45). */
   said: string;
+  /** Of a citation: what is cited, as `Silva, Título (2010)`. */
+  cites?: string;
 }
 /** The picture of a crop, as Excalidraw keeps it: known by its content. */
 export interface Picture { id: string; dataURL: string; width: number; height: number }
@@ -50,6 +52,27 @@ export function cardOf(book: Pick<Book, 'format' | 'contents' | 'said' | 'work'>
   };
 }
 
+const short = (text: string, most: number) => { const t = tidy(text).replace(/^[ .,;:]+$/, '').replace(/[ .,;:]+$/, ''); return t.length <= most ? t : `${t.slice(0, most - 1).trimEnd()}…`; };
+const TITLED = ['work', 'periodical piece', 'diary', 'photograph', 'map', 'painting', 'image'];
+/** What a citation is of, in few words: `cited_as`, in `excerpts.py`, but for the place of an archive, which it takes from the whole book. */
+export function workCited(c: Pick<Citation, 'cited_author_name' | 'cited_title' | 'cited_year' | 'cited_kind'>): string {
+  const year = c.cited_year ? ` (${c.cited_year})` : '';
+  const [author, title] = [tidy(c.cited_author_name), tidy(c.cited_title)];
+  if (c.cited_kind === 'newspaper') return author + year;
+  if (!TITLED.includes(c.cited_kind)) return short(title || author, 100); // the others are known by the whole reference
+  return [author, author && title.startsWith(author) ? '' : short(title.split(': ')[0], 80)].filter(Boolean).join(', ') + year;
+}
+
+/** The card of a citation, or null when no package has it. One whose passage was not found has its note. */
+export function cardOfCited(book: Pick<Book, 'format' | 'said' | 'work'>, file: string, c: Citation): Card | null {
+  const citation = nameOf(c);
+  const epub = isEpub(book);
+  return citation === null ? null : {
+    highlight: '', citation, file, page: epub ? 0 : c.page_num, area: null, text: insideMarks(tidy(c.quote_passage || c.note_text)), comment: '', color: '', codes: [],
+    said: citedAs(book.said, book.work, c.printed_page || !epub ? pageLabel(c) : ''), cites: workCited(c),
+  };
+}
+
 // --------------------------------------------------------------------------- the drawing
 
 const WIDTH = 420, PAD = 5, LINE = 1.15;
@@ -59,6 +82,8 @@ const TALLEST = 2000;
 /** A picture is no taller than this, nor much larger than on the page. */
 const PICTURE = 600, LARGER = 1.5;
 const LONGEST = 400, TITLE = 90;
+/** The colour of the card of a citation, which has none of its own: that of its passage in the page. */
+const CITATION = '#338ced';
 /** Helvetica, among the letters of Excalidraw. Android has another in its place, the same for this page and for Obsidian. */
 const FONT = 2;
 
@@ -131,10 +156,11 @@ function pictured(p: Picture, area: Box, comment: string, x: number, y: number, 
 }
 
 function drawOne(c: Card, title: string, reader: string, x: number, y: number, picture?: Picture): { elements: Element[]; height: number } {
-  const color = /^#[0-9a-f]{6}$/i.test(c.color) ? c.color : '#aaaaaa';
-  const look = { groupIds: [newId()], strokeColor: color, customData: { cotejo: { highlight: c.highlight, file: c.file, page: c.page } } };
+  const color = /^#[0-9a-f]{6}$/i.test(c.color) ? c.color : c.citation ? CITATION : '#aaaaaa';
+  const look = { groupIds: [newId()], strokeColor: color, customData: { cotejo: { ...(c.citation ? { citation: c.citation } : { highlight: c.highlight }), file: c.file, page: c.page } } };
   const comment = c.comment && `✎ ${cut(c.comment, LONGEST)}`;
-  const body = [c.text && `“${cut(c.text, LONGEST)}”`, comment].filter(Boolean).join('\n\n') || tr`Recorte da página`;
+  const cites = c.cites && tr`Cita: ${c.cites}`;
+  const body = [c.text && `“${cut(c.text, LONGEST)}”`, cites, comment].filter(Boolean).join('\n\n') || tr`Recorte da página`;
   const about = [`${c.said} ${cut(title, TITLE)}`, c.codes.map((p) => p.split('/').join(' › ')).join(' · ')].filter(Boolean).join('\n');
   const upper = { ...look, backgroundColor: pale(color), link: inCotejo(c) };
   const passage = picture && c.area ? pictured(picture, c.area, comment, x, y, upper) : box(body, 18, x, y, '#1e1e1e', upper);

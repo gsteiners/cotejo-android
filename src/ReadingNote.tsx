@@ -11,6 +11,7 @@ import { when, tr, trn } from './lang';
 import { said } from './Library';
 import { clean, same, titleOf } from './noteHtml';
 import { LONGEST, Written, isClash, isNoteStuck, readingNote, readingNotes } from './notes';
+import type { MarkLink } from './links';
 import { Brought, begin, blank, blockAt, bring, hasMark, isInside, linkAt, pasted, read, schema, setBlock, setLink, write } from './noteSchema';
 import { Account, KeptNotes, decideNote, notesOf, writeNote } from './store';
 import { noteSoon, sync, tell, useSync, watch } from './sync';
@@ -410,8 +411,8 @@ function Editor({ note, onFollow }: { note: ReadingNote; onFollow: (address: str
 
 // --------------------------------------------------------------------------- the addresses in a note
 
-/** The keys of the highlight an address is of, in Zotero or in Cotejo, and its page in the PDF, if it says it. */
-export function markOf(address: string): { highlight: string; file: string; page: number } | null {
+/** The keys of the highlight, or the citation, an address is of, in Zotero or in Cotejo, and its page in the PDF, if it says it. */
+export function markOf(address: string): MarkLink | null {
   const there = /^zotero:\/\/open-pdf\/library\/items\/([A-Z0-9]{8})(?:\?(.*))?$/.exec(address);
   if (there) {
     const asked = new URLSearchParams(there[2]);
@@ -419,5 +420,6 @@ export function markOf(address: string): { highlight: string; file: string; page
   }
   const here = /^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/#\/leitor\?(.*)$/.exec(address);
   const asked = here && new URLSearchParams(here[1]);
+  if (asked?.has('citacao')) return { highlight: '', citation: asked.get('citacao')!, file: asked.get('arquivo') ?? '', page: Number(asked.get('p')) || 0 };
   return asked?.has('destaque') ? { highlight: asked.get('destaque')!, file: asked.get('arquivo') ?? '', page: Number(asked.get('p')) || 0 } : null;
 }

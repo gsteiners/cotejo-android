@@ -40,16 +40,22 @@ test('every picture is made again in the end, however long the others take to be
   const canvas = { style: {}, isConnected: true, parentElement: { style: {} } } as unknown as HTMLCanvasElement;
   const waiting: (() => void)[] = [];
   globalThis.requestAnimationFrame = ((f: () => void) => waiting.push(f)) as unknown as typeof requestAnimationFrame;
-  const busy = (ms: number) => { for (const end = performance.now() + ms; performance.now() < end;); };
+  // A clock of its own: with the real one, the time that other programs take from this one would count as drawing.
+  let clock = 1000;
+  const { now } = performance;
+  performance.now = () => clock;
+  const busy = (ms: number) => { clock += ms; };
   const pictures = Array.from({ length: 120 }, () => 1);
   const appState = { scrollX: 0, scrollY: 0, zoom: { value: 2 }, width: 600, height: 500, viewBackgroundColor: '#fff', shouldCacheIgnoreZoom: false };
   let draws = 0;
-  paced({ canvas, appState, elementsMap: new Map(), visibleElements: [] }, () => {
-    draws++;
-    pictures.forEach((zoom, i) => { busy(0.3); if (zoom !== 2 && mayRemake()) { busy(0.5); pictures[i] = 2; } });
-  });
-  expect(pictures).toContain(1); // not all at once
-  while (waiting.length && draws < 100) waiting.shift()!();
+  try {
+    paced({ canvas, appState, elementsMap: new Map(), visibleElements: [] }, () => {
+      draws++;
+      pictures.forEach((zoom, i) => { busy(0.3); if (zoom !== 2 && mayRemake()) { busy(0.5); pictures[i] = 2; } });
+    });
+    expect(pictures).toContain(1); // not all at once
+    while (waiting.length && draws < 100) waiting.shift()!();
+  } finally { performance.now = now; }
   expect(pictures).not.toContain(1);
   expect(draws).toBeLessThan(15);
 });

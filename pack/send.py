@@ -74,10 +74,11 @@ def _devices(said: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
 
 def _asked(said: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     """What the user asked in all the devices. The same request may be in two files, and once taken back it is never asked again: that is what counts."""
-    requests: Dict[str, Dict[str, Any]] = {}
-    for r in (r for s in said for r in s["requests"]):
-        if r["id"] not in requests or r.get("withdrawn"):
-            requests[r["id"]] = r
+    requests: Dict[str, Dict[str, Dict[str, Any]]] = {"requests": {}, "renoted": {}}  # those of notes are beside the others
+    for name, asked in requests.items():
+        for r in (r for s in said for r in s.get(name, ())):
+            if r["id"] not in asked or r.get("withdrawn"):
+                asked[r["id"]] = r
     if not said:
         return None
     # What was said of the old highlights and of the figures is apart: of the same one, the last word counts.
@@ -87,7 +88,7 @@ def _asked(said: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
             key = k["key"] if name == "kept" else (k["book"], json.dumps(k["caption"]), k["text"])
             if key not in some or k["at"] > some[key]["at"]:
                 some[key] = k
-    return {"format": FORMAT, "at": max(s["at"] for s in said), "requests": list(requests.values()), **{name: list(some.values()) for name, some in last.items() if some}}
+    return {"format": FORMAT, "at": max(s["at"] for s in said), "requests": list(requests["requests"].values()), **({"renoted": list(requests["renoted"].values())} if requests["renoted"] else {}), **{name: list(some.values()) for name, some in last.items() if some}}
 
 
 class Shelf:

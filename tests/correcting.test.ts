@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { pack } from './book';
 import { wait } from './browser';
 import { enter, koofr, start } from './koofr';
-import { add, address, at, b, chosen, fine, folder, go, handle, library, press, quote, settled, text } from './setup';
+import { add, address, at, b, chosen, fine, folder, go, handle, library, press, quote, settled, text, touch } from './setup';
 
 type More = Parameters<typeof pack>[6];
 const LIBRARY = [['ZOTERO01', 'Eva Luz; Rui Sá', 'A terra e a luz', 2001, 0], ['', 'Ana Prado', 'O arco', 1990, 7]];
@@ -64,7 +64,7 @@ test('the doubtful ones are checked one after the other, and what was said stays
 
 test('the work cited is chosen from those of the computer, in one place or in all', async () => {
   await open({});
-  await b.tap(await at(4, 1));
+  await touch(await at(4, 1));
   await has('A Cited Work');
   await press('Corrigir…');
   await type('procura', 'terra eva');
@@ -122,7 +122,7 @@ test('the passage of a citation has handles, and changes apart from the work', a
   // It is still there to be checked, and what is said of the work leaves the passage alone.
   await press('Confirmar');
   await b.until('the end', async () => (await text()).includes('Fim das duvidosas'));
-  await b.tap(await at(5, 1));
+  await touch(await at(5, 1));
   await has('Você confirmou esta citação');
   expect(await quote()).toContain('Line 5 is');
   await pull('start', 3, 6);
@@ -138,7 +138,7 @@ test('the passage of a citation has handles, and changes apart from the work', a
   await b.until('the request', () => koofr.requests.all.length === 1);
   expect(koofr.requests.all[0]).toMatchObject({ what: 'resize', of: [{ page: 1, quote: 'Here a sentence' }], passage: { was: 'Here a sentence', text: 'Here a sentence has the number of its note. Line 5 is', start: [1, expect.any(Number)], printed: '11' } });
   await reopen();
-  await b.tap(await at(5, 1));
+  await touch(await at(5, 1));
   await press('Voltar ao trecho de antes');
   await b.until('the first passage', async () => (await quote()) === 'Here a sentence');
   await b.until('what was taken back', () => koofr.requests.all.length === 1 && !!koofr.requests.all[0].withdrawn, 20000);
@@ -147,7 +147,7 @@ test('the passage of a citation has handles, and changes apart from the work', a
 
 test('a highlight over a citation keeps the handles, until the passage is asked for', async () => {
   await open({}, undefined, [[1, 4, 0, 1]]);
-  await b.tap(await at(4, 1));
+  await touch(await at(4, 1));
   await has('Seu destaque');
   expect(await panel()).not.toContain('A Cited Work');
   await press('Citação');
@@ -165,12 +165,12 @@ test('a highlight over a citation keeps the handles, until the passage is asked 
 
 test('what was rejected is no more under the finger, and the panel can take it back', async () => {
   await open({});
-  await b.tap(await at(4, 0));
+  await touch(await at(4, 0));
   await has('A Cited Work');
   await press('Não é citação');
   await has('Voltar atrás');
   await press('← Citações da página');
-  await b.tap(await at(4, 0));
+  await touch(await at(4, 0));
   expect(await panel()).toContain('Nesta página');
   expect(await panel()).toContain('não é citação');
   fine();
@@ -179,7 +179,7 @@ test('what was rejected is no more under the finger, and the panel can take it b
 test('requests go to Koofr, one taken back is said to be, and Cotejo answers in the package', async () => {
   await start();
   await open({ low: [2] });
-  await b.tap(await at(4, 1));
+  await touch(await at(4, 1));
   await press('Confirmar');
   await press('← Citações da página');
   await said('off');
@@ -208,8 +208,50 @@ test('requests go to Koofr, one taken back is said to be, and Cotejo answers in 
   await b.until('nothing to say', () => koofr.requests.all.length === 0, 20000);
   expect(await panel()).not.toContain('feita aqui');
   await b.until('the page where the reading was', async () => { const { y } = await at(4, 1, 2); return y > 0 && y < 612 && b.run('!!document.querySelector("[data-page=\'2\'] canvas")'); });
-  await b.tap(await at(4, 1, 2));
+  await touch(await at(4, 1, 2));
   await has('Confirmada no Cotejo.');
+  fine();
+});
+
+test('the note of a citation is corrected, typed or joined with the next, and goes to Koofr beside the others', async () => {
+  await start();
+  await open({});
+  await press('Fechar');
+  await library();
+  await enter();
+  await reopen();
+  await touch(await at(4, 1));
+  await press('Corrigir a nota…');
+  await has('Juntar com a nota seguinte');
+  expect(await panel()).not.toContain('Juntar com a nota anterior'); // it is the first of the book
+  expect(await b.run('document.querySelector("form[aria-label=\'Corrigir a nota\'] .btn-primary").disabled')).toBe(true);
+  await b.shot('correcting-note');
+  await press('Juntar com a nota seguinte');
+  await has('Você corrigiu esta nota.');
+  await has('1 Someone, A Cited Work, 1901, p. 12. 2 2 Another note, that nobody calls.');
+  await b.shot('correcting-note-done');
+  await b.until('the request', () => koofr.requests.all.length === 1);
+  expect(Object.values(koofr.written).flatMap((w) => [w.requests?.length, w.renoted?.length]).filter((n) => n !== undefined)).toEqual([0, 1]);
+  expect(koofr.requests.all[0]).toMatchObject({ what: 'note', note: { join: 'after', was: '1 Someone, A Cited Work, 1901, p. 12.' }, of: [{ page: 1 }] });
+  await press('Voltar à nota de antes');
+  await b.until('the note as it was', async () => !(await panel()).includes('Another note'));
+  await press('Corrigir a nota…');
+  await type('numero-nota', '7');
+  await type('texto-nota', 'Someone, O livro certo');
+  await press('Salvar');
+  await has('Nota 7');
+  await has('Someone, O livro certo');
+  // It is there when the book opens again, and undoing in this one is of what was done in it.
+  await press('Desfazer a última');
+  await b.until('the note as it was', async () => !(await panel()).includes('O livro certo'));
+  await press('Desfazer a última');
+  await has('Another note');
+  await press('Fechar');
+  await library();
+  await reopen();
+  await touch(await at(4, 1));
+  await has('Another note');
+  await has('nota corrigida');
   fine();
 });
 
@@ -227,7 +269,7 @@ test('a passage becomes a citation, which changes and goes away like the others'
   await has('no seu Zotero');
   await press('Eva Luz; Rui Sá');
   // Neither a touch on the text nor the handles lose what was said.
-  await b.tap(await at(9, 2));
+  await touch(await at(9, 2));
   await wait(500);
   await pull('end', 5, 2);
   await quoted('Here a sentence has the number of its note. Line 5 is');
@@ -237,7 +279,7 @@ test('a passage becomes a citation, which changes and goes away like the others'
   await b.until('the citation', async () => (await text()).includes('Citação criada'));
   await has('1 correção feita aqui.');
   await b.shot('creating-done');
-  await b.tap(await at(5, 1));
+  await touch(await at(5, 1));
   await has('Você criou esta citação');
   expect(await panel()).toContain('A terra e a luz, 2001');
   // Its passage and its work change, a step each.
@@ -260,13 +302,13 @@ test('a passage becomes a citation, which changes and goes away like the others'
   });
   // It is there when the book opens again, and what may have reached the computer is taken back.
   await reopen();
-  await b.tap(await at(5, 1));
+  await touch(await at(5, 1));
   await press('Excluir');
   await b.until('it to go', async () => (await text()).includes('Citação excluída'));
   await b.until('what was taken back', () => koofr.requests.all.length === 1 && !!koofr.requests.all[0].withdrawn, 20000);
   await press('Desfazer a última');
   await has('1 correção feita aqui.');
-  await b.tap(await at(5, 1));
+  await touch(await at(5, 1));
   await has('Você criou esta citação');
   fine();
 });
@@ -290,7 +332,7 @@ test('a citation that is being made may be given up, and leaves nothing', async 
 
 test('the safety copy has the requests, for the computer and for another tablet', async () => {
   await open({});
-  await b.tap(await at(4, 1));
+  await touch(await at(4, 1));
   await press('Não é citação');
   await has('Voltar atrás');
   await press('Fechar');

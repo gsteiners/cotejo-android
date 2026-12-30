@@ -1,7 +1,7 @@
 // Putting codes on the highlights with a finger, and what zotero.org gets.
 import { beforeEach, expect, test } from 'bun:test';
-import { Point, wait } from './browser';
-import { add, address, at, b, fine, go, library, press, settled, text } from './setup';
+import { wait } from './browser';
+import { add, address, at, b, fine, go, library, press, settled, text, touch } from './setup';
 import { addPack, connectTo, inTheComputer, mark, noteOfCodes, only, open, panel, read, syncNow, zotero } from './zotero';
 
 beforeEach(async () => {
@@ -22,13 +22,6 @@ const said = async (what: string) => {
   await b.send('Input.insertText', { text: what });
   await wait(100);
 };
-/** A finger on a book that has just opened. It leaves without waiting for the page to answer: that takes long while the page is busy, and would be a finger that holds still, which selects. */
-async function touch(p: Point) {
-  const down = b.touch('touchStart', [p]);
-  await wait(40);
-  await Promise.all([down, b.touch('touchEnd', [])]);
-  await wait(120);
-}
 const tagsOf = (key: string) => zotero.items.get(key)!.tags.map((t: { tag: string }) => t.tag);
 
 test('a code goes on and off with a touch, and Zotero gets the tag as the plugin writes it', async () => {

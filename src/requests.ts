@@ -1,6 +1,7 @@
 // What the user says of a citation here is a request, which Cotejo carries out (`services/tablet_requests.py` there, which reads these shapes).
-// This has no page, database or network. A citation has at most two requests that count: one about the work it is of, or whether it is a citation,
-// and one about its passage. Neither depends on the other. One that was made here has a single request, which says all there is of it.
+// This has no page, database or network. A citation has at most three requests that count: one about the work it is of, or whether it is a citation,
+// one about its passage, and one about its note, which goes for all the citations of that note. None depends on the others. One that was made here has a
+// single request, which says all there is of it.
 // Those of the user's other devices are kept with ours (`theirs`), so that they are seen, changed and undone here as if they had been made here.
 import type { Range } from './text';
 import type { Citation, Note, Origin, Place } from './types';
@@ -12,12 +13,15 @@ export interface Name { origins: Origin[]; page: number; printed: string; cited:
 
 /** What a citation supports now: `was` is what the package had, by which Cotejo knows whether it changed there. */
 export interface Passage { start: Place; end: Place; text: string; was: string; /** The number of the page where it ends. */ printed: string }
-/** What the user wants of a citation. `cited` comes only with `update`, and `passage` with `resize`; `create`, which goes through `make`, has both. */
-export interface Wish { what: 'confirm' | 'reject' | 'update' | 'resize' | 'create'; cited?: Cited; passage?: Passage }
+/** How a note is corrected: it is one with a neighbour, or it is what was typed. `was` is what the package had, `note_text` of the citation. */
+export interface Renoted { join?: 'before' | 'after'; number?: string; text?: string; was: string }
+/** What the user wants of a citation. `cited` comes only with `update`, `passage` with `resize` and `note` with `note`; `create`, which goes through `make`, has both. */
+export interface Wish { what: 'confirm' | 'reject' | 'update' | 'resize' | 'create' | 'note'; cited?: Cited; passage?: Passage; note?: Renoted }
 /** What there is to say of a citation that the user makes. */
 export interface Making { cited: Cited; passage: Passage }
-type Lane = 'work' | 'passage';
-const laneOf = ({ what }: Pick<Wish, 'what'>): Lane => (what === 'resize' ? 'passage' : 'work');
+const LANES = ['work', 'passage', 'note'] as const;
+type Lane = (typeof LANES)[number];
+const laneOf = ({ what }: Pick<Wish, 'what'>): Lane => (what === 'resize' ? 'passage' : what === 'note' ? 'note' : 'work');
 export interface Request extends Wish {
   book: string; id: string; at: string;
   /** Which PDF it is, also if the book leaves the tablet. */
@@ -55,12 +59,23 @@ export function namesOf(citations: Citation[]): Map<number, Name> {
 }
 
 /** A citation with what the user said of it. One that they say is none stays, `gone`, so that they can change their mind. */
-export interface Said extends Citation { request?: Request; resized?: Request; gone?: boolean; /** It was made here, and no package has it. */ made?: number }
+export interface Said extends Citation { request?: Request; resized?: Request; /** Its note was corrected, maybe from another citation that has it. */ renoted?: Request; gone?: boolean; /** It was made here, and no package has it. */ made?: number }
 
 /** The note called at the end of a passage, or inside it, which is the one of a citation made there: `create` of `corrections.py` has the same rule. */
 export const noteOf = (notes: Note[], [[from, a], [to, b]]: Range): Note | null => notes
   .filter(({ marker_page: p, marker_start: at }) => p > 0 && (p > from || (p === from && at >= a)) && (p < to || (p === to && at <= b + 3)))
   .reduce<Note | null>((last, n) => (!last || n.marker_page > last.marker_page || (n.marker_page === last.marker_page && n.marker_start > last.marker_start) ? n : last), null);
+
+/** A note once it is corrected, as near as can be told here: Cotejo reads the text of two that are joined again, in the page. */
+export function renotedAs(notes: Note[], note: Note, { join, number, text }: Renoted): Pick<Note, 'number' | 'text'> {
+  if (!join) return { number: number ?? note.number, text: text ?? note.text };
+  const order = notes.toSorted((a, b) => a.start_page - b.start_page || a.start_pos - b.start_pos);
+  const at = order.findIndex((n) => n.id === note.id);
+  const [first, second] = join === 'before' ? [order[at - 1], note] : [note, order[at + 1]];
+  return first && second ? { number: first.number, text: [first.text, second.number === '?' ? '' : second.number, second.text].filter(Boolean).join(' ') } : note;
+}
+/** Whether there is a note before this one, or after it, to be joined with. */
+export const besideNote = (notes: Note[], note: Note, join: 'before' | 'after') => notes.some((n) => (n.start_page - note.start_page || n.start_pos - note.start_pos) * (join === 'before' ? -1 : 1) > 0);
 
 /** The citations made here, as Cotejo will have them. */
 const madeHere = (requests: Request[], notes: Note[]): Said[] => requests.flatMap((request) => {
@@ -91,9 +106,12 @@ export function withRequests(citations: Citation[], names: Map<number, Name>, re
   const wanted = new Map(these.flatMap((r) => r.of.map((n) => [laneOf(r) + keyOf(n), r] as const)));
   if (!wanted.size) return { citations: made.length ? [...citations, ...made] : citations, lost: 0, late: elsewhere };
   const found = new Set<Request>();
-  const said = citations.map((as): Said => {
+  /** By the note, as it is of others too. */
+  const corrected = new Map<number, Request>();
+  const looked = citations.map((as): Said => {
     const name = names.get(as.id);
-    const [request, resized] = name ? (['work', 'passage'] as const).map((lane) => wanted.get(lane + keyOf(name))) : [];
+    const [request, resized, renoted] = name ? LANES.map((lane) => wanted.get(lane + keyOf(name))) : [];
+    if (renoted && as.note_id !== null && as.note_text === renoted.note!.was) { found.add(renoted); corrected.set(as.note_id, renoted); } // another note is not what was seen
     let c: Said = as;
     if (resized?.passage) {
       found.add(resized);
@@ -107,6 +125,13 @@ export function withRequests(citations: Citation[], names: Map<number, Name>, re
     const { author, title, year, kind, key, work } = request.cited;
     return { ...c, request, review: 'corrected', cited_author_name: author, cited_title: title, cited_year: year, cited_kind: kind, cited_zotero_key: key, cited_work_id: work };
   });
+  const said = !corrected.size ? looked : looked.map((c): Said => {
+    const renoted = c.note_id === null ? undefined : corrected.get(c.note_id);
+    const note = renoted && notes.find((n) => n.id === c.note_id);
+    if (!note) return c;
+    const now = renotedAs(notes, note, renoted.note!);
+    return { ...c, renoted, note_text: `[${now.number}] ${now.text}` };
+  });
   const missing = [...new Set(wanted.values())].filter((r) => !found.has(r));
   const late = missing.filter((r) => r.theirs).length;
   return { citations: [...said, ...made], lost: missing.length - late, late: late + elsewhere };
@@ -116,7 +141,7 @@ export function withRequests(citations: Citation[], names: Map<number, Name>, re
 export const isOpen = (c: Said) => !c.request && !c.gone && !(c.resized ? c.resized.of[0].review : c.review);
 
 export interface Before { lane: Lane; was: [Name, Wish | null][] }
-const wishOf = (r: Request | undefined): Wish | null => (r ? { what: r.what, ...(r.cited ? { cited: r.cited } : {}), ...(r.passage ? { passage: r.passage } : {}) } : null);
+const wishOf = (r: Request | undefined): Wish | null => (r ? { what: r.what, ...(r.cited ? { cited: r.cited } : {}), ...(r.passage ? { passage: r.passage } : {}), ...(r.note ? { note: r.note } : {}) } : null);
 /** What is wanted of some citations now, to put it back when the user undoes. */
 export const wishes = (requests: Request[], of: Name[], lane: Lane = 'work'): Before => {
   const all = inTurn(requests);
@@ -185,6 +210,12 @@ export function joined(old: Request[], theirs: Request[], answered: string[] = [
   }
   return [...all.values()];
 }
+
+/** Those of notes go to Koofr, and to the safety copy, beside the others, as a Cotejo that does not know them would refuse the whole file. */
+export const apart = (requests: Request[]) => {
+  const renoted = requests.filter((r) => r.what === 'note');
+  return { requests: requests.filter((r) => r.what !== 'note'), ...(renoted.length ? { renoted } : {}) };
+};
 
 /** Who has to look at it: the rule is that of `doubtsOf` of Cotejo, without the opinions of its model. */
 export const doubtful = (c: Said) => !c.review && !c.gone && c.confidence === 'low';

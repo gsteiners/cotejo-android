@@ -122,4 +122,7 @@ export function citedAs(said: string | undefined, work: { title: string; authors
 /** A text to go between quotation marks, where those it has become single: `_inside`, in `excerpts.py`. */
 export const insideMarks = (text: string) => /^“([^“”]*)”$/.exec(text)?.[1] ?? text.replace(/“/g, '‘').replace(/”/g, '’');
 /** The address that opens a highlight in Zotero, which also Cotejo and the reader follow. An EPUB has no pages to go to. */
-export const inZotero = (attachment: string, key: string, page: number | null) => `zotero://open-pdf/library/items/${attachment}?${page ? `page=${page}&` : ''}annotation=${key}`;
+export const inZotero = (attachment: string, key: string, page: number | null) => {
+  const said = [page && `page=${page}`, key && `annotation=${key}`].filter(Boolean).join('&'); // of a citation there is only the page
+  return `zotero://open-pdf/library/items/${attachment}${said && `?${said}`}`;
+};
