@@ -79,6 +79,8 @@ test('cards have no link on the screen, and are kept with it', async () => {
 test('a citation goes to the board as a highlight does, and its card leads to it', async () => {
   await openBoard();
   await b.tap(await at(4, 1));
+  await b.until('the buttons', () => b.run('(() => { const e = document.querySelector("[aria-label=\'Copiar como cartão\']"); e?.scrollIntoView({ block: "center" }); return !!e; })()'));
+  await b.shot('board-citation-panel');
   await press('Pôr no quadro');
   await until('the card to be kept', async () => await boxes() === 3);
   expect(await marks()).toBe(0);

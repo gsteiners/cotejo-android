@@ -60,8 +60,8 @@ export interface Gesture extends Holding {
   timer: number;
 }
 
-/** A passage that was touched and can be changed: of a highlight, by its key, or of a citation. */
-export interface Selected { mark: string | null; range: Range; /** Nothing else shows it on the page yet: it is of a citation that is being made. */ making?: boolean }
+/** A passage that was touched and can be changed: of a highlight, by its key, or of a citation; or a note, which says what of the pages it has between two places. */
+export interface Selected { mark: string | null; range: Range; parts?: (range: Range) => Range[]; /** Nothing else shows it on the page yet: it is of a citation that is being made. */ making?: boolean }
 
 /**
  * What scrolls is made of sheets, one under the other. In a PDF each is a page; in an EPUB, some paragraphs of one, as a page there is a whole
@@ -136,7 +136,7 @@ export function Selection({ box, gesture, geometry, color, selected, children, o
     const [x, y] = [clientX - rect.left + el.scrollLeft - geometry.left, clientY - rect.top + el.scrollTop];
     const sheet = geometry.sheetAt(y);
     const page = geometry.pageOf(sheet);
-    if (g && !(g.of && !g.of.mark) && Math.abs(page.page_num - g.from.page.page_num) > geometry.most) { // a citation is not in Zotero
+    if (g && !(g.of && !g.of.mark) && Math.abs(page.page_num - g.from.page.page_num) > geometry.most) { // a citation is not in Zotero, nor is a note
       const by = Math.sign(page.page_num - g.from.page.page_num);
       const last = geometry.sheetOf([g.from.page.page_num + by * geometry.most, by > 0 ? Infinity : 0]);
       const word = geometry.pageOf(last).words.at(by > 0 ? -1 : 0);
@@ -321,10 +321,11 @@ export function Selection({ box, gesture, geometry, color, selected, children, o
 
   const shown = adjusted ?? passage;
   const first = shown ? geometry.sheetOf(shown[0]) : 0;
+  const pieces = !shown ? [] : (!chosen && selected?.parts?.(shown)) || [shown];
   const covers = shown ? Array.from({ length: geometry.sheetOf([shown[1][0], shown[1][1] - 1]) - first + 1 }, (_, i) => first + i).flatMap((sheet) => {
     const [page, scale] = [geometry.pageOf(sheet), geometry.scaleOf(sheet)];
     const own = !chosen && !adjusted && selected!.mark && page.highlights.find((m) => m.key === selected!.mark)?.boxes;
-    return (own || boxesIn(page, shown)).map(([x0, y0, x1, y1]) => ({ left: geometry.left + x0 * scale, top: geometry.tops[sheet] + y0 * scale, width: (x1 - x0) * scale, height: (y1 - y0) * scale }));
+    return (own || pieces.flatMap((piece) => boxesIn(page, piece))).map(([x0, y0, x1, y1]) => ({ left: geometry.left + x0 * scale, top: geometry.tops[sheet] + y0 * scale, width: (x1 - x0) * scale, height: (y1 - y0) * scale }));
   }) : [];
   const [head, tail] = [covers[0], covers.at(-1)];
 

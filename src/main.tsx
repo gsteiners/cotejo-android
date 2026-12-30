@@ -20,7 +20,8 @@ import { Catalogue, CodeBox, OnEdit, Opened as OpenedCode, reveal } from './Cata
 import { codesOf, isCode, isEssential, keyOf, nameOf, otherTags, pathOf, withCode, withEssential, withoutCode } from './codes';
 import { Connection } from './Connection';
 import { Move, NO_CODES, applied, hasUnder, movedKey, movedState, movesOf } from './edits';
-import { Correct, CorrectNote, Create } from './Correct';
+import { Correct, CorrectNote, Create, NoteWish } from './Correct';
+import { LONGEST_NOTE, corrected, endsOf, partsBetween, sameEnds, stretched, withNotes } from './ends';
 import { Corners, CropBar, Cropping, FrameBar } from './Crop';
 import { CaptionedFigures } from './Captioned';
 import { CropPicture } from './CropPicture';
@@ -31,7 +32,7 @@ import { Act, IconButton, Legend, Picture } from './icons';
 import { Coding, MarkCodes, Picker, Star } from './Picker';
 import { Remark, Remarked } from './Remarks';
 import { exchange, sendSoon, startAsking, watchRequests } from './koofr';
-import { Before, Cited as CitedWork, Making, Name, Passage, Renoted, Request, Said, Wish, backTo, changedSince, citedOf, doubtful, make, makingOf, namesOf, noteOf, renotedAs, sameCited, wish, wishes, withRequests } from './requests';
+import { Before, Cited as CitedWork, Making, Name, Passage, Renoted, Request, Said, Wish, backTo, changedSince, citedOf, doubtful, make, makingOf, namedBy, namesOf, noteOf, sameCited, wish, wishes, withRequests } from './requests';
 import { Library, said } from './Library';
 import { MarkLink, holding, linkIn, nameOf as citationName, named } from './links';
 import { giveWay, takeOver } from './tabs';
@@ -313,21 +314,24 @@ function Reader({ opened, arriving, share, onShare, boarding, board, boardKey, d
     // Until Zotero has the new names of the codes, what comes from it has the old ones.
     return withMoves(there ? withZotero(contents, there.marks, (opened.book?.made ?? '') > there.at) : contents, movesOf(library.edits));
   }, [opened, there, library.edits]);
-  const pages = useMemo(() => withChanges(base, changes), [base, changes]);
-  const states = useMemo(() => statesOf(pages), [pages]);
+  const marked = useMemo(() => withChanges(base, changes), [base, changes]);
+  const states = useMemo(() => statesOf(marked), [marked]);
   const [requests, setRequests] = useState(opened.requests);
   const names = useMemo(() => namesOf(opened.book?.citations ?? []), [opened]);
   const { citations, lost, late } = useMemo(() => {
     const { citations = [], notes, contents = [] } = opened.book ?? {};
     return withRequests(citations, names, requests, notes, (p) => textOf(contents, [p.start, p.end]) === p.text);
   }, [opened, names, requests]);
+  /** The notes as the user said that they are, in the list and on the pages. */
+  const notes = useMemo(() => corrected(opened.book?.contents ?? NONE, opened.book?.notes ?? NONE, citations), [opened, citations]);
+  const pages = useMemo(() => withNotes(marked, opened.book?.notes ?? NONE, notes), [marked, opened, notes]);
   /** What was said of the old highlights, here and in the other devices, over what the package has of them. */
   const [saidKept, setSaidKept] = useState(opened.said);
   const old = useMemo(() => oldOf(opened.book ?? {}, saidKept), [opened, saidKept]);
   /** The same of the figures: where the user drew them, here and in the other devices. */
   const [saidFigures, setSaidFigures] = useState(opened.drawn);
   const figures = useMemo(() => opened.book && withFigures(opened.book, saidFigures), [opened, saidFigures]);
-  const book = useMemo(() => opened.book && { ...opened.book, contents: pages, citations, review: old, figures: figures ?? undefined }, [opened, pages, citations, old, figures]);
+  const book = useMemo(() => opened.book && { ...opened.book, contents: pages, notes, citations, review: old, figures: figures ?? undefined }, [opened, pages, notes, citations, old, figures]);
   const tags = useMemo(() => [...new Set([...states.values()].flatMap((s) => s.tags))].filter(isCode).sort().join('\n'), [states]);
   const codes = useMemo(() => codesOf({ library: '', version: 0, at: '', hidden: false, ...applied(library.book ?? NO_CODES, library.edits) }, [...library.waiting, ...tags.split('\n')]), [library, tags]);
   /** The box of a code, or of a new one. */
@@ -378,12 +382,14 @@ function Reader({ opened, arriving, share, onShare, boarding, board, boardKey, d
   /** What the search found and was gone to: it is marked on the page while the search is open. */
   const [found, setFound] = useState<Range | null>(null);
   const [touchedThen, setTouched] = useState<Touched | null>(null);
-  /** The citations are as they are now, and not as they were when they were touched. One made here may be gone. */
+  /** The note as it is now, which may not be how it was when it was touched. */
+  const live = (note: Note | null) => note && (notes.find((n) => n.id === note.id) ?? note);
+  /** The same of the citations. One made here may be gone. */
   const touched = useMemo(() => {
     if (!touchedThen) return null;
     const now = touchedThen.citations.flatMap((c) => citations.find((o) => o.id === c.id) ?? (c.made ? [] : [c]));
-    return touchedThen.citations.length && !now.length && touchedThen.mark === null ? null : { ...touchedThen, citations: now };
-  }, [touchedThen, citations]);
+    return touchedThen.citations.length && !now.length && touchedThen.mark === null ? null : { ...touchedThen, citations: now, note: live(touchedThen.note) };
+  }, [touchedThen, citations, notes]);
   /** The doubtful citations being checked, one after the other, and which one it is. */
   const [queue, setQueue] = useState<{ ids: number[]; at: number } | null>(null);
   /** The old highlights being gone over, one after the other: those there were when it began, the one of now, whether the panel shows it, and what was beside the pages. */
@@ -430,7 +436,8 @@ function Reader({ opened, arriving, share, onShare, boarding, board, boardKey, d
     setTarget({ page: to, offset });
   };
   /** The second view, when the screen is divided. It has the place of the panel, which goes over it when it is asked for. */
-  const [beside, setBeside] = useState<Beside | null>(null);
+  const [besideThen, setBeside] = useState<Beside | null>(null);
+  const beside = useMemo(() => besideThen && { ...besideThen, note: live(besideThen.note) }, [besideThen, notes]);
   /** The board has that same place, under the second view when there are both. */
   const split = !!beside || boarding;
   const [line] = useState(() => new Line());
@@ -477,7 +484,8 @@ function Reader({ opened, arriving, share, onShare, boarding, board, boardKey, d
     if (!split || !was) whole.current ??= { side, zoom, own: zoom };
     seeBoard();
   }, [boardKey]);
-  const noteBeside = (n: Note) => divide({ note: n, target: { page: n.start_page, offset: n.start_pos, top: true } }, targetOf(calledFrom(n, citations)?.at));
+  const besideOf = (n: Note): Beside => ({ note: n, target: { page: n.start_page, offset: n.start_pos, top: true } });
+  const noteBeside = (n: Note) => divide(besideOf(n), targetOf(calledFrom(n, citations)?.at));
   /** The next rectangle that is drawn on a page is a crop. What is opened meanwhile, as from a list, ends it. */
   const [cropping, setCropping] = useState(false);
   if (cropping && touched) setCropping(false);
@@ -834,13 +842,30 @@ function Reader({ opened, arriving, share, onShare, boarding, board, boardKey, d
   const renote = async (c: Said, note: Omit<Renoted, 'was'> | null) => {
     const own = names.get(c.id);
     const of = c.renoted?.of ?? (own && [own]);
-    if (!of) return;
+    if (!of || (!note && !c.renoted)) return;
     const was = c.renoted?.note!.was ?? opened.book!.citations.find((o) => o.id === c.id)!.note_text;
     const before = wishes(requests, of, 'note');
     const now = await ask((old) => wish(old, about, of, note && { what: 'note', note: { ...note, was } }, newKey, 'note'));
     if (now) setPast((past) => [...past, { of: before, after: wishes(now, of, 'note') }]);
   };
-  /** What has handles: the highlight that was touched or, without one, the only citation. */
+  /** A note as the package has it, from which each correction of it begins, as in Cotejo. */
+  const asRead = (note: Note) => opened.book!.notes.find((n) => n.id === note.id)!;
+  /** The note with this number and with what is between these ends, or as it was if they are its own. */
+  const renoteAs = (c: Said, note: Note, number: string, text: string, [start, end]: Range) => {
+    const was = asRead(note);
+    const own = sameEnds([start, end], endsOf(was));
+    return renote(c, !own ? { number, text, start, end } : number !== was.number ? { number, text: was.text } : null);
+  };
+  /** What the panel says of a note. Its number leaves its ends where they are. */
+  const correctNote = (c: Said, note: Note, want: NoteWish | null) => (want?.number ? renoteAs(c, note, want.number, note.text, endsOf(note)!) : renote(c, want));
+  /** One of the ends of the note was dragged. */
+  const pullNote = (note: Note, range: Range) => {
+    const now = stretched(pages, opened.book!.notes, asRead(note), range);
+    if (!now || now.text.length > LONGEST_NOTE) { setNotice(now ? tr`O trecho é grande demais` : tr`O trecho está vazio`); return; }
+    const to: Range = [now.start, now.end];
+    if (!sameEnds(to, endsOf(note)) || (now.number ?? note.number) !== note.number) renoteAs(namedBy(note, touched!.citations)!, note, now.number ?? note.number, now.text, to);
+  };
+  /** What has handles: the highlight that was touched or, without one, the note whose text was, or the only citation. */
   const selected = useMemo((): Selected | null => {
     if (!touched) return null;
     if (touched.making) return { mark: null, range: touched.making, making: true };
@@ -849,11 +874,16 @@ function Reader({ opened, arriving, share, onShare, boarding, board, boardKey, d
       const range = findMark(pages, key)?.embedded ? null : rangeOfMark(pages, key);
       return range && { mark: key, range };
     }
+    const { note } = touched;
+    const named = touched.held && note && namedBy(note, touched.citations);
+    const ends = named && !named.renoted?.note?.join && endsOf(note);
+    if (ends) return { mark: null, range: ends, parts: (range) => partsBetween(pages, asRead(note), range) };
     const [c, other] = touched.citations;
     const range = c && !other && !c.gone && (c.made || names.has(c.id)) ? passageOf(c) : null;
     return range && { mark: null, range };
   }, [touched, pages, names]);
-  const adjust = ({ mark: key, making }: Selected, range: Range) => {
+  const adjust = ({ mark: key, making, parts }: Selected, range: Range) => {
+    if (parts) { pullNote(touched!.note!, range); return; }
     if (making) { if (passageAt(range)) setTouched((t) => (t?.making ? { ...t, making: range } : t)); return; }
     if (!key) { resize(touched!.citations[0], range); return; }
     const made = newMark(pages, range, 'highlight', color);
@@ -1181,6 +1211,8 @@ function Reader({ opened, arriving, share, onShare, boarding, board, boardKey, d
   /** What the panel had before a tap, for when another one follows it at once. */
   const had = useRef({ side, tab });
   const second = useRef(null) as NonNullable<ComponentProps<typeof Pages>['second']>;
+  /** The same of the second view. */
+  const secondBeside = useRef(null) as typeof second;
   const twice = () => {
     if (touched?.making) return true;
     setTouched(null);
@@ -1203,8 +1235,12 @@ function Reader({ opened, arriving, share, onShare, boarding, board, boardKey, d
     setRemarked(null);
     const found = content && touch(book!, content, x, y, 18 / scale);
     const t = found && turned(touched, found);
-    // With the screen divided, what comes from a note goes to it there. A highlight is still opened, over it.
-    if (beside && t?.note && markIn(t) === null) return noteBeside(t.note);
+    // With the screen divided, what comes from a note goes to it there. The panel still opens over it for a highlight, for what is under one, as touching
+    // again goes from one to the other, and for the text of a note, which has its handles here.
+    if (beside && t?.note && markIn(t) === null) {
+      if (!hasBoth(t) && !t.held) return noteBeside(t.note);
+      setBeside(besideOf(t.note));
+    }
     if (reviewing && !t) return; // nor take from the screen the highlight that is being gone over
     const to = content && !t ? linkAt(content, x, y) : null;
     if (to) go(...to, true);
@@ -1424,11 +1460,12 @@ function Reader({ opened, arriving, share, onShare, boarding, board, boardKey, d
         </div>
         {split && !panel && <Divider share={share} onShare={onShare} />}
         {(panel || split) && (
-          <aside ref={place} onClickCapture={(e) => { if (second.current?.(e) != null) e.stopPropagation(); /* the second of two taps, on what the first one opened */ }}
+          <aside ref={place} onClickCapture={(e) => { if (second.current?.(e) != null || (panel && secondBeside.current?.(e) != null)) e.stopPropagation(); /* the second of two taps, on what the first one opened */ }}
             style={split ? { '--share': `${share * 100}%` } as CSSProperties : undefined}
             className={`${split ? 'relative landscape:w-(--share) portrait:h-(--share)' : 'landscape:w-[360px] small:landscape:w-[46%] portrait:h-[38%] small:portrait:h-1/2'} landscape:border-l ${onTop ? 'portrait:-order-1 portrait:border-b' : 'portrait:border-t'} border-line bg-card shrink-0 flex flex-col`}>
             {board?.(!!panel || !!beside)}
-            {beside && <Division file={opened.file} doc={doc} book={book!} sizes={sizes} line={line} beside={beside} covered={!!panel} onBeside={setBeside} onClose={unite} onText={(page, offset) => go(page, offset)}
+            {beside && <Division file={opened.file} doc={doc} book={book!} sizes={sizes} line={line} beside={beside} covered={!!panel} second={secondBeside} onTwice={() => setTouched(null)} onBeside={setBeside} onClose={unite} onText={(page, offset) => go(page, offset)}
+              onBoth={(t) => { tapped.current = null; writing.current = ''; setTouched(t); pointed(markIn(t)); setQueue(null); }}
               onCited={(note) => { tapped.current = null; setTouched({ citations: citations.filter((c) => c.note_id === note.id && !c.gone), note, mark: null }); }} />}
             {panel === 'lists' && (
               <div className="relative z-10 bg-card flex gap-1 p-2 border-b border-line shrink-0" role="group" aria-label={tr`Listas do livro`}>
@@ -1440,7 +1477,7 @@ function Reader({ opened, arriving, share, onShare, boarding, board, boardKey, d
                   onSave={(cited: CitedWork) => { const passage = passageAt(touched.making!); if (passage) makeOne(-Date.now(), { cited, passage }); }} />
               : touched ? <Detail book={book!} file={opened.file} crops={crops} touched={touched} changes={changes} coding={coding} writing={writing}
                   onMark={(key, what) => { change(key, what && { ...states.get(key)!, ...what }, what?.comment === undefined ? 'change' : 'comment'); if (what?.color) setColor(what.color); }}
-                  same={touched.citations.length === 1 ? alike(touched.citations[0]).length : 0} onWish={say} onResize={resize} onRenote={renote} onCite={{
+                  same={touched.citations.length === 1 ? alike(touched.citations[0]).length : 0} onWish={say} onResize={resize} onRenote={correctNote} onHold={(on) => { setTouched({ ...touched, held: on }); if (on) go(...beginningOf(touched.note!)); }} onCite={{
                     card: copyCitation, ...(board && { board: (c) => (drawing.current?.has(citationName(c)!) ? findOnBoard(citationName(c)!) : boardOfCitation(c)), onIt: (c) => !!drawing.current?.has(citationName(c)!) }),
                   }}
                   queue={queue && { ...queue, of: queue.ids.length, onStep: (by) => check(queue.ids, queue.at + by) }}
@@ -1581,7 +1618,7 @@ function CropShown({ crops, crop }: { crops: Crops; crop: Crop }) {
 }
 
 const NONE: never[] = [];
-function Detail({ book, file, crops, figure, touched, changes, coding, writing, same: alike, queue, onWish, onResize, onRenote, onCite, onMark, onKeep, onNoted, onCard, onBoard, onIt, onGo, onChoose, onTurn, onNote, divided, close, onClose }: { /** To the highlight, or to what is under it. */ onTurn: (under: boolean) => void; /** Shows the note in the second view. */ onNote: (note: Note) => void; divided: boolean; /** What the button that lets go of it says. */ close: string; same: number; queue: { at: number; of: number; onStep: (by: number) => void } | null; onWish: (c: Said, want: Wish | null, everywhere: boolean) => void; onResize: (c: Said, range: null) => void; onRenote: (c: Said, note: Omit<Renoted, 'was'> | null) => void; /** A citation as a card: copied, or on the board that is open, if there is one. */ onCite: { card: (c: Said) => void; board?: (c: Said) => void; onIt?: (c: Said) => boolean }; book: Book; /** An EPUB has the pictures. */ file: Blob; /** None in an EPUB. */ crops: Crops | null; figure: FigureTool; touched: Touched; changes: Map<string, Change>; coding: Coding; /** The highlight whose comment takes the focus. */ writing: RefObject<string>; onMark: (key: string, change: MarkChange) => void; onKeep: (key: string, on: boolean) => void; onNoted: (key: string) => void; onCard: (key: string) => void; onBoard?: (key: string) => void; /** Whether it has a card there. */ onIt?: (key: string) => boolean; onGo: (page: number, offset: number | null) => void; onChoose: (c: Said, /** It is one of those that were touched. */ here: boolean) => void; onClose: () => void }) {
+function Detail({ book, file, crops, figure, touched, changes, coding, writing, same: alike, queue, onWish, onResize, onRenote, onHold, onCite, onMark, onKeep, onNoted, onCard, onBoard, onIt, onGo, onChoose, onTurn, onNote, divided, close, onClose }: { /** To the highlight, or to what is under it. */ onTurn: (under: boolean) => void; /** Shows the note in the second view. */ onNote: (note: Note) => void; divided: boolean; /** What the button that lets go of it says. */ close: string; same: number; queue: { at: number; of: number; onStep: (by: number) => void } | null; onWish: (c: Said, want: Wish | null, everywhere: boolean) => void; onResize: (c: Said, range: null) => void; onRenote: (c: Said, note: Note, want: NoteWish | null) => void; /** Puts the handles in the note, and goes to it, or takes them from there. */ onHold: (on: boolean) => void; /** A citation as a card: copied, or on the board that is open, if there is one. */ onCite: { card: (c: Said) => void; board?: (c: Said) => void; onIt?: (c: Said) => boolean }; book: Book; /** An EPUB has the pictures. */ file: Blob; /** None in an EPUB. */ crops: Crops | null; figure: FigureTool; touched: Touched; changes: Map<string, Change>; coding: Coding; /** The highlight whose comment takes the focus. */ writing: RefObject<string>; onMark: (key: string, change: MarkChange) => void; onKeep: (key: string, on: boolean) => void; onNoted: (key: string) => void; onCard: (key: string) => void; onBoard?: (key: string) => void; /** Whether it has a card there. */ onIt?: (key: string) => boolean; onGo: (page: number, offset: number | null) => void; onChoose: (c: Said, /** It is one of those that were touched. */ here: boolean) => void; onClose: () => void }) {
   const { citations, note, mark: markKey } = touched;
   const [both, marked] = [hasBoth(touched), markIn(touched) !== null];
   const mark = markKey === null ? null : findMark(book.contents, markKey);
@@ -1591,10 +1628,9 @@ function Detail({ book, file, crops, figure, touched, changes, coding, writing, 
   const same = one ? book.citations.filter((c) => c.id !== one.id && !c.gone && citedKey(c) === citedKey(one)) : [];
   const passage = one && passageOf(one);
   const from = note && calledFrom(note, citations);
-  /** One by which Cotejo knows the note, to be corrected. */
-  const noting = note && citations.find((c) => !c.made && !c.gone && c.note_id === note.id && !!c.origins?.length);
-  const renoted = noting?.renoted?.note;
-  const noteNow = note && renoted ? { ...note, ...renotedAs(book.notes, note, renoted) } : note;
+  const noting = note && note.start_page > 0 && namedBy(note, citations);
+  /** The handles on the page are those of the note, and not of the passage. */
+  const holding = !!touched.held && !!noting && !noting.renoted?.note?.join;
   const stands = mark && (book.review?.kept.has(mark.key) ? 'kept' : standing(mark, book.review ?? null));
   const state = mark && <MarkState mark={mark} standing={stands!} onChange={(what) => onMark(mark.key, what)} />;
   /** With only one thing there, what it is goes in the first line, beside the button that lets go of it. */
@@ -1603,7 +1639,7 @@ function Detail({ book, file, crops, figure, touched, changes, coding, writing, 
     <div className="space-y-4">
       <div className={`flex items-center gap-2 [&_.btn]:!py-2 [&_.btn]:!text-sm ${both ? 'sticky -top-4 z-10 -mx-4 -mt-4 px-4 py-2 bg-card border-b border-line' : ''}`}>
         <IconButton picture={close.startsWith('←') ? 'back' : 'close'} name={close} className="shrink-0 self-start" onClick={onClose} />
-        {alone && (marked ? state : one ? <div className="flex-1 min-w-0"><Cited c={one} /></div> : <p className="flex-1 min-w-0 text-xs text-muted">{citations.length ? tr`${citations.length} citações` : noteNow && noteLabel(noteNow)}</p>)}
+        {alone && (marked ? state : one ? <div className="flex-1 min-w-0"><Cited c={one} /></div> : <p className="flex-1 min-w-0 text-xs text-muted">{citations.length ? tr`${citations.length} citações` : note && noteLabel(note)}</p>)}
         {both && (
           <div className="flex-1 min-w-0 flex gap-1" role="group" aria-label={tr`O que há neste lugar`}>
             {[false, true].map((under) => (
@@ -1634,16 +1670,16 @@ function Detail({ book, file, crops, figure, touched, changes, coding, writing, 
       {one && <Correct key={one.id} citation={one} same={alike} citations={book.citations} library={book.library ?? NONE} onWish={(want, everywhere) => onWish(one, want, everywhere)} />}
       {note && (
         <section>
-          {(citations.length > 0 || !alone) && <p className="text-xs text-muted">{noteLabel(noteNow!)}</p>}
-          <p className="text-sm leading-relaxed whitespace-pre-line break-words">{noteNow!.text}</p>
-          {!citations.length && <p className="text-xs text-muted mt-1">{tr`Nenhuma citação reconhecida nesta nota.`}</p>}
+          {(citations.length > 0 || !alone) && <p className="text-xs text-muted">{noteLabel(note)}</p>}
+          <p className="text-sm leading-relaxed whitespace-pre-line break-words">{note.text}</p>
+          {!citations.length && <p className="text-xs text-muted mt-1">{tr`Nenhuma citação reconhecida nesta nota. Para corrigi-la, use o Cotejo, no computador.`}</p>}
           {(!from || from.guessed) && <p className="text-xs text-muted mt-1">{from ? tr`Esta nota não tem chamada no texto. O Cotejo deduziu o trecho pelo que ela diz e pela ordem das notas.` : tr`Não se sabe a que lugar do texto esta nota se refere: a chamada dela não foi encontrada.`}</p>}
           <div className="flex flex-wrap gap-2 mt-2 [&_.btn]:!py-2 [&_.btn]:!text-sm">
             {from && <button className="btn" onClick={() => onGo(...from.at)}>{from.guessed ? tr`Ver o trecho` : tr`Ver a chamada`}</button>}
             <button className="btn" onClick={() => (divided ? onNote(note) : onGo(...beginningOf(note)))}>{tr`Ver a nota`}</button>
             {!divided && <IconButton picture="beside" name={tr`Dividir a tela`} onClick={() => onNote(note)} />}
           </div>
-          {noting && <CorrectNote key={noting.id} citation={noting} note={noteNow!} notes={book.notes} onWish={(want) => onRenote(noting, want)} />}
+          {noting && <CorrectNote key={note.id} citation={noting} note={note} notes={book.notes} held={!!touched.held} onHold={onHold} onWish={(want) => onRenote(noting, note, want)} />}
         </section>
       )}
       {one?.quote_passage && (
@@ -1652,7 +1688,7 @@ function Detail({ book, file, crops, figure, touched, changes, coding, writing, 
           <p className="quote">{one.quote_passage}</p>
           <div className="mt-2 empty:hidden"><CaptionedFigures key={one.id} cited book={book} file={file} crops={crops} passage={passage} /></div>
           {one.resized && <p className="text-sm mt-1" role="status">{tr`Você mudou este trecho.`} <span className="text-muted">{one.resized.theirs ? tr`Foi em outro aparelho.` : tr`O Cotejo ainda vai receber.`}</span></p>}
-          {passage && !one.gone && (one.made || !!one.origins?.length) && <p className="text-xs text-muted mt-1">{tr`Para mudar o trecho, arraste as alças na página.`}</p>}
+          {passage && !holding && !one.gone && (one.made || !!one.origins?.length) && <p className="text-xs text-muted mt-1">{tr`Para mudar o trecho, arraste as alças na página.`}</p>}
           <div className="flex flex-wrap gap-2 mt-2 [&_.btn]:!py-2 [&_.btn]:!text-sm">
             {passage && !from?.guessed && <button className="btn" onClick={() => onGo(...passage[0])}>{tr`Ver o trecho`}</button>}
             {one.resized && <button className="btn" onClick={() => onResize(one, null)}>{tr`Voltar ao trecho de antes`}</button>}
@@ -1660,10 +1696,11 @@ function Detail({ book, file, crops, figure, touched, changes, coding, writing, 
           </div>
         </section>
       )}
-      {one && !one.gone && citationName(one) && (
-        <div className="flex flex-wrap">
-          {onCite.board && (onCite.onIt!(one) ? <Act picture="board" name={tr`No quadro`} label={tr`Ver no quadro`} on onClick={() => onCite.board!(one)} /> : <Act picture="board" name={tr`Quadro`} label={tr`Pôr no quadro`} onClick={() => onCite.board!(one)} />)}
-          <Act picture="card" name={tr`Cartão`} label={tr`Copiar como cartão`} onClick={() => onCite.card(one)} />
+      {one && !one.gone && citationName(one) && ( // only two, which would be far apart in a line of `Act`: they are as the buttons over them
+        <div className="flex flex-wrap gap-2 -mt-2 [&_.btn]:!py-2 [&_.btn]:!text-sm [&_.btn]:inline-flex [&_.btn]:items-center [&_.btn]:gap-1.5">
+          {onCite.board && (onCite.onIt!(one) ? <button className="btn !text-accent" aria-label={tr`Ver no quadro`} onClick={() => onCite.board!(one)}><Picture name="board" />{tr`No quadro`}</button>
+            : <button className="btn" aria-label={tr`Pôr no quadro`} onClick={() => onCite.board!(one)}><Picture name="board" />{tr`Quadro`}</button>)}
+          <button className="btn" aria-label={tr`Copiar como cartão`} onClick={() => onCite.card(one)}><Picture name="card" />{tr`Cartão`}</button>
         </div>
       )}
       {same.length > 0 && (

@@ -67,10 +67,10 @@ export function boxesIn(page: Page, range: Range): Box[] {
 
 const MAX_TEXT = 7500; // characters: Zotero cuts the rest
 
-/** What a passage says, without the numbers that call the notes and with the words split between lines made whole. */
-export function textOf(pages: Page[], range: Range): string {
+/** What a passage says, or some that follow each other, without the numbers that call the notes and with the words split between lines made whole. */
+export function textOf(pages: Page[], ...ranges: Range[]): string {
   let said = '';
-  for (const page of pages.slice(range[0][0] - 1, range[1][0])) {
+  for (const range of ranges) for (const page of pages.slice(range[0][0] - 1, range[1][0])) {
     const markers = page.layout?.markers ?? page.notes.map((n) => onPage(markerOf(n), page)).filter((m) => m !== null);
     for (const piece of piecesOf(page, range)) {
       for (const line of page.text.slice(...piece).matchAll(/[^\n]+/g)) {

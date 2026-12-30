@@ -1,12 +1,10 @@
-import { FormEvent, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { Clear } from './icons';
 import { useAsking } from './koofr';
 import { many, tr } from './lang';
 import { Cited, Listed, Option, Renoted, Request, Said, Wish, besideNote, citedOf, isOpen, sameCited, searcher } from './requests';
 import { Note, SOURCE_KINDS, noteLabel } from './types';
 
-/** `MAX_NOTE`, in `note_edits.py` of Cotejo. */
-const LONGEST_NOTE = 20000;
 const SOURCES: Record<Option['source'], string> = { acervo: tr`no acervo`, obra: tr`já citada nesta obra`, zotero: tr`no seu Zotero` };
 const REVIEW = { '': '', confirmed: tr`Confirmada no Cotejo.`, corrected: tr`Corrigida no Cotejo.`, created: tr`Criada por você no Cotejo.` };
 const DONE = { create: tr`Você criou esta citação`, confirm: tr`Você confirmou esta citação`, reject: tr`Você disse que não é citação`, update: tr`Você corrigiu a obra citada`, resize: tr`Você mudou o trecho`, note: tr`Você corrigiu a nota` };
@@ -31,44 +29,40 @@ export function Correct({ citation: c, same, citations, library, onWish }: { cit
   );
 }
 
+/** What can be said of a note in the panel; where it begins and ends is said on the page. */
+export type NoteWish = Pick<Renoted, 'join' | 'number'>;
 /**
- * A note that the program read wrong: cut in two, or with other words. `c` is a citation of it, by which Cotejo finds it, and what is said goes for all
- * those it has. A note that was joined has to be as before to be corrected in another way.
+ * A note that the program read wrong: cut in two, with the text of another or with another number. `c` is a citation of it, by which Cotejo finds it,
+ * and what is said goes for all those it has. While it is `held`, its ends have handles on the page, and here is what they cannot do. A note that was
+ * joined has to be as before to be corrected in another way.
  */
-export function CorrectNote({ citation: c, note, notes, onWish }: { citation: Said; /** As it is now. */ note: Pick<Note, 'number' | 'text'>; notes: Note[]; /** Null is as it was. */ onWish: (want: Omit<Renoted, 'was'> | null) => void }) {
-  const [editing, setEditing] = useState<{ number: string; text: string } | null>(null);
+export function CorrectNote({ citation: c, note, notes, held, onHold, onWish }: { citation: Said; /** As it is now. */ note: Note; notes: Note[]; held: boolean; onHold: (on: boolean) => void; /** Null is as it was. */ onWish: (want: NoteWish | null) => void }) {
+  const was = note.number === '?' ? '' : note.number;
+  const [number, setNumber] = useState(was);
+  useEffect(() => setNumber(was), [was, held]);
   const { renoted } = c;
-  const own = notes.find((n) => n.id === c.note_id);
-  if (!own) return null;
-  const typed = editing && { number: editing.number.trim(), text: editing.text.trim() };
-  const ready = !!typed?.number && !!typed.text && (typed.number !== note.number || typed.text !== note.text);
-  const done = (want: Omit<Renoted, 'was'>) => { setEditing(null); onWish(want); };
-  const joins = ([['before', tr`Juntar com a nota anterior`], ['after', tr`Juntar com a nota seguinte`]] as const).filter(([join]) => !renoted && besideNote(notes, own, join));
+  const joined = !!renoted?.note?.join;
+  const changed = !!number.trim() && number.trim() !== was;
+  const save = () => { if (changed) onWish({ number: number.trim() }); };
+  const joins = ([['before', tr`Juntar com a nota anterior`], ['after', tr`Juntar com a nota seguinte`]] as const).filter(([join]) => !renoted && besideNote(notes, note, join));
   return (
     <div className="space-y-2 mt-2 [&_.btn]:!text-sm [&_.btn]:!py-2.5">
       {renoted && <p className="text-sm" role="status">{tr`Você corrigiu esta nota.`} <span className="text-muted">{renoted.theirs ? tr`Foi em outro aparelho.` : tr`O Cotejo ainda vai receber.`}</span></p>}
-      {!editing ? (
-        <div className="flex flex-wrap gap-2">
-          {!renoted?.note?.join && <button className="btn" onClick={() => setEditing({ number: note.number, text: note.text })}>{tr`Corrigir a nota…`}</button>}
-          {renoted && <button className="btn" onClick={() => onWish(null)}>{tr`Voltar à nota de antes`}</button>}
-        </div>
-      ) : (
-        <form className="space-y-3 [&_.field]:!text-base" aria-label={tr`Corrigir a nota`} onSubmit={(e) => { e.preventDefault(); if (ready) done(typed!); }}>
-          {joins.length > 0 && (
-            <div>
-              <p className="text-xs text-muted mb-2">{tr`Se o programa cortou a nota em duas, junte as partes:`}</p>
-              <div className="flex flex-wrap gap-2">{joins.map(([join, name]) => <button key={join} type="button" className="btn" onClick={() => done({ join })}>{name}</button>)}</div>
-            </div>
-          )}
-          <div className="w-24"><label className="label" htmlFor="numero-nota">{tr`Número`}</label><input id="numero-nota" className="field" maxLength={20} autoComplete="off" value={editing.number} onChange={(e) => setEditing({ ...editing, number: e.target.value })} /></div>
-          <div><label className="label" htmlFor="texto-nota">{tr`Texto da nota`}</label><textarea id="texto-nota" className="field" rows={5} maxLength={LONGEST_NOTE} value={editing.text} onChange={(e) => setEditing({ ...editing, text: e.target.value })} /></div>
-          <p className="text-xs text-muted">{tr`Para marcar a nota na página, corrija-a no Cotejo, no computador.`}</p>
-          <div className="flex gap-2">
-            <button className="btn btn-primary" disabled={!ready}>{tr`Salvar`}</button>
-            <button type="button" className="btn" onClick={() => setEditing(null)}>{tr`Cancelar`}</button>
+      {held && !joined && (
+        <div className="space-y-2" role="group" aria-label={tr`Corrigir a nota`} data-working={changed || undefined}>
+          <p className="text-xs text-muted">{tr`Para mudar onde a nota começa e acaba, arraste as alças na página. Vale para todas as citações dela.`}</p>
+          {joins.length > 0 && <div className="flex flex-wrap gap-2">{joins.map(([join, name]) => <button key={join} className="btn" onClick={() => onWish({ join })}>{name}</button>)}</div>}
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="text-sm text-muted" htmlFor="numero-nota">{tr`Número`}</label>
+            <input id="numero-nota" className="field !w-20 h-11 !text-base" maxLength={20} autoComplete="off" enterKeyHint="done" value={number} onChange={(e) => setNumber(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { save(); e.currentTarget.blur(); } }} />
+            {changed && <button className="btn btn-primary" onClick={save}>{tr`Salvar`}</button>}
           </div>
-        </form>
+        </div>
       )}
+      <div className="flex flex-wrap gap-2">
+        {!joined && <button className="btn" onClick={() => onHold(!held)}>{held ? tr`Pronto` : tr`Corrigir a nota`}</button>}
+        {renoted && <button className="btn" onClick={() => onWish(null)}>{tr`Voltar à nota de antes`}</button>}
+      </div>
     </div>
   );
 }

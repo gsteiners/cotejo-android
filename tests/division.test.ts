@@ -2,7 +2,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { pack } from './book';
+import { PAGE, pack, wordBox } from './book';
 import { wait } from './browser';
 import { begin, find, leave, read, where } from './epub';
 import { add, address, at, b, fine, folder, go, handle, library, press, quote, scrolled, settled, text } from './setup';
@@ -50,10 +50,10 @@ test('where notes have no numbers, one goes from the passage to the note and bac
 });
 
 /** The book with highlights that Zotero has: over the citation of the first page, and over a line without one. */
-async function marks() {
+async function marks(on: Parameters<typeof pack>[2] = [[1, 4, 0, 1], [1, 8, 0, 3]]) {
   await press('Fechar');
   await library();
-  writeFileSync(join(folder, 'marked.stacks'), pack(12, readFileSync(join(folder, 'book.pdf')).length, [[1, 4, 0, 1], [1, 8, 0, 3]], undefined, 'ATTACH22'));
+  writeFileSync(join(folder, 'marked.stacks'), pack(12, readFileSync(join(folder, 'book.pdf')).length, on, undefined, 'ATTACH22'));
   await add('marked.stacks');
   await press('An Invented Book');
   await settled();
@@ -105,6 +105,106 @@ test('the number of a note comes before the highlight over it', async () => {
   expect(await panel()).toContain('Nota 1');
   await b.tap(await at(4, 1));
   expect(await pressed()).toBe('Destaque');
+  fine();
+});
+
+/** Where a word is in the second view, once it is on the screen there. */
+async function there(line: number, index: number, num = 1) {
+  const { x0, x1, y0, y1 } = wordBox(line, index, num);
+  const [, view] = await views();
+  const p = await b.run<{ x: number; y: number }>(`(() => { const r = document.querySelector('${SECOND} [data-page="${num}"]').getBoundingClientRect(); const k = r.width / ${PAGE.width}; return { x: r.x + ${(x0 + x1) / 2} * k, y: r.y + ${(y0 + y1) / 2} * k }; })()`);
+  expect(p.y > view.top && p.y < view.bottom).toBe(true);
+  return p;
+}
+
+test('with the screen divided, a highlight and what is under it are both in the panel, in either view', async () => {
+  // Over the citation, over a line without one, over the first note and over the second, which cites nothing.
+  await marks([[1, 4, 0, 1], [1, 8, 0, 3], [1, 29, 1, 4], [1, 30, 1, 2]]);
+  await b.tap(await at(4, 2, 1, 0.97));
+  await press('Dividir a tela');
+  await wait(900);
+  expect(await panel()).toBe('');
+  // In the text: the highlight, the citation, and the highlight again.
+  const here = await at(4, 0);
+  for (const what of ['Destaque', 'Citação', 'Destaque']) {
+    await b.tap(here);
+    expect(await pressed()).toBe(what);
+    await wait(500);
+  }
+  await press('← Segunda vista');
+  expect(await panel()).toBe('');
+  expect(await inSight()).toBe(true);
+  // In the notes: the panel opens over them, and its buttons go from one to the other.
+  await b.tap(await there(29, 2));
+  expect(await pressed()).toBe('Destaque');
+  expect(await panel()).toContain('Seu destaque');
+  expect(await quote()).toBe('Someone, A Cited Work,');
+  await b.shot('divided-both');
+  await press('Citação');
+  expect(await panel()).toContain('A Cited Work');
+  expect(await panel()).not.toContain('Seu destaque');
+  await b.shot('divided-both-citation');
+  await wait(500);
+  await press('← Segunda vista');
+  expect(await panel()).toBe('');
+  expect(await inSight()).toBe(true);
+  // One that cites nothing.
+  await b.tap(await there(30, 1));
+  expect(await pressed()).toBe('Destaque');
+  await press('Nota');
+  expect(await panel()).toContain('Nenhuma citação reconhecida');
+  await wait(500);
+  await press('← Segunda vista');
+  // Without a highlight there, the note is only gone to, as before.
+  await b.tap(await there(29, 6));
+  expect(await panel()).toBe('');
+  // Two taps at once are not a touch on what the first of them opened.
+  const p = await there(29, 2);
+  await b.tap(p);
+  await b.tap(p);
+  await wait(600);
+  expect(await panel()).toBe('');
+  expect(await divided()).toBe(true);
+  await press('Fechar a divisão');
+  fine();
+});
+
+for (const [name, to] of [['a tablet', null], ['a phone standing', STANDING], ['a phone lying', LYING]] as const) test(`on ${name}, a note is dragged with the screen divided, and the second view has it`, async () => {
+  if (to) {
+    await go('about:blank');
+    await size(to);
+    await go(address());
+    await b.until('the book or the library', () => b.run('!!document.querySelector("[data-scroll]") || document.body?.innerText.includes("An Invented Book")'));
+    await wait(200);
+    if (await b.run('!document.querySelector("[data-scroll]")')) await press('An Invented Book');
+    await settled();
+  }
+  await marks([]);
+  await b.tap(await at(4, 2, 1, 0.97));
+  await press('Dividir a tela');
+  await wait(900);
+  // The text goes to the note, which is opened by a touch on its words.
+  await b.run(`(() => { const e = document.querySelector('[data-scroll]'); const r = e.querySelector('[data-page="1"]').getBoundingClientRect(); e.scrollTop += r.top + ${wordBox(29, 0).y0} * r.width / ${PAGE.width} - e.getBoundingClientRect().top - 60; })()`);
+  await wait(900);
+  await b.tap(await at(29, 2));
+  await b.until('the note', async () => (await panel()).includes('onde a nota começa'));
+  await b.shot(`divided-note-${name.replaceAll(' ', '-')}`);
+  const from = await handle('end');
+  const [now, less] = [await at(29, -1, 1, 0.95), await at(29, 3, 1, 0.95)];
+  await b.drag(from, [{ x: from.x + less.x - now.x, y: from.y }]);
+  await b.until('the shorter note', async () => (await panel()).includes('Você corrigiu esta nota.'));
+  expect(await panel()).not.toContain('1901, p. 12.');
+  await press('← Segunda vista');
+  await wait(500);
+  expect(await panel()).toBe('');
+  expect(await inSight()).toBe(true);
+  // What is marked there ends where the note does now.
+  const [m, end] = [(await marked())!, await there(29, 3)];
+  expect(m.right).toBeGreaterThan(end.x);
+  expect(m.right).toBeLessThan((await there(29, 4)).x);
+  await press('Desfazer a última');
+  await b.until('the whole note', async () => (await marked())!.right > (await there(29, 6)).x);
+  await press('Fechar a divisão');
   fine();
 });
 

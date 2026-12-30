@@ -25,9 +25,13 @@ async function open(more: More, made?: string, marks: Parameters<typeof pack>[2]
   await add('cited.stacks');
   await reopen();
 }
-async function reopen() {
+/** It opens where the reading was, which may be far from the passage: `top` goes back to the first lines. */
+async function reopen(top = false) {
   await b.until('the book in the library', async () => (await text()).includes('An Invented Book'));
   await press('An Invented Book');
+  await settled();
+  if (!top) return;
+  await b.run('document.querySelector("[data-scroll]").scrollTop = 0');
   await settled();
 }
 
@@ -213,45 +217,90 @@ test('requests go to Koofr, one taken back is said to be, and Cotejo answers in 
   fine();
 });
 
-test('the note of a citation is corrected, typed or joined with the next, and goes to Koofr beside the others', async () => {
+test('a note is corrected by its ends, which are dragged on the page, and goes to Koofr beside the others', async () => {
   await start();
   await open({});
   await press('Fechar');
   await library();
   await enter();
   await reopen();
+  const NOTE = '1 Someone, A Cited Work, 1901, p. 12.';
+  const last = () => koofr.requests.all.findLast((r) => !r.withdrawn)?.note; // what was sent and changed is there too, as taken back
+  const sent = (what: string, text: string | undefined) => b.until(what, () => last()?.text === text, 20000);
   await touch(await at(4, 1));
-  await press('Corrigir a nota…');
-  await has('Juntar com a nota seguinte');
-  expect(await panel()).not.toContain('Juntar com a nota anterior'); // it is the first of the book
-  expect(await b.run('document.querySelector("form[aria-label=\'Corrigir a nota\'] .btn-primary").disabled')).toBe(true);
+  await quoted('Here a sentence');
+  // The handles go from the passage to the note, which may be far from it.
+  await press('Corrigir a nota');
+  await has('onde a nota começa');
+  expect(await panel()).not.toContain('Para mudar o trecho');
+  await settled();
   await b.shot('correcting-note');
-  await press('Juntar com a nota seguinte');
+  await pull('end', 29, 5, 1, [29, -1]);
   await has('Você corrigiu esta nota.');
-  await has('1 Someone, A Cited Work, 1901, p. 12. 2 2 Another note, that nobody calls.');
-  await b.shot('correcting-note-done');
-  await b.until('the request', () => koofr.requests.all.length === 1);
+  await b.until('the shorter note', async () => !(await panel()).includes(NOTE) && (await panel()).includes('1 Someone, A Cited Work, 1901,'));
+  await sent('the request', '1 Someone, A Cited Work, 1901,');
   expect(Object.values(koofr.written).flatMap((w) => [w.requests?.length, w.renoted?.length]).filter((n) => n !== undefined)).toEqual([0, 1]);
-  expect(koofr.requests.all[0]).toMatchObject({ what: 'note', note: { join: 'after', was: '1 Someone, A Cited Work, 1901, p. 12.' }, of: [{ page: 1 }] });
-  await press('Voltar à nota de antes');
-  await b.until('the note as it was', async () => !(await panel()).includes('Another note'));
-  await press('Corrigir a nota…');
+  const { start: [page, from], end } = last()! as { start: [number, number]; end: [number, number] };
+  expect([page, end]).toEqual([1, [1, from + '1 Someone, A Cited Work, 1901,'.length]]);
+  expect(koofr.requests.all[0]).toMatchObject({ what: 'note', of: [{ page: 1 }], note: { number: '1', was: NOTE } });
+  // The end goes over the next note, and the beginning up to the text. What is on the page is what the panel says.
+  await pull('end', 30, 2, 1, [29, 5]);
+  await has('1 Someone, A Cited Work, 1901, p. 12. 2 Another note,');
+  await b.shot('correcting-note-dragged');
+  await pull('start', 29, 1, 1, [29, 0]);
+  await b.until('the note without its number', async () => (await panel()).includes('Someone, A Cited Work, 1901, p. 12. 2 Another note,') && !(await panel()).includes('1 Someone'));
+  await press('Desfazer a última');
+  await has('1 Someone, A Cited Work, 1901, p. 12. 2 Another note,');
+  // The number is typed, and leaves the ends where they are.
   await type('numero-nota', '7');
-  await type('texto-nota', 'Someone, O livro certo');
   await press('Salvar');
   await has('Nota 7');
-  await has('Someone, O livro certo');
-  // It is there when the book opens again, and undoing in this one is of what was done in it.
-  await press('Desfazer a última');
-  await b.until('the note as it was', async () => !(await panel()).includes('O livro certo'));
-  await press('Desfazer a última');
-  await has('Another note');
+  await b.until('the number in Koofr', () => last()?.number === '7', 20000);
+  expect(last()).toMatchObject({ text: '1 Someone, A Cited Work, 1901, p. 12. 2 Another note,', start: [1, from] });
+  await press('Pronto');
+  await has('Para mudar o trecho');
+  expect(await panel()).not.toContain('onde a nota começa');
+  // It is there when the book opens again, and a touch on the words that the note has now is one on it.
   await press('Fechar');
   await library();
-  await reopen();
+  await reopen(true);
+  await touch(await at(4, 1));
+  await has('nota corrigida');
+  await press('Ver a nota');
+  await settled();
+  await touch(await at(30, 1));
+  await has('Nota 7');
+  await has('A Cited Work');
+  // Back with the ends that it had, nothing is asked.
+  await pull('end', 29, -1, 1, [30, 2]);
+  await b.until('the note as it was, with the other number', async () => (await panel()).includes(NOTE) && !(await panel()).includes('Another note'));
+  await press('Voltar à nota de antes');
+  await b.until('the note as it was', async () => !(await panel()).includes('Você corrigiu esta nota'));
+  await has('Nota 1');
+  await b.until('what was taken back', () => koofr.requests.all.every((r) => r.withdrawn), 20000);
+  fine();
+});
+
+test('a note cut in two is joined with the next', async () => {
+  await start();
+  await open({});
+  await touch(await at(4, 1));
+  await press('Corrigir a nota');
+  await has('Juntar com a nota seguinte');
+  expect(await panel()).not.toContain('Juntar com a nota anterior'); // it is the first of the book
+  await press('Juntar com a nota seguinte');
+  await has('1 Someone, A Cited Work, 1901, p. 12. 2 2 Another note, that nobody calls.');
+  // What was joined has no ends to be dragged until it is as before.
+  expect(await panel()).not.toContain('onde a nota começa');
+  await b.shot('correcting-note-joined');
+  await press('Fechar');
+  await library();
+  await reopen(true);
   await touch(await at(4, 1));
   await has('Another note');
-  await has('nota corrigida');
+  await press('Voltar à nota de antes');
+  await b.until('the note as it was', async () => !(await panel()).includes('Another note'));
+  await has('Corrigir a nota');
   fine();
 });
 

@@ -82,6 +82,8 @@ export interface Touched {
   marks?: string[];
   /** With a highlight and something else in the same place, only one of them is dealt with at a time: this says that it is not the highlight. */
   under?: boolean;
+  /** What has handles is the note, and not the passage of what cites it: it was its text that was touched. */
+  held?: boolean;
   /** The passage of a citation that is being made, and then there is nothing else. */
   making?: Range;
 }
@@ -107,6 +109,17 @@ export function turned(before: Touched | null, t: Touched): Touched {
   return under ? { ...t, mark: before.mark, under } : { ...t, mark: marks[0] };
 }
 
+/** The notes that are on each page, or are called from it. */
+export function notesByPage(all: Note[]): Map<number, Note[]> {
+  const notes = new Map<number, Note[]>();
+  for (const n of all) {
+    const on = new Set(n.parts.flatMap(([a, b]) => Array.from({ length: b[0] - a[0] + 1 }, (_, i) => a[0] + i)));
+    if (n.marker_page) on.add(n.marker_page);
+    on.forEach((p) => notes.set(p, [...(notes.get(p) ?? []), n]));
+  }
+  return notes;
+}
+
 export async function openBook(file: Blob): Promise<Book> {
   let data: Bundle;
   try {
@@ -115,12 +128,7 @@ export async function openBook(file: Blob): Promise<Book> {
     throw new Error(tr`Não consegui abrir o pacote. Copie-o de novo para o aparelho e adicione-o outra vez.`);
   }
   if (![1, 2, 3].includes(data.format)) throw new Error(tr`Este pacote é de outra versão. Atualize o leitor ou gere o pacote de novo no computador.`);
-  const notes = new Map<number, Note[]>();
-  for (const n of data.notes) {
-    const on = new Set(n.parts.flatMap(([a, b]) => Array.from({ length: b[0] - a[0] + 1 }, (_, i) => a[0] + i)));
-    if (n.marker_page) on.add(n.marker_page);
-    on.forEach((p) => notes.set(p, [...(notes.get(p) ?? []), n]));
-  }
+  const notes = notesByPage(data.notes);
   const highlights = keyed(data.pages);
   return {
     ...data,
@@ -151,7 +159,7 @@ export function touch(book: Book, page: Page, x: number, y: number, reach: numbe
   const marks = (highlightsAt(page, word?.[0] ?? null, [x, y]) as Mark[]).map((m) => m.key);
   const mark = marks[0] ?? null;
   const what = near ? { note: near, called: best < reach / 3 } : word && whatIsAt(page, word[0], book.citations.filter((c) => !c.gone));
-  if (what && 'note' in what && what.note) return { note: what.note, citations: book.citations.filter((c) => c.note_id === what.note!.id), mark, marks, under: what.called };
+  if (what && 'note' in what && what.note) return { note: what.note, citations: book.citations.filter((c) => c.note_id === what.note!.id), mark, marks, under: what.called, held: !near };
   if (what && 'citations' in what && what.citations) return { note: noteFor(book, what.citations), citations: what.citations, mark, marks };
   return mark === null ? null : { note: null, citations: [], mark, marks };
 }

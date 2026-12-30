@@ -13,8 +13,12 @@ export interface Name { origins: Origin[]; page: number; printed: string; cited:
 
 /** What a citation supports now: `was` is what the package had, by which Cotejo knows whether it changed there. */
 export interface Passage { start: Place; end: Place; text: string; was: string; /** The number of the page where it ends. */ printed: string }
-/** How a note is corrected: it is one with a neighbour, or it is what was typed. `was` is what the package had, `note_text` of the citation. */
-export interface Renoted { join?: 'before' | 'after'; number?: string; text?: string; was: string }
+/**
+ * How a note is corrected: it is one with a neighbour, or it has this number and this text. `start` and `end` are where the user left its ends, when
+ * they were dragged, and `text` is then what is between them: a Cotejo that does not know them takes the text as if it was typed. `was` is what the
+ * package had, `note_text` of the citation.
+ */
+export interface Renoted { join?: 'before' | 'after'; number?: string; text?: string; start?: Place; end?: Place; was: string }
 /** What the user wants of a citation. `cited` comes only with `update`, `passage` with `resize` and `note` with `note`; `create`, which goes through `make`, has both. */
 export interface Wish { what: 'confirm' | 'reject' | 'update' | 'resize' | 'create' | 'note'; cited?: Cited; passage?: Passage; note?: Renoted }
 /** What there is to say of a citation that the user makes. */
@@ -76,6 +80,9 @@ export function renotedAs(notes: Note[], note: Note, { join, number, text }: Ren
 }
 /** Whether there is a note before this one, or after it, to be joined with. */
 export const besideNote = (notes: Note[], note: Note, join: 'before' | 'after') => notes.some((n) => (n.start_page - note.start_page || n.start_pos - note.start_pos) * (join === 'before' ? -1 : 1) > 0);
+
+/** One of these citations by which Cotejo knows the note, to be corrected: those made here are not in it yet. */
+export const namedBy = (note: Note, citations: Said[]) => citations.find((c) => !c.made && !c.gone && c.note_id === note.id && !!c.origins?.length);
 
 /** The citations made here, as Cotejo will have them. */
 const madeHere = (requests: Request[], notes: Note[]): Said[] => requests.flatMap((request) => {

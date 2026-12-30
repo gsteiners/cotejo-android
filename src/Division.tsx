@@ -1,5 +1,5 @@
-import { PointerEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Book, Page, Touched, linkAt, touch } from './book';
+import { ComponentProps, PointerEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Book, Page, Touched, hasBoth, linkAt, touch } from './book';
 import { Chapters } from './Chapters';
 import { IconButton } from './icons';
 import { tr } from './lang';
@@ -14,14 +14,14 @@ export interface Beside { target: Target; note: Note | null }
 
 const nothing = () => {};
 const none = () => null;
-const never = () => false;
 const LEAD = 24; // pixels over what was gone to
 
 /**
  * A second view of the book, to read its notes without leaving the text. It only shows: nothing is selected in it, and neither where it is nor its
- * zoom is kept. A touch on the number of a note, or on a passage, goes to the note here; what is touched in the text is up to who shows this.
+ * zoom is kept. A touch on the number of a note, or on a passage, goes to the note here, and where there is a highlight too, who shows this opens
+ * both; what is touched in the text is up to it.
  */
-export function Division({ file, doc, book, sizes, line, beside, covered, onBeside, onText, onCited, onClose }: {
+export function Division({ file, doc, book, sizes, line, beside, covered, second, onBeside, onText, onCited, onBoth, onTwice, onClose }: {
   file: File; doc: PDFDocumentProxy | null; book: Book; sizes: Book['sizes'];
   /** That of the first view, as the pages of both are drawn by the same worker. */
   line: Line;
@@ -33,6 +33,12 @@ export function Division({ file, doc, book, sizes, line, beside, covered, onBesi
   onText: (page: number, offset: number) => void;
   /** Opens the citations of the note. */
   onCited: (note: Note) => void;
+  /** A highlight was touched, and a note or what cites it in the same place. */
+  onBoth: (touched: Touched) => void;
+  /** Tells the second of two taps, which may fall on what the first one opened. */
+  second: ComponentProps<typeof Pages>['second'];
+  /** Two taps at once: lets go of what the first one opened. */
+  onTwice: () => void;
   onClose: () => void;
 }) {
   const { note, target } = beside;
@@ -51,12 +57,12 @@ export function Division({ file, doc, book, sizes, line, beside, covered, onBesi
       const at = wordAt(content!, x, y, 6)?.[0] ?? -1;
       const written = t.note.parts.some((p) => { const part = onPage(p, content!); return !!part && part[0] <= at && at < part[1]; });
       onBeside({ note: t.note, target: written ? target : { page: t.note.start_page, offset: t.note.start_pos, top: true } });
+      if (hasBoth(t)) onBoth({ ...t, held: false }); // the handles would be in the first view, which may not show the note
       return;
     }
     const to = content && !t ? linkAt(content, x, y) : null;
     if (to) onBeside({ note: null, target: { page: to[0], offset: to[1], top: true } });
   };
-  const second = useRef(null);
   const common = { book, zoom, target, touched, found: null, start: null, room: 0, second, onPlace: nothing, onZoom: setZoom, onDrawn: nothing, onTouch: tap, over: none };
   return (
     <section aria-label={tr`Segunda vista`} inert={covered} className="absolute inset-0 flex flex-col">
@@ -74,7 +80,7 @@ export function Division({ file, doc, book, sizes, line, beside, covered, onBesi
       </div>
       <div ref={box} className="flex-1 min-h-0 flex">
         {!doc ? <Chapters {...common} file={file} onPlaceSeen={(page, _, to) => setSeen([page, to])} onPrinted={nothing} />
-          : zoom > 0 && <Pages {...common} doc={doc} line={line} lead={LEAD} sizes={sizes} onTwice={never} onSize={nothing} onPage={(page) => setSeen([page, Infinity])} />}
+          : zoom > 0 && <Pages {...common} doc={doc} line={line} lead={LEAD} sizes={sizes} onTwice={() => { onTwice(); return false; }} onSize={nothing} onPage={(page) => setSeen([page, Infinity])} />}
       </div>
     </section>
   );
