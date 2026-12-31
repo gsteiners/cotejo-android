@@ -7,7 +7,7 @@ import { columnAt } from '../src/column';
 import type { PageContent } from '../src/types';
 import { Point, wait } from './browser';
 import { pack } from './book';
-import { add, address, at, b, fine, folder, go, header, library, panel, press, scrolled, settled, text } from './setup';
+import { add, address, at, b, fine, folder, go, header, library, panel, press, scrolled, settled, stored, text } from './setup';
 
 const [LYING, STANDING] = [{ width: 780, height: 360 }, { width: 393, height: 760 }];
 const size = (to: { width: number; height: number }) => b.send('Emulation.setDeviceMetricsOverride', { ...to, deviceScaleFactor: 2.75, mobile: true });
@@ -74,6 +74,37 @@ test('the book opens with only its pages, and the bar is one line, with all that
   await size({ width: 360, height: 640 });
   await wait(300);
   await oneLine(360);
+  fine();
+});
+
+test('a PDF opens again where the reading stopped, also when it is larger than the screen', async () => {
+  const kept = () => stored('books').then((all) => all[0].place as { page: number; part: number } | null);
+  for (const [to, page] of [[LYING, 8], [STANDING, 5]] as const) {
+    await open(to);
+    await press('p. ');
+    await b.run('document.querySelector("dialog form input").focus()');
+    await b.send('Input.insertText', { text: String(page + 10) });
+    await press('Ir');
+    const place = await b.until('the place to be kept', async () => { const p = await kept(); return p?.page === page - 1 && p; });
+    const before = await scrolled();
+    await open(to);
+    expect(Math.abs((await scrolled()) - before)).toBeLessThan(3);
+    expect(await text()).toContain(`p. ${page + 10}`);
+    await wait(800); // opening it does not lose the place either
+    expect((await kept())!.page).toBe(place.page);
+    // With the page larger than the screen, its middle is seen, and not one of its halves.
+    await press('Aparência');
+    await press('Aumentar');
+    await press('Aumentar');
+    await b.until('the size to be kept', async () => ((await stored('books'))[0].zoom as number) > 1.4);
+    await open(to);
+    expect(await text()).toContain(`p. ${page + 10}`);
+    expect(Math.abs(await box<number>('e.scrollLeft - (e.scrollWidth - e.clientWidth) / 2'))).toBeLessThan(3);
+    await b.shot(`phone-again-${to.width}`);
+    await press('Aparência');
+    await press('Ajustar à largura');
+    await b.until('the size to be kept', async () => (await stored('books'))[0].zoom === 1);
+  }
   fine();
 });
 

@@ -74,8 +74,8 @@ export function Scroller({ view, onView, width, tops, total, zoom, target, topOf
     return Math.max(0, (i < 0 ? tops.length : i) - 1);
   };
 
-  // The point that stays where it is on the screen when the size changes: under the fingers, or a third of the way down.
-  const held = useRef({ page: 0, part: 0, x: 0.5, atX: 0, atY: start ? NaN : 0, ...start });
+  // The point that stays where it is on the screen when the size changes: under the fingers, or a third of the way down. Until the size of the screen is known, NaN is that third, and the middle across.
+  const held = useRef({ page: 0, part: 0, x: 0.5, atX: start ? NaN : 0, atY: start ? NaN : 0, ...start });
   const pinch = useRef<{ distance: number; ratio: number; x: number; y: number } | null>(null);
   const hold = (atX: number, atY: number) => {
     const el = box.current!;
@@ -93,9 +93,9 @@ export function Scroller({ view, onView, width, tops, total, zoom, target, topOf
     if (!view.width) return;
     inner.current!.style.transform = '';
     box.current!.scrollTop = heldTop();
-    box.current!.scrollLeft = x * inner.current!.offsetWidth - atX;
+    box.current!.scrollLeft = x * inner.current!.offsetWidth - (Number.isNaN(atX) ? view.width / 2 : atX);
     setTop(box.current!.scrollTop);
-  }, [width, tops]);
+  }, [width, tops, !view.width]); // on a small screen the sheets have their width before what is seen of them is known
 
   const whole = Math.max(width + 16, room || view.width);
   const aside = Math.max(8, (whole - width) / 2);
