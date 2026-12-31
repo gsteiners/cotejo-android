@@ -2,7 +2,7 @@
 import { beforeEach, expect, test } from 'bun:test';
 import { readdirSync } from 'node:fs';
 import { wait } from './browser';
-import { add, address, agree, at, b, fine, folder, go, library, press, settled, text } from './setup';
+import { add, address, agree, at, b, fine, folder, go, library, press, settled, text, tile } from './setup';
 import { closed, fill, has, library4, note, offline, online, pick, sent, submit, tagsOf, tree } from './tree';
 import { arrives, connectTo, inTheComputer, noteOfCodes, open, panel, still, syncNow, zotero } from './zotero';
 
@@ -208,9 +208,7 @@ test('the safety copy has what was done to the codes and did not go', async () =
   await press('Fechar');
   await library();
   await b.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: folder });
-  // The account comes from the disk after the books, and pushes the button down: a touch before that would miss it.
-  const button = () => b.run<number | undefined>('[...document.querySelectorAll("section[aria-label=Zotero] ~ section button")].find((e) => e.innerText === "Fazer uma cópia")?.getBoundingClientRect().y');
-  await b.until('the button to stay', async () => { const y = await button(); await wait(250); return y !== undefined && y === await button(); });
+  await tile('Cópia');
   await press('Fazer uma cópia');
   const copy = await b.until('the copy', () => readdirSync(folder).find((f) => f.startsWith('cópia do leitor') && f.endsWith('.json')));
   await go('about:blank');

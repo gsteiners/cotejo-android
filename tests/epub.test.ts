@@ -2,7 +2,7 @@ import { beforeEach, expect, test } from 'bun:test';
 import { wait } from './browser';
 import { NAME, begin, epub, epubPack, find, read, ready, where } from './epub';
 import { enter, put, start, still as downloaded } from './koofr';
-import { address, b, fine, go, press, quote, scrolled, shut, text, type } from './setup';
+import { address, b, fine, go, inTile, press, quote, scrolled, shut, text, type } from './setup';
 
 beforeEach(begin);
 
@@ -100,8 +100,7 @@ test('it comes from Koofr as the EPUB it is', async () => {
   const file = epub();
   await put(NAME, file, '2026-02-01T00:00:00Z', epubPack(file.length, { made: '2026-02-01T00:00:00Z' }), 'epub');
   await enter();
-  await press(`Baixar ${NAME}`);
-  await downloaded();
+  await inTile('Koofr', async () => { await press(`Baixar ${NAME}`); await downloaded(); });
   const kept = await b.run<string[]>('navigator.storage.getDirectory().then((d) => d.getDirectoryHandle("stacks-leitor")).then(async (d) => { const all = []; for await (const k of d.keys()) all.push(k); return all; })');
   expect(kept.filter((k) => k.endsWith('.epub')).length).toBe(1);
   await press(NAME);

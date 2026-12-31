@@ -67,6 +67,9 @@ export function Stuck({ change: c, title }: { change: Change; title?: string }) 
 
 interface Kept { account: Account | undefined; changes: Change[]; /** The reading notes that Zotero does not have as they are here. */ written: Written[]; books: Shelved[]; /** The key does not read the note with the colours and memos of the codes. */ hidden: boolean; /** How many changes to the codes themselves wait to be sent. */ edits: number }
 
+/** What keeps some of the highlights or codes from coming or going, and only the user can put right: packages that do not say where the book is in Zotero, books that this account does not have, and a key that does not read notes. */
+export const warnings = (books: Shelved[], hidden: boolean) => ({ old: books.filter((b) => b.packSize > 0 && b.attachment === undefined), missing: books.filter((b) => !!b.attachment && !!b.zotero?.missing), hidden });
+
 /** What is kept of every book or, with `book`, of that one, each time that it changes. */
 function useKept(book: string | undefined, onProblem: (problem: string) => void): [kept: Kept | null, load: () => Promise<void>] {
   const { turn } = useSync();
@@ -104,9 +107,8 @@ function Syncing({ book, children }: { book?: string; children?: ReactNode }) {
   if (!kept?.account) return null;
   const { changes, written, books, hidden, edits } = kept;
   const waiting = [...changes.filter(isToSend), ...written.filter(isNoteWaiting)];
-  const old = books.filter((b) => b.packSize > 0 && b.attachment === undefined);
+  const { old, missing } = warnings(books, hidden);
   const outside = books.filter((b) => b.attachment === '');
-  const missing = books.filter((b) => b.attachment && b.zotero?.missing);
   const last = books.map((b) => b.zotero?.at ?? '').sort().at(-1);
   const names = (list: Shelved[]) => list.map((b) => `“${b.title}”`).join(', ');
   return (
@@ -131,11 +133,11 @@ function Syncing({ book, children }: { book?: string; children?: ReactNode }) {
 export function Synced() {
   const [kept] = useKept(undefined, () => {});
   if (!kept?.account) return null;
-  return <section className="card p-3 space-y-3 text-sm" aria-label="Zotero"><h2 className="title">Zotero</h2><Syncing /></section>;
+  return <section className="space-y-3 text-sm" aria-label="Zotero"><Syncing /></section>;
 }
 
 /** The account, and whether what is done here is sent. In the settings that is all; in the reader come too the synchronising of the book that is open, and what there is to choose of it. */
-export function Zotero({ book }: { book?: string }) {
+export function Zotero({ book, seen }: { book?: string; /** Told of it when it is there, as it comes from the disk after the rest. */ seen?: (section: HTMLElement | null) => void }) {
   const status = useSync();
   const [box, confirm] = useConfirm();
   const [typed, setTyped] = useState('');
@@ -172,7 +174,7 @@ export function Zotero({ book }: { book?: string }) {
 
   const out = <button className="btn" disabled={busy || status.busy} onClick={leave}>{tr`Desconectar`}</button>;
   return (
-    <section className="space-y-3 text-sm [&_.btn]:!text-sm [&_.btn]:!px-4 [&_.btn]:!py-2.5" aria-label="Zotero">
+    <section ref={seen} className="space-y-3 text-sm [&_.btn]:!text-sm [&_.btn]:!px-4 [&_.btn]:!py-2.5" aria-label="Zotero">
       <h2 className="title">Zotero</h2>
       {!account ? (
         <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); run(async () => { await connect(typed); setTyped(''); sync(true).catch(() => {}); }); }}>

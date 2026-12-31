@@ -6,18 +6,18 @@ import { countToReview, reviewOf } from './old';
 import { useConfirm } from './Confirm';
 import { IconButton, Picture } from './icons';
 import { Connection } from './Connection';
-import { Downloads, InKoofr, Wanted, useKoofr } from './Downloads';
-import { Asked } from './Correct';
+import { InKoofr, Wanted, useKoofr } from './Downloads';
 import { Koofr, packageOf, sendSoon, there, watchBoards, watchRequests } from './koofr';
-import { many, mb, number, tr, trn, when } from './lang';
+import { many, mb, number, tr, trn } from './lang';
 import { Field } from './Lists';
-import { isNoteStuck } from './notes';
+import { isNoteStuck, isNoteWaiting } from './notes';
 import { MarkLink, holding } from './links';
 import { MANY, ORDERS, Order, arrange, progressOf, sizeOf } from './shelf';
+import { Panel, State, Tiles, Which } from './Panels';
 import { Settings } from './Settings';
 import { useSync } from './sync';
-import { Conflicts, Synced } from './Zotero';
-import { Shelved, allBoards, allBooks, allChanges, allFigures, allKept, allRequests, allThere, allWritten, complete, dropFile, fileOf, forgetAnswered, forgetFigures, forgetKept, idOf, isOnlyHere, isStuck, isToSend, keepFile, kept, local, ours, putBook, removeBook, restore, safetyCopy, setSetting, setting, updateBook } from './store';
+import { Conflicts, warnings } from './Zotero';
+import { Shelved, allBoards, allBooks, allChanges, allFigures, allKept, allRequests, allThere, allWritten, complete, dropFile, fileOf, forgetAnswered, forgetFigures, forgetKept, idOf, isOnlyHere, isStuck, isToSend, keepFile, kept, keptCodes, local, ours, putBook, removeBook, restore, safetyCopy, setSetting, setting, updateBook } from './store';
 
 export const said = (e: unknown) => (e instanceof DOMException && e.name === 'QuotaExceededError' ? tr`não há espaço no aparelho` : e instanceof Error ? e.message : String(e));
 
@@ -149,7 +149,8 @@ interface Pending {
   todo: number;
 }
 const NOTHING: Pending = { made: 0, waiting: 0, stuck: 0, asked: 0, theirs: 0, todo: 0 };
-interface Shelf { books: Shelved[]; pending: Map<string, Pending>; /** The corrections of all the books, also of those that left. */ asked: number; order: Order; copied: string; since: number; total: number; used: number; free: number; safe: boolean }
+/** What the line over the books says is of all of them, also of those that left. */
+interface Shelf extends Omit<State, 'books'> { books: Shelved[]; pending: Map<string, Pending>; order: Order }
 
 async function look(): Promise<Shelf> {
   const [books, changes, requests, kept, figures, written, boards, account, order, copied, edits = [], { usage = 0, quota = 0 }, safe] = await Promise.all([allBooks(), allChanges(), allRequests(), allKept(), allFigures(), allWritten(), allBoards(), setting('account'), setting('order'), setting('copied'), setting('edits'), navigator.storage.estimate(), navigator.storage.persisted()]);
@@ -179,7 +180,13 @@ async function look(): Promise<Shelf> {
     }
   }
   const done = [...changes, ...ours(requests), ...[...kept, ...figures].filter((m) => !m.theirs), ...[...edits, ...written].map((e) => ({ at: new Date(e.at).toISOString() })), ...boards.filter(isOnlyHere).map((b) => b.versions[0])];
-  return { books, pending, asked: ours(open).length, order: order ?? 'opened', copied: copied ?? '', since: done.filter((c) => c.at > (copied ?? '')).length, total: done.length, used: usage, free: quota - usage, safe };
+  const { old, missing, hidden } = warnings(books, !!(await keptCodes()).book?.hidden);
+  const zotero = account ? {
+    warned: old.length > 0 || missing.length > 0 || hidden,
+    stuck: changes.filter(isStuck).length + written.filter(isNoteStuck).length, sending: account.sending,
+    waiting: account.writes ? changes.filter(isToSend).length + written.filter(isNoteWaiting).length + edits.length : 0,
+  } : null;
+  return { books, pending, zotero, asked: ours(open).length, order: order ?? 'opened', copied: copied ?? '', since: done.filter((c) => c.at > (copied ?? '')).length, total: done.length, used: usage, free: quota - usage, safe };
 }
 
 /** Something of a book that waits. The sign says which way it goes. */
@@ -243,7 +250,10 @@ export function Library({ problem, update, wanted, onGiveUp, onOpen, onBoards }:
   const [busy, setBusy] = useState('');
   const [said_, setSaid] = useState<string[]>(problem ? [problem] : []);
   const [offer, setOffer] = useState<Offer | null>(null);
-  const [settings, setSettings] = useState(false);
+  const [settings, setSettings] = useState<'top' | 'koofr' | 'zotero' | null>(null);
+  const [open, setOpen] = useState<Which | null>(null);
+  /** The box where what is being done was asked for, which also says how it goes. */
+  const [from, setFrom] = useState<Which | null>(null);
   const koofr = useKoofr(shelf?.books);
   /** What is searched. The turn empties the field. */
   const [asked, setAsked] = useState({ said: '', turn: 0 });
@@ -264,6 +274,7 @@ export function Library({ problem, update, wanted, onGiveUp, onOpen, onBoards }:
   const run = async (doing: string, what: () => Promise<string[]>) => {
     setBusy(doing);
     setSaid([]);
+    setFrom(open);
     try { setSaid(await what()); } catch (e) { setSaid([said(e)]); }
     setBusy('');
     await refresh();
@@ -297,6 +308,15 @@ export function Library({ problem, update, wanted, onGiveUp, onOpen, onBoards }:
     if (book) onOpen(book, wanted);
   }, [wanted, busy, shelf]);
 
+  const state = shelf && { ...shelf, books: shelf.books.length };
+  const toSettings = (at: 'koofr' | 'zotero') => { setOpen(null); setSettings(at); };
+  const notices = (busy || said_.length > 0) && (
+    <>
+      {busy && <p className="card p-3 text-sm" role="status" data-working>{busy} {tr`Não feche o leitor.`}</p>}
+      {said_.map((s, i) => <p key={i} className="card p-3 text-sm break-words" role="alert">{s}</p>)}
+    </>
+  );
+
   const news = useMemo(() => new Set(koofr.found.filter((w) => !w.whole).map((w) => w.id)), [koofr.found]);
   const crowded = !!shelf && shelf.books.length >= MANY;
   const shown = useMemo(() => (shelf ? arrange(shelf.books, crowded ? asked.said : '', crowded ? shelf.order : 'opened') : []), [shelf, asked.said]);
@@ -308,22 +328,21 @@ export function Library({ problem, update, wanted, onGiveUp, onOpen, onBoards }:
         <h1 className="title !text-xl">{tr`Biblioteca`}</h1>
         <span className="flex-1 min-w-0 pl-2"><Connection /></span>
         <div className="flex flex-wrap gap-2">
-          {offer && <button className="btn" onClick={() => { offer.prompt(); setOffer(null); }}>{tr`Instalar##aplicativo`}</button>}
           <button className="btn inline-flex items-center gap-1.5" aria-haspopup="dialog" onClick={onBoards}><Picture name="board" />{tr`Quadros`}</button>
-          <button className="btn" aria-label={tr`Configurações`} title={tr`Configurações`} aria-haspopup="dialog" onClick={() => setSettings(true)}><Picture name="settings" /></button>
+          <button className="btn" aria-label={tr`Configurações`} title={tr`Configurações`} aria-haspopup="dialog" onClick={() => setSettings('top')}><Picture name="settings" /></button>
           <label className={`btn btn-primary cursor-pointer ${busy ? 'opacity-50 pointer-events-none' : ''}`}>{tr`Adicionar livros`}
             <input type="file" multiple className="sr-only" disabled={!!busy} onChange={(e) => { choose([...e.target.files!]); e.target.value = ''; }} />
           </label>
         </div>
       </header>
+      <Tiles state={state} koofr={koofr} offered={!!offer} onOpen={setOpen} />
       {update && <p className="card p-3 flex items-center gap-3 text-sm"><span className="flex-1">{tr`Há uma versão nova do leitor. Seus livros e destaques ficam como estão.`}</span><button className="btn" disabled={!!busy} onClick={update}>{tr`Atualizar`}</button></p>}
-      {busy && <p className="card p-3 text-sm" role="status" data-working>{busy} {tr`Não feche o leitor.`}</p>}
-      {said_.map((s, i) => <p key={i} className="card p-3 text-sm break-words" role="alert">{s}</p>)}
-      {wanted && shelf && <Sought link={wanted} koofr={koofr} busy={!!busy} onDownload={(from, book) => bring(from, [book])} onSettings={() => setSettings(true)} onGiveUp={onGiveUp} />}
+      {!(open && from === open) && notices}
+      {wanted && shelf && <Sought link={wanted} koofr={koofr} busy={!!busy} onDownload={(from, book) => bring(from, [book])} onSettings={() => toSettings('koofr')} onGiveUp={onGiveUp} />}
       {shelf && !shelf.books.length && !busy && (
         <div className="text-muted space-y-3">
           <p>{trn`Escolha o PDF ou EPUB de cada livro e o pacote ${<b>.stacks</b>} dele, vários de uma vez se quiser. Sem o pacote, um PDF abre sem as citações, e não há como destacar. Nada sai do aparelho.`}</p>
-          {koofr.who === null && <p>{tr`Para baixar sem cabo os livros que o computador enviou, conecte o Koofr nas configurações.`} <button className="btn ml-1" onClick={() => setSettings(true)}>{tr`Abrir as configurações`}</button></p>}
+          {koofr.who === null && <p>{tr`Para baixar sem cabo os livros que o computador enviou, conecte o Koofr nas configurações.`} <button className="btn ml-1" onClick={() => toSettings('koofr')}>{tr`Abrir as configurações`}</button></p>}
         </div>
       )}
       <Conflicts />
@@ -337,25 +356,8 @@ export function Library({ problem, update, wanted, onGiveUp, onOpen, onBoards }:
       <ul className="space-y-2">
         {shown.map((b) => { const pending = shelf!.pending.get(b.id)!; return <Card key={b.id} book={b} pending={pending} news={news.has(b.id)} busy={!!busy} onOpen={() => onOpen(b)} onRemove={() => remove(b, pending)} />; })}
       </ul>
-      {shelf && <Downloads koofr={koofr} busy={!!busy} onDownload={bring} />}
-      {shelf && <Synced />}
-      {shelf && shelf.asked > 0 && <section className="card p-3" aria-label={tr`Correções`}><Asked count={shelf.asked} copy={tr`a cópia de segurança, abaixo,`} /></section>}
-      {shelf && shelf.total > 0 && (
-        <section className="card p-3 flex flex-wrap items-center gap-3 text-sm">
-          <p className="flex-1 min-w-60">
-            <b>{tr`Cópia de segurança.`}</b> {tr`O que ainda não foi para o Zotero ou para o Cotejo só existe neste aparelho.`} {shelf.copied ? tr`Última cópia em ${when(shelf.copied)}; ${shelf.since ? many(shelf.since, tr`mudança desde então`, tr`mudanças desde então`) : tr`nada mudou desde então`}.` : tr`Você ainda não fez nenhuma.`}
-            <span className="block text-muted">{tr`Para recuperar, adicione o arquivo da cópia como um livro.`}</span>
-          </p>
-          <button className="btn" disabled={!!busy} onClick={copy}>{tr`Fazer uma cópia`}</button>
-        </section>
-      )}
-      {shelf && (
-        <footer className="text-xs text-muted space-y-1">
-          {shelf.books.length > 0 && !shelf.safe && <p>{tr`O Android pode apagar os livros e os destaques se faltar espaço. Instale o leitor no aparelho para que isso não aconteça.`}</p>}
-          <p>{tr`${mb(shelf.used)} usados, ${mb(shelf.free)} livres`} · {navigator.serviceWorker?.controller ? tr`Pronto para abrir sem internet` : tr`Ainda não abre sem internet: espere um pouco, com internet`} · {tr`versão ${document.documentElement.dataset.version}`}</p>
-        </footer>
-      )}
-      {settings && <Settings koofr={koofr} busy={!!busy} onChanged={refresh} onClose={() => setSettings(false)} />}
+      {state && open && <Panel which={open} state={state} koofr={koofr} busy={!!busy} notices={from === open && notices} install={offer ? () => { offer.prompt(); setOffer(null); } : undefined} onDownload={bring} onCopy={copy} onSettings={toSettings} onClose={() => setOpen(null)} />}
+      {settings && <Settings at={settings} koofr={koofr} busy={!!busy} onChanged={refresh} onClose={() => setSettings(null)} />}
       {box}
     </main>
   );

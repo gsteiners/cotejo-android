@@ -48,12 +48,11 @@ export function Downloads({ koofr: { who, there, found, asking, problem, online,
   if (!who) return null;
   const size = (w: Wanted) => w.package.size + (w.whole ? w.pdf.size : 0);
   return (
-    <section className="card p-3 space-y-3 text-sm" aria-label="Koofr">
+    <section className="space-y-3 text-sm" aria-label="Koofr">
       <div className="flex items-center gap-2">
-        <h2 className="title flex-1">{tr`Livros no Koofr`}</h2>
+        <p className="flex-1">{there && (found.length ? tr`À espera no Koofr:` : there.length ? tr`Tudo o que está no Koofr já está neste aparelho.` : tr`O computador ainda não enviou nenhum livro.`)}</p>
         <IconButton picture="again" name={asking ? tr`Procurando…` : tr`Procurar de novo`} disabled={busy || asking} onClick={again} data-looking={asking || undefined} />
       </div>
-      {there && !found.length && <p>{there.length ? tr`Tudo o que está no Koofr já está neste aparelho.` : tr`O computador ainda não enviou nenhum livro.`}</p>}
       {found.length > 0 && (
         <ul className="space-y-2">
           {found.map((w) => (

@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pack } from './book';
-import { add, address, agree, at, b, fine, folder, go, handle, library, press, quote, settled, text } from './setup';
+import { add, address, agree, at, b, closeSettings, fine, folder, go, handle, library, press, quote, settled, text, tile } from './setup';
 
 const RED = 'rgb(255, 102, 102)';
 const YELLOW = 'rgb(255, 212, 0)';
@@ -75,9 +75,11 @@ test('the highlights survive the book being deleted, and all being lost when the
   await press('Fechar');
   await library();
   await b.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: folder });
+  await tile('Cópia');
   await press('Fazer uma cópia');
   const copy = await b.until('the copy', () => readdirSync(folder).find((f) => f.startsWith('cópia do leitor') && f.endsWith('.json')));
   await b.until('what it says', async () => (await text()).includes('nada mudou desde então'));
+  await closeSettings();
 
   await press('Excluir An Invented Book');
   expect(await agree(false)).toContain('1 destaque feito aqui continua guardado');

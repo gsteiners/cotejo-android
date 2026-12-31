@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { codebook, inZotero, pack } from './book';
 import { wait } from './browser';
-import { add, agree, at, b, folder, inSettings, press, settled, text } from './setup';
+import { add, agree, at, b, boxed, closeSettings, folder, inSettings, press, settled, text, tile } from './setup';
 
 export const KEY = 'aTestKey0123456789abcdef';
 export const ATTACHMENT = 'ATTACH22';
@@ -164,7 +164,16 @@ export async function still() {
   })()`));
   await wait(150);
 }
-export async function syncNow() { await b.until('the account', () => b.run('document.body.innerText.includes("Sincronizar agora")')); await press('Sincronizar agora'); await wait(100); await still(); }
+/** In the library, its box is opened for that, and closed after it. */
+export async function syncNow() {
+  const outside = !(await boxed()) && await b.run<boolean>('!!document.querySelector("input[type=file]")');
+  if (outside) await tile('Zotero');
+  await b.until('the account', () => b.run('document.body.innerText.includes("Sincronizar agora")'));
+  await press('Sincronizar agora');
+  await wait(100);
+  await still();
+  if (outside) await closeSettings();
+}
 /** The book, opened from the library, with the panel of Zotero on the side. */
 export async function read() { await press('An Invented Book'); await settled(); }
 export const panel = async () => { if (!(await b.run('!!document.querySelector("[aria-label=Zotero]")'))) await press('Zotero'); await still(); };

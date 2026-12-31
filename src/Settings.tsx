@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { canStayAwake } from './awake';
 import { useConfirm } from './Confirm';
 import type { InKoofr } from './Downloads';
@@ -11,8 +11,11 @@ import { Box } from './View';
 import { Zotero } from './Zotero';
 
 /** What is set once and seldom changed: the language, the accounts, and what the translator takes. What waits for the user is in the library itself. */
-export function Settings({ koofr, busy, onChanged, onClose }: { koofr: InKoofr; /** The library is doing something with the books. */ busy: boolean; /** The room that is used changed. */ onChanged: () => void; onClose: () => void }) {
+export function Settings({ at, koofr, busy, onChanged, onClose }: { /** The part to begin at. */ at: 'top' | 'koofr' | 'zotero'; koofr: InKoofr; /** The library is doing something with the books. */ busy: boolean; /** The room that is used changed. */ onChanged: () => void; onClose: () => void }) {
   const [own, other] = LANG === 'pt' ? ['Idioma', 'Language'] : ['Language', 'Idioma'];
+  const part = useRef<HTMLElement | null>(null);
+  const seen = useCallback((section: HTMLElement | null) => { part.current = section; section?.scrollIntoView(); }, []); // one that comes after the box is open
+  useEffect(() => { part.current?.scrollIntoView(); }, []); // and one that was in it from the start
   return (
     <Box name={tr`Configurações`} className="inset-x-0 mx-auto w-[640px]" onClose={onClose}>
       <div className="flex items-center gap-2">
@@ -28,8 +31,8 @@ export function Settings({ koofr, busy, onChanged, onClose }: { koofr: InKoofr; 
         </select>
       </label>
       <Awake />
-      <Account koofr={koofr} busy={busy} />
-      <div className="border-t border-line pt-4"><Zotero /></div>
+      <Account koofr={koofr} busy={busy} seen={at === 'koofr' ? seen : undefined} />
+      <div className="border-t border-line pt-4"><Zotero seen={at === 'zotero' ? seen : undefined} /></div>
       <Languages busy={busy} onChanged={onChanged} />
       <details className="border-t border-line pt-2" data-icons>
         <summary className="title min-h-11 content-center">{tr`O que é cada ícone`}</summary>
@@ -58,7 +61,7 @@ function Awake() {
 }
 
 /** Coming into Koofr, and leaving it. */
-function Account({ koofr: { who, asking, problem, online, enter, leave }, busy }: { koofr: InKoofr; busy: boolean }) {
+function Account({ koofr: { who, asking, problem, online, enter, leave }, busy, seen }: { koofr: InKoofr; busy: boolean; seen?: (section: HTMLElement | null) => void }) {
   const [typed, setTyped] = useState({ user: '', password: '' });
   const [box, confirm] = useConfirm();
   if (who === undefined) return null;
@@ -67,7 +70,7 @@ function Account({ koofr: { who, asking, problem, online, enter, leave }, busy }
     if (await confirm({ title: tr`Sair do Koofr?`, said: [tr`A senha é apagada deste aparelho. Os livros ficam.`], yes: tr`Sair do Koofr`, danger: true })) { setTyped({ user: '', password: '' }); leave(); }
   };
   return (
-    <section className="border-t border-line pt-4 space-y-3 text-sm" aria-label={tr`Conta do Koofr`}>
+    <section ref={seen} className="border-t border-line pt-4 space-y-3 text-sm" aria-label={tr`Conta do Koofr`}>
       <h2 className="title">Koofr</h2>
       {!who ? (
         <form className="space-y-2" onSubmit={submit}>

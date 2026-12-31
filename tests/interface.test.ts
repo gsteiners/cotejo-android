@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { EN } from '../src/lang/en';
 import { wait } from './browser';
 import { enter, leave, start } from './koofr';
-import { add, address, agree, at, b, closeSettings, fine, go, library, press, settled, shut, text } from './setup';
+import { add, address, agree, at, b, closeSettings, fine, go, how, library, press, settled, shut, text, tile } from './setup';
 import { addPack, inTheComputer, open, zotero } from './zotero';
 
 const TABLET = { width: 1204, height: 612, deviceScaleFactor: 2.125, mobile: true };
@@ -86,12 +86,11 @@ test('in English nothing is left in Portuguese, from the library to the accounts
   await b.send('Input.insertText', { text: zotero.key });
   await press('Connect');
   await has('leitora de teste');
-  await has('Synchronise now');
+  await has('Disconnect');
   await b.run('document.querySelector("[aria-label=Zotero] input[type=checkbox]").click()');
   await b.until('the question', () => b.run('!!document.querySelector("dialog [data-yes]")'));
   await noPortuguese('question');
   expect(await agree()).toContain('Send to Zotero?');
-  await b.until('it to be sent', async () => /Synchronised on \d\d\/\d\d\/\d{4}/.test(await text()));
   await noPortuguese('account');
   // The settings have the account, and the library what is done every day.
   const inTheBox = await b.run<string>('document.querySelector("dialog").innerText');
@@ -100,15 +99,20 @@ test('in English nothing is left in Portuguese, from the library to the accounts
   await press('Close');
   for (const [name, size] of Object.entries({ tablet: TABLET, ...PHONES })) {
     await screen(size);
-    await b.run('document.querySelector("section[aria-label=Zotero]").scrollIntoView({ block: "center" })');
+    await tile('Zotero');
     await wait(200);
     expect({ name, out: await fits() }).toEqual({ name, out: [] });
     await b.shot(`zotero-${name}`);
+    await press('Close');
   }
   await screen(TABLET);
   const asked = zotero.asked.length;
+  await tile('Zotero');
+  await b.until('it to be sent', async () => /Synchronised on \d\d\/\d\d\/\d{4}/.test(await text()));
+  await noPortuguese('box of Zotero');
   await press('Synchronise now');
   await b.until('Zotero to be asked', () => zotero.asked.length > asked);
+  await press('Close');
 
   await press('An Invented Book');
   await settled();
@@ -143,15 +147,15 @@ test('in English nothing is left in Portuguese, from the library to the accounts
 test('the settings have the accounts, and the library what waits, on every screen and in both languages', async () => {
   await start();
   await leave('Another Book', new Uint8Array(await Bun.file(import.meta.path).arrayBuffer()), '2026-02-01T00:00:00Z');
-  expect(await text()).not.toContain('Koofr'); // there is a book, and nobody came into Koofr
+  expect(await how('koofr')).toBe('Conectar'); // there is a book, and nobody came into Koofr
   await press('Configurações');
   await b.shot('settings-pt');
   await enter();
-  await has('Livros no Koofr');
+  await b.until('what waits there', async () => (await how('koofr')) === '1 a baixar');
   expect(await b.run('!!document.querySelector("[aria-label^=E-mail]")')).toBe(false);
   for (const language of ['pt', 'en']) {
     await press('Configurações');
-    if (language === 'en') { await choose('en'); await has('Books on Koofr'); } else await closeSettings();
+    if (language === 'en') { await choose('en'); await b.until('it in English', async () => (await how('koofr')) === '1 to get'); } else await closeSettings();
     for (const [name, size] of Object.entries({ tablet: TABLET, ...PHONES })) {
       await screen(size);
       await wait(200);

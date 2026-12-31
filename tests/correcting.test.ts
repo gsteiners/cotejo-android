@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { pack } from './book';
 import { wait } from './browser';
 import { enter, koofr, start } from './koofr';
-import { add, address, at, b, chosen, fine, folder, go, handle, library, press, quote, settled, text, touch } from './setup';
+import { add, address, at, b, chosen, fine, folder, go, handle, inTile, library, press, quote, settled, text, tile, touch } from './setup';
 
 type More = Parameters<typeof pack>[6];
 const LIBRARY = [['ZOTERO01', 'Eva Luz; Rui Sá', 'A terra e a luz', 2001, 0], ['', 'Ana Prado', 'O arco', 1990, 7]];
@@ -57,7 +57,7 @@ test('the doubtful ones are checked one after the other, and what was said stays
   await has('Conferir a duvidosa');
   await press('Fechar');
   await library();
-  expect(await text()).toContain('2 correções feitas aqui.');
+  expect(await inTile('Koofr', text)).toContain('2 correções feitas aqui.');
   await go(address());
   await library();
   await reopen();
@@ -193,7 +193,7 @@ test('requests go to Koofr, one taken back is said to be, and Cotejo answers in 
   await b.until('the requests', () => koofr.requests.all.length === 1);
   const [first] = koofr.requests.all;
   expect(first).toMatchObject({ what: 'confirm', about: { title: 'An Invented Book', attachment: 'ATTACH22' }, of: [{ page: 1, cited: { author: 'Someone', title: 'A Cited Work', year: 1901, kind: 'work' }, review: '' }] });
-  await said('sent');
+  await inTile('Koofr', () => said('sent'));
   // Another, in the book, goes by itself; without internet it waits.
   await reopen();
   let tries = 0;
@@ -387,6 +387,7 @@ test('the safety copy has the requests, for the computer and for another tablet'
   await press('Fechar');
   await library();
   await b.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: folder });
+  await tile('Cópia');
   await press('Fazer uma cópia');
   const copy = await b.until('the copy', () => readdirSync(folder).find((f) => f.startsWith('cópia do leitor') && f.endsWith('.json')));
   const { format, requests } = JSON.parse(readFileSync(join(folder, copy), 'utf-8'));

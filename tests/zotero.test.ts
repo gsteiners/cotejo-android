@@ -1,7 +1,7 @@
 import { beforeEach, expect, test } from 'bun:test';
 import { inZotero } from './book';
 import { wait } from './browser';
-import { add, agree, at, b, fine, go, address, library, meanwhile, press, quote, settled, stored, text } from './setup';
+import { add, agree, at, b, closeSettings, fine, go, address, how, inTile, library, meanwhile, press, quote, settled, stored, text, tile, touch } from './setup';
 import { ATTACHMENT, BLUE, KEY, RED, YELLOW, addPack, connectTo, inTheComputer, mark, marks, only, open, panel, read, still, syncNow, write, zotero } from './zotero';
 
 beforeEach(async () => {
@@ -85,8 +85,10 @@ test('what comes while the book is being opened is seen in it, also if the inter
   let [go, asked] = [() => {}, false];
   const held = new Promise<void>((r) => { go = r; });
   zotero.before = async () => { asked = true; await held; };
+  await tile('Zotero');
   await press('Sincronizar agora');
   await b.until('Zotero to be asked', () => asked);
+  await closeSettings();
   await meanwhile(async () => {
     go();
     await b.until('it to be kept', async () => (await stored('zotero')).some((t) => t.key === 'MADETH2E'));
@@ -153,7 +155,7 @@ test('what was done with an old package goes when a new one comes', async () => 
   writeFileSync(join(folder, 'old.stacks'), pack(12, readFileSync(join(folder, 'book.pdf')).length, [[1, 6, 0, 3], [1, 8, 0, 3]]));
   await add('old.stacks');
   await read();
-  await b.tap(await at(6, 1));
+  await touch(await at(6, 1));
   await press('Mudar para vermelho');
   await mark(10);
   await press('Fechar');
@@ -161,10 +163,12 @@ test('what was done with an old package goes when a new one comes', async () => 
   inTheComputer('MARK0002', [1, 6, 0, 3]);
   inTheComputer('MARK0003', [1, 8, 0, 3]);
   await connectTo();
-  expect(await text()).toContain('o pacote é antigo');
+  expect(await how('zotero')).toBe('Ver aviso');
+  expect(await inTile('Zotero', text)).toContain('o pacote é antigo');
   expect(zotero.posts()).toEqual([]);
   await addPack([[1, 6, 0, 3], [1, 8, 0, 3]]);
   await syncNow();
+  await b.until('nothing more to say', async () => (await how('zotero')) === 'Em dia');
   expect(zotero.items.size).toBe(3);
   expect(zotero.items.get('MARK0002')).toMatchObject({ annotationColor: '#ff6666', ...inZotero(1, 6, 0, 3) });
   expect([...zotero.items.values()].at(-1)).toMatchObject({ annotationColor: '#ff6666', ...inZotero(1, 10, 0, 3) });

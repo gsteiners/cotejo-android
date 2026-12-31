@@ -93,6 +93,20 @@ export async function closeSettings() {
   await press('Fechar');
   await b.until('the settings to close', () => b.run('!document.querySelector("dialog")'));
 }
+/** Opens one of the boxes of the line over the books, by its name. */
+export async function tile(name: string) {
+  await press(name);
+  await b.until('the box', boxed);
+}
+/** Does something in one of them, and closes it. */
+export async function inTile<T>(name: string, what: () => Promise<T>) {
+  await tile(name);
+  const got = await what();
+  await closeSettings();
+  return got;
+}
+/** What the line says of one of them. */
+export const how = (which: string) => b.run<string>(`document.querySelector('[data-tile=${which}] .truncate')?.innerText ?? ''`);
 export const css = (selector: string, name: string) => b.run<string>(`getComputedStyle(document.querySelector(${JSON.stringify(selector)})).${name}`);
 export const header = () => b.run<boolean>('!!document.querySelector("header")');
 export const panel = () => b.run<boolean>('!!document.querySelector("aside")');
@@ -169,8 +183,13 @@ export async function settled() {
   catch (e) { throw new Error(`${(e as Error).message}, and there is: ${await b.run('[location.href, document.readyState, document.querySelectorAll("[data-page]").length, document.body?.innerText.slice(0, 300)].join(" | ")')}`); }
   await calm('the pages to settle', () => b.run<number[] | null>('(() => { const e = document.querySelector("[data-page]")?.closest(".overflow-auto"); return e && [e.scrollTop, e.scrollLeft, e.scrollHeight, e.clientWidth, e.querySelectorAll("canvas").length]; })()'), 300);
 }
-/** The library, with its books: they come from the disk after the rest, and the account of Zotero after them, which pushes down what is under it. */
-export const library = () => calm('the library', () => b.run<number | null>('document.querySelector("input[type=file]") && document.querySelector("main footer") && document.querySelector("main").getBoundingClientRect().height'), 150);
+/** Goes to the beginning of the book, for who touches its first lines: it opens where the reading stopped, which on a screen of another shape may be further down. */
+export async function toTop() {
+  await b.run('void (document.querySelector("[data-scroll]").scrollTop = 0)');
+  await settled();
+}
+/** The library, with its books: they come from the disk after the rest, and what there is to choose of Zotero after them, which pushes them down. */
+export const library = () => calm('the library', () => b.run<number | null>('document.querySelector("input[type=file]") && document.querySelector("[data-tiles=ready]") && document.querySelector("main").getBoundingClientRect().height'), 150);
 export async function go(to: string) {
   await b.send('Page.navigate', { url: to });
   await wait(100);

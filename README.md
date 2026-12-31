@@ -48,7 +48,7 @@ somewhere\cotejo-android
    ```
 
 3. In Cotejo, choose the works and send them to the tablet.
-4. On the device, tap the gear in the library and, in *Settings*, sign in to Koofr. The books then appear in the library, in *Books on Koofr*: download them there.
+4. On the device, tap the gear in the library and, in *Settings*, sign in to Koofr. In the library, *Koofr*, in the line over the books, then says how many there are to get: tap it and download them.
 
 What you say of the citations goes back the same way: in Cotejo, click *Synchronise with the tablet*.
 
@@ -64,7 +64,7 @@ bun run pack
 bun run pack 4
 ```
 
-The book and its package (`.stacks`) go to the folder `livros`. Copy both to the device and add them in the library of the reader. To take your corrections back without Koofr, make a safety copy in the library (*Make a copy*) and open that file in Cotejo.
+The book and its package (`.stacks`) go to the folder `livros`. Copy both to the device and add them in the library of the reader. To take your corrections back without Koofr, make a safety copy in the library (*Copy*, in the line over the books) and open that file in Cotejo.
 
 ## Zotero
 

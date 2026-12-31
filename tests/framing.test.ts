@@ -6,7 +6,7 @@ import type { FigureMark } from '../src/figures';
 import { LINES, PAGE, pack, pdf, wordBox } from './book';
 import { Point, wait } from './browser';
 import { enter, koofr, start } from './koofr';
-import { add, address, at, b, fine, folder, go, library, panel, press, settled, text } from './setup';
+import { add, address, at, b, fine, folder, go, library, panel, press, settled, text, tile } from './setup';
 
 const TABLET = { width: 1204, height: 612, deviceScaleFactor: 2.125, mobile: true };
 const STANDING = { width: 360, height: 740, deviceScaleFactor: 3, mobile: true };
@@ -266,7 +266,7 @@ test('the safety copy has them, for the computer and for another tablet', async 
   await press('Fechar');
   await library();
   await b.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: folder });
-  await b.until('the library', () => b.run(`[...document.querySelectorAll('button')].some((x) => x.textContent === 'Fazer uma cópia' && !x.disabled)`)); // a touch before it would be lost
+  await tile('Cópia');
   await press('Fazer uma cópia');
   const copy = await b.until('the copy', () => readdirSync(folder).find((f) => f.startsWith('cópia do leitor') && f.endsWith('.json')));
   const { figures } = JSON.parse(readFileSync(join(folder, copy), 'utf-8'));

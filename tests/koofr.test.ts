@@ -2,7 +2,7 @@ import { beforeEach, expect, test } from 'bun:test';
 import { idOf } from '../src/store';
 import { pack, pdf } from './book';
 import { enter, files, koofr, leave, start, still } from './koofr';
-import { add, address, agree, at, b, fine, folder, go, library, press, settled, text } from './setup';
+import { add, address, agree, at, b, closeSettings, fine, folder, go, inTile, library, press, settled, text, tile } from './setup';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -21,6 +21,7 @@ test('a book comes without a cable, in parts, also when the internet fails on th
   const large = pdf(12, 9 << 20);
   await leave('A Large Book', large, '2026-02-01T00:00:00Z');
   await enter();
+  await tile('Koofr');
   await b.shot('koofr-list');
   let failures = 2;
   koofr.before = (name, range) => (name.endsWith('.pdf') && range?.startsWith('bytes=8388608-') && failures-- > 0 ? (failures ? false : 503) : undefined);
@@ -31,6 +32,7 @@ test('a book comes without a cable, in parts, also when the internet fails on th
   expect(koofr.asked.filter((a) => /senha|leitora|exemplo/.test(decodeURIComponent(a.url)))).toEqual([]);
   await b.until('the news', () => koofr.told.books.length === 2);
   expect(koofr.told.books.find((o) => o.title === 'A Large Book')).toMatchObject({ attachment: 'ATTACH22', size: large.length, made: '2026-02-01T00:00:00Z' });
+  await closeSettings();
   await press('A Large Book');
   await settled();
   expect(await text()).not.toContain('sem o pacote');
@@ -42,12 +44,14 @@ test('a book comes without a cable, in parts, also when the internet fails on th
   await press('Fechar');
   await library();
   await still();
+  await tile('Koofr');
   expect(await text()).toContain('Tudo o que está no Koofr já está neste aparelho.');
   // The computer is told again only when something changed, or the user asks.
   const { times } = koofr.told;
   await press('Procurar de novo');
   await still();
   expect(koofr.told.times).toBe(times + 1);
+  await closeSettings();
   await press('Excluir A Large Book');
   await agree();
   await b.until('the news', () => koofr.told.books.length === 1);
@@ -64,11 +68,13 @@ test('of a book that is here, only a newer package comes, and what was done here
   await library();
   await leave('The Same Book', own(), '2026-03-01T00:00:00Z', [[1, 8, 0, 3]]);
   await enter();
+  await tile('Koofr');
   expect(await text()).toContain('O Cotejo tem dados mais novos deste livro.');
   await press('Atualizar The Same Book');
   await still();
   expect(koofr.asked.some((a) => a.url.includes('.pdf'))).toBe(false);
   expect(await text()).toContain('Tudo o que está no Koofr já está neste aparelho.');
+  await closeSettings();
   await press('The Same Book');
   await settled();
   expect(await reds()).toBe(1);
@@ -80,6 +86,7 @@ test('what cannot be had is explained, and leaves nothing behind', async () => {
   await enter('outra');
   expect(await text()).toContain('O Koofr não aceitou o e-mail ou a senha de aplicativo.');
   await enter();
+  await tile('Koofr');
   expect(await text()).toContain('O computador ainda não enviou nenhum livro.');
   const name = await leave('Another Book', pdf(3), '2026-02-01T00:00:00Z');
   koofr.before = () => false;
@@ -113,11 +120,12 @@ test('all come at once, a book of another library is refused, and leaving forget
   await leave('The Same Book', own(), '2026-03-01T00:00:00Z');
   await leave('Another Book', pdf(3), '2026-02-01T00:00:00Z');
   await enter();
+  await tile('Koofr');
   await press('Baixar tudo');
   await still();
   expect(await text()).toContain('está ligado a outro PDF do Zotero');
   expect((await kept()).length).toBe(4);
-  await press('Configurações');
+  await press('Conta, nas configurações');
   await press('Sair do Koofr');
   expect(await agree()).toContain('A senha é apagada deste aparelho');
   await still();
@@ -133,8 +141,7 @@ test('each device writes its own files, always the same, and leaves those of the
   await b.until('the first', () => Object.keys(koofr.written).length === 1);
   const [first] = Object.keys(koofr.written);
   expect(koofr.written[first]).toMatchObject({ moved: false, books: [{ title: 'An Invented Book' }] });
-  await press('Procurar de novo');
-  await still();
+  await inTile('Koofr', async () => { await press('Procurar de novo'); await still(); });
   expect(Object.keys(koofr.written)).toEqual([first]);
   const before = koofr.written[first];
   // Another device, with nothing in it.

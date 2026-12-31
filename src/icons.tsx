@@ -49,6 +49,9 @@ export const PICTURES = {
   expand: <path d="M7 9l5-5 5 5M7 15l5 5 5-5" />,
   collapse: <path d="M7 4l5 5 5-5M7 20l5-5 5 5" />,
   bar: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 8.5h18M12 17.5v-5M9.5 14.5l2.5-2.5 2.5 2.5" /></>,
+  cloud: <path d="M7.2 17.5a4.4 4.4 0 0 1-.7-8.8 5.6 5.6 0 0 1 10.9 1.4 3.8 3.8 0 0 1-.4 7.4M12 11.5v9M8.8 17.5l3.2 3.2 3.2-3.2" />,
+  safety: <><path d="M12 3l7.5 2.7v5.6c0 4.6-3 8-7.5 9.7-4.5-1.7-7.5-5.1-7.5-9.7V5.7z" /><path d="M8.8 12l2.3 2.3 4.2-4.6" /></>,
+  device: <><rect x="5" y="2.5" width="14" height="19" rx="2" /><path d="M10.5 18h3" /></>,
   offline: <path d="M9.5 6.3a5.5 5.5 0 0 1 8 4 4 4 0 0 1 2.4 6.5M15.6 18H7.2a4.4 4.4 0 0 1-.7-8.8M4 3.5l16.5 17" />,
 } satisfies Record<string, ReactNode>;
 export type PictureName = keyof typeof PICTURES;
@@ -77,6 +80,7 @@ export const Clear = ({ onClick }: { onClick: () => void }) => (
 
 /** What each picture is, for who begins: a finger has no hover to ask them. */
 const LEGEND: [string, [PictureName, string][]][] = [
+  [tr`Na biblioteca`, [['cloud', tr`Koofr: os livros que o computador enviou`], ['safety', tr`Cópia de segurança do que só está neste aparelho`], ['device', tr`Este aparelho: espaço, internet e versão`]]],
   [tr`Na barra de cima`, [
     ['back', tr`Voltar ao lugar de antes`], ['undo', tr`Desfazer a última mudança`], ['search', tr`Buscar no livro`], ['crop', tr`Recortar um pedaço da página`], ['panel', tr`Painel: citações, destaques, notas e sumário`],
     ['zotero', tr`O que falta enviar ao Zotero, e sincronizar`], ['settings', tr`Configurações, na biblioteca`], ['offline', tr`Sem internet`],

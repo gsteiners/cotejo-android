@@ -24,7 +24,7 @@ const nothing = () => ({
   /** The boards and the pictures that a device sent, in order. */
   sent: [] as string[],
   /** Does something in the middle: gives false for the answer to be lost, or a number to answer with that error. */
-  before: (() => {}) as (name: string, range?: string) => boolean | number | void,
+  before: (() => {}) as (name: string, range?: string) => boolean | number | void | Promise<void>,
 });
 export const koofr = nothing();
 
@@ -44,7 +44,7 @@ export async function start() {
     if (request.method === 'OPTIONS') return answer(200);
     koofr.asked.push({ url: request.url, range: headers.range });
     if (headers.authorization !== `Basic ${Buffer.from(`${USER}:${PASSWORD}`).toString('base64')}`) return answer(401);
-    const wrong = koofr.before(url.searchParams.get('filename') ?? name, headers.range);
+    const wrong = await koofr.before(url.searchParams.get('filename') ?? name, headers.range);
     if (wrong === false) return b.send('Fetch.failRequest', { requestId, errorReason: 'InternetDisconnected' }).catch(() => {});
     if (typeof wrong === 'number') return answer(wrong);
     if (url.pathname === '/api/v2.1/mounts') return answer(200, JSON.stringify({ mounts: [{ id: 'other', isPrimary: false }, { id: 'm-1', isPrimary: true }] }));

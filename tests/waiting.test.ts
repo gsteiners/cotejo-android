@@ -6,7 +6,7 @@ import { pack, pdf } from './book';
 import { wait } from './browser';
 import { NAME, leave as leaveEpub } from './epub';
 import { enter, koofr, leave, start } from './koofr';
-import { add, address, agree, at, b, boxed, fine, inSettings, folder, go, library, press, settled, shut, text } from './setup';
+import { add, address, agree, at, b, boxed, fine, inSettings, inTile, folder, go, library, press, settled, shut, text, tile } from './setup';
 import { addPack, connectTo, inTheComputer, mark, open, read, still, syncNow, zotero } from './zotero';
 
 beforeEach(async () => {
@@ -155,8 +155,7 @@ test('a newer package in Koofr is said in the book, once Koofr was asked', async
   await enter();
   expect(await badges()).toEqual(['news: Pacote novo']);
   expect(await shown()).toEqual(['An Invented Book']);
-  await press('Atualizar An Invented Book');
-  await b.until('it to come', async () => !(await badges()).length);
+  await inTile('Koofr', async () => { await press('Atualizar An Invented Book'); await b.until('it to come', async () => !(await badges()).length); });
   fine();
 });
 
@@ -178,6 +177,7 @@ test('without internet it is said calmly, and all goes on when it comes back', a
   await library();
   await wait(500);
   expect(await b.run<string>('document.querySelector("header").innerText')).toContain('Sem internet');
+  await tile('Koofr');
   expect(await b.run<string>('document.querySelector("[aria-label=Koofr]").innerText')).toContain('A lista do Koofr aparece quando ela voltar.');
   expect(await b.run('!!document.querySelector("[role=alert]")')).toBe(false);
   await b.shot('library-offline');

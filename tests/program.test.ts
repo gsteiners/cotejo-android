@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { wait } from './browser';
-import { address, at, b, fine, go, library, press, quote, scrolled, settled, site, text } from './setup';
+import { address, at, b, fine, go, inTile, library, press, quote, scrolled, settled, site, text } from './setup';
 
 const RED = 'rgb(255, 102, 102)';
 const marks = (color: string) => b.run<number>(`[...document.querySelectorAll('[data-page] > .cover')].filter((e) => e.style.background === "${color}").length`);
@@ -31,7 +31,7 @@ test('the program and the book open without internet, where the reading stopped,
   await press('Fechar');
   await library();
   await b.until('the list', async () => (await text()).includes('1 destaque feito aqui'));
-  expect(await text()).toContain('Pronto para abrir sem internet');
+  expect(await inTile('Aparelho', text)).toContain('Pronto para abrir sem internet');
   await b.shot('library');
   fine();
 });
