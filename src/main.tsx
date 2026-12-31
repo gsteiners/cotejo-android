@@ -46,6 +46,8 @@ import { Counting, Goto } from './Goto';
 import { EMPTY, Over, Pages, Target, snug } from './Pages';
 import { useKeyboard, usePhone } from './phone';
 import { Selected, Selection } from './Selection';
+import { Thumbnails, colorsOf } from './Thumbnails';
+import { Thumbs } from './thumbs';
 import { Toast } from './Toast';
 import { Translation } from './Translation';
 import { restHidden } from './translator';
@@ -367,8 +369,11 @@ function Reader({ opened, arriving, share, onShare, boarding, board, boardKey, d
   const [target, setTarget] = useState<Target | null>(null);
   const [back, setBack] = useState<Target[]>([]);
   const [theme, setTheme] = useState(opened.theme);
-  const [box, setBox] = useState<'view' | 'goto' | 'icons' | null>(null);
+  const [box, setBox] = useState<'view' | 'goto' | 'thumbs' | 'icons' | null>(null);
   const [counting, setCounting] = useState<Counting>('printed');
+  /** Whether the pages in small are only those with highlights. */
+  const [onlyMarked, setOnlyMarked] = useState(false);
+  const colored = useMemo(() => (opened.book ? colorsOf(pages) : null), [opened, pages]);
   /** Only the pages, without the bar or the panel, except for what is touched. */
   const [alone, setAlone] = useState(false);
   /** On a small screen the pages have all of it until something is asked for. */
@@ -442,6 +447,7 @@ function Reader({ opened, arriving, share, onShare, boarding, board, boardKey, d
   const split = !!beside || boarding;
   const [line] = useState(() => new Line());
   const [crops] = useState(() => (doc && book ? new Crops(doc, line, book.sizes) : null));
+  const [thumbs] = useState(() => (doc ? new Thumbs(doc, line) : null));
   /** How things were before the screen was divided. */
   const whole = useRef<{ side: Side; zoom: number; own: number } | null>(boarding ? { side: book && !phone ? 'lists' : null, zoom, own: zoom } : null);
   /** Shows something in the second view, dividing the screen if it is not divided yet; then `at` is what must still be seen in the first one. */
@@ -1524,7 +1530,8 @@ function Reader({ opened, arriving, share, onShare, boarding, board, boardKey, d
           <Legend />
         </Sheet>
       )}
-      {box === 'goto' && <Goto book={book} epub={epub} count={count} from={spot()} counting={counting} zoom={zoom} onCounting={setCounting} onGo={look} onZoom={enlarge} onClose={() => setBox(null)} />}
+      {box === 'goto' && <Goto book={book} epub={epub} count={count} from={spot()} counting={counting} zoom={zoom} onCounting={setCounting} onGo={look} onZoom={enlarge} onThumbs={thumbs ? () => setBox('thumbs') : undefined} onClose={() => setBox(null)} />}
+      {box === 'thumbs' && <Thumbnails thumbs={thumbs!} sizes={sizes} colors={colored} page={page} only={onlyMarked} onOnly={setOnlyMarked} onGo={(to) => { setBox(null); if (to !== page) look(to, null); }} onClose={() => setBox(null)} />}
     </div>
   );
 }

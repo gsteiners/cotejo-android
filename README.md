@@ -11,7 +11,7 @@ A reader of PDF and EPUB for Android tablets and phones, companion of [Cotejo](h
 - **Cards for Excalidraw:** copy a highlight, or those of a list, and paste them in a drawing, as one of Obsidian. Each card has links that open the highlight here, in Cotejo and in Zotero.
 - **Search:** in the whole text of the book, and in the lists of its highlights and citations, with filters.
 - **Translation:** of a chosen passage, done on the device, between Portuguese, English, Spanish, French, German and Italian.
-- **Reading:** white, sepia or night paper, and two taps to make a column of a PDF as wide as the screen.
+- **Reading:** white, sepia or night paper, two taps to make a column of a PDF as wide as the screen, and the pages in small, all of them or only those with highlights, to find one and go to it.
 
 The book in the picture is invented.
 

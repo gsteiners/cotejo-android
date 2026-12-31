@@ -263,6 +263,15 @@ export const EN: Record<string, string> = {
   '{0}: {1} a {2}': '{0}: {1} to {2}',
   'Ir': 'Go',
 
+  // Thumbnails.tsx
+  'Miniaturas das páginas': 'Thumbnails of the pages',
+  'Páginas': 'Pages',
+  'Páginas a mostrar': 'Pages to show',
+  'Todas##páginas': 'All',
+  'Anotadas · {0}': 'Annotated · {0}',
+  'Ir para a {0}': 'Go to {0}',
+  'Ir para a {0}, com destaques': 'Go to {0}, with highlights',
+
   // koofr.ts
   'Sem internet, ou o Koofr não respondeu.': 'No internet, or Koofr did not answer.',
   'O Koofr não aceitou o e-mail ou a senha de aplicativo.': 'Koofr did not accept the e-mail or the app password.',

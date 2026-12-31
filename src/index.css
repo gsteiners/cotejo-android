@@ -53,8 +53,8 @@
   .sheet { background: var(--paper); color: var(--ink); }
   .cover { mix-blend-mode: var(--over); }
   /* A page of a PDF was drawn on white. Multiplied by the paper, its white is the paper and its black is black; turned over, and added to the paper, its white is the paper and its black is light. */
-  [data-theme='sepia'] .drawn canvas { mix-blend-mode: multiply; }
-  [data-theme='night'] .drawn canvas { filter: invert(1) hue-rotate(180deg) brightness(0.84); mix-blend-mode: screen; }
+  [data-theme='sepia'] .drawn :is(canvas, img) { mix-blend-mode: multiply; }
+  [data-theme='night'] .drawn :is(canvas, img) { filter: invert(1) hue-rotate(180deg) brightness(0.84); mix-blend-mode: screen; }
   .slider { @apply w-full h-11 block touch-none; appearance: none; background: linear-gradient(var(--color-line), var(--color-line)) center / 100% 6px no-repeat; }
   .slider::-webkit-slider-thumb { appearance: none; width: 30px; height: 30px; border-radius: 50%; background: var(--color-accent); }
   /* The text of an EPUB. Its boxes are measured apart (paper.ts), so all that gives it its shape is here and in the size of its letters. */

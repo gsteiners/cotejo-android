@@ -21,6 +21,7 @@ export const PICTURES = {
   board: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M7 8.5h5v3.5H7zM13 14h4v2.5h-4zM12 10h3v4" /></>,
   whole: <path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5" />,
   close: <path d="M6 6l12 12M18 6L6 18" />,
+  pages: <path d="M4 3h6.5v8H4zM13.5 3H20v8h-6.5zM4 14h6.5v7H4zM13.5 14H20v7h-6.5z" />,
   beside: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M12 4v16" /></>,
   crop: <path d="M6.5 2v15.5H22M2 6.5h15.5V22" />,
   figure: <><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="8.5" cy="9.5" r="1.6" /><path d="M3.5 18l5-4.5 3 2.5 4.5-5 5 5" /></>,
@@ -86,7 +87,7 @@ const LEGEND: [string, [PictureName, string][]][] = [
     ['keep', tr`Manter como está, ao rever`], ['skip', tr`Pular, e rever depois`], ['trash', tr`Excluir`],
   ]],
   [tr`Nas listas e nas vistas`, [
-    ['filter', tr`Filtrar os destaques`], ['select', tr`Selecionar vários`], ['expand', tr`Expandir todos os códigos`], ['collapse', tr`Recolher todos os códigos`], ['beside', tr`Dividir a tela em duas vistas`], ['show', tr`Ver no texto`],
+    ['filter', tr`Filtrar os destaques`], ['select', tr`Selecionar vários`], ['expand', tr`Expandir todos os códigos`], ['collapse', tr`Recolher todos os códigos`], ['beside', tr`Dividir a tela em duas vistas`], ['show', tr`Ver no texto`], ['pages', tr`Miniaturas das páginas`],
     ['quotes', tr`Citações da nota`], ['pencil', tr`Editar`], ['whole', tr`Quadro em tela cheia`], ['bar', tr`Ocultar a barra`], ['again', tr`Procurar de novo`],
   ]],
 ];

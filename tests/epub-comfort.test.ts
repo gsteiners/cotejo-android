@@ -67,6 +67,7 @@ test('an EPUB without printed pages is gone through by its parts, and along its 
   await read();
   await press('Parte');
   expect(await text()).not.toContain('Página impressa');
+  expect(await text()).not.toContain('Miniaturas'); // it has no pages to show in small
   expect(await b.run<string>('document.querySelector("dialog form input").inputMode')).toBe('numeric');
   await slide(0.35); // inside the first chapter, which is the longest
   expect(await along()).toContain('Parte · 1/3');

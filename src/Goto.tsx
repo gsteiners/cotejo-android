@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import type { Book } from './book';
-import { IconButton } from './icons';
+import { IconButton, Picture } from './icons';
 import { tr } from './lang';
 import { Box, Reset } from './View';
 
@@ -20,7 +20,7 @@ function printedOf(book: Book | null, epub: boolean): Printed[] {
  * Going to a page by its number, or along the whole book. The slider moves the book only when it is let go, as a scanned page takes seconds to
  * draw, and what it did is seen behind; a number typed also closes this.
  */
-export function Goto({ book, epub, count, from: start, counting, zoom, onCounting, onGo, onZoom, onClose }: {
+export function Goto({ book, epub, count, from: start, counting, zoom, onCounting, onGo, onZoom, onThumbs, onClose }: {
   book: Book | null; epub: boolean; count: number;
   /** Where the reading is. The offset only counts in an EPUB, where a page is a whole chapter. */
   from: { page: number; offset: number | null };
@@ -28,6 +28,8 @@ export function Goto({ book, epub, count, from: start, counting, zoom, onCountin
   onCounting: (counting: Counting) => void;
   onGo: (page: number, offset: number | null) => void;
   onZoom: (zoom: number) => void;
+  /** Shows the pages in small. Missing in an EPUB, which has none. */
+  onThumbs?: () => void;
   onClose: () => void;
 }) {
   const printed = useMemo(() => printedOf(book, epub), []);
@@ -76,6 +78,7 @@ export function Goto({ book, epub, count, from: start, counting, zoom, onCountin
         {zoom !== 1 && <Reset epub={epub} zoom={zoom} onZoom={onZoom} />}
         <IconButton picture="close" name={tr`Fechar`} onClick={onClose} />
       </div>
+      {onThumbs && <button className="btn w-full inline-flex items-center justify-center gap-2" aria-haspopup="dialog" onClick={onThumbs}><Picture name="pages" />{tr`Miniaturas das páginas`}</button>}
       <div>
         <p className="flex gap-3 text-sm" data-along><span className="tabular-nums whitespace-nowrap">{said}</span><span className="flex-1 min-w-0 truncate text-muted">{title}</span></p>
         <input ref={slider} type="range" className="slider" aria-label={tr`Posição no livro`} aria-valuetext={said} min={0} max={starts[count] - 1} value={along} onChange={(e) => setAlong(Number(e.target.value))} />
