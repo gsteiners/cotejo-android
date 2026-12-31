@@ -7,7 +7,7 @@ import { Box, cropAt } from '../src/marks';
 import { PAGE, crop, flags, pack, pdf, wordBox } from './book';
 import { Point, wait } from './browser';
 import { epub, epubPack } from './epub';
-import { add, address, at, b, bar, chosen, fine, folder, go, header, library, panel, press, quote, scrolled, settled, text } from './setup';
+import { add, address, at, b, bar, chosen, fine, folder, go, header, library, panel, press, quote, scrolled, settled, text, toTop } from './setup';
 import { addPack, arrives, connectTo, only, open as openZotero, panel as zoteroPanel, read, syncNow, zotero } from './zotero';
 
 const TABLET = { width: 1204, height: 612, deviceScaleFactor: 2.125, mobile: true };
@@ -286,6 +286,7 @@ test('on a phone the button fits, in the bar or in the box of the appearance, th
     await b.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2.75, mobile: true });
     await go(address());
     await settled();
+    await toTop();
     expect(await header()).toBe(true);
     await press('Painel');
     expect(await panel()).toBe(true);

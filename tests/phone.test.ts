@@ -7,7 +7,7 @@ import { columnAt } from '../src/column';
 import type { PageContent } from '../src/types';
 import { Point, wait } from './browser';
 import { pack } from './book';
-import { add, address, at, b, fine, folder, go, header, library, panel, press, scrolled, settled, stored, text } from './setup';
+import { add, address, at, b, fine, folder, go, header, library, panel, press, scrolled, settled, stored, text, toTop } from './setup';
 
 const [LYING, STANDING] = [{ width: 780, height: 360 }, { width: 393, height: 760 }];
 const size = (to: { width: number; height: number }) => b.send('Emulation.setDeviceMetricsOverride', { ...to, deviceScaleFactor: 2.75, mobile: true });
@@ -111,6 +111,7 @@ test('a PDF opens again where the reading stopped, also when it is larger than t
 test('what may be done with a passage fits in two lines standing and in one lying down, and a citation is made there', async () => {
   for (const [to, lines] of [[{ width: 360, height: 740 }, 2], [STANDING, 2], [LYING, 1]] as const) {
     await open(to);
+    await toTop();
     await b.drag(await at(3, 0), [await at(3, 2)], { hold: 600 });
     const all = await tools();
     expect(all.length).toBe(15);
@@ -122,6 +123,7 @@ test('what may be done with a passage fits in two lines standing and in one lyin
     await press('Cancelar');
   }
   await open(STANDING);
+  await toTop();
   await b.drag(await at(24, 0), [await at(24, 2)], { hold: 600 });
   await press('Criar citação');
   await b.until('the form', async () => (await text()).includes('Nova citação'));

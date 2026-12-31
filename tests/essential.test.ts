@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { pack } from './book';
 import { wait } from './browser';
 import { filters, listed, searchFor } from './lists';
-import { add, at, b, fine, folder, library, press, settled, text } from './setup';
+import { add, at, b, fine, folder, library, press, settled, text, toTop } from './setup';
 import { addPack, arrives, connectTo, inTheComputer, mark, open, panel, read, syncNow, zotero } from './zotero';
 
 beforeEach(async () => {
@@ -153,6 +153,7 @@ test('on a phone the star is seen without scrolling, and the filters are all on 
       await b.until('the book in the library', async () => (await text()).includes('An Invented Book'));
       await press('An Invented Book');
       await settled();
+      await toTop();
       await mark(line);
       await b.tap(await at(line, 1));
       await wait(400);
