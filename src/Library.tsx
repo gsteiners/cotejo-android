@@ -1,50 +1,23 @@
 import { ReactNode, useEffect, useMemo, useState } from 'react';
-import { isEpub, openBook } from './book';
 import { movedState, movesOf } from './edits';
-import { completed } from './marks';
-import { countToReview, reviewOf } from './old';
+import { countToReview } from './old';
 import { useConfirm } from './Confirm';
 import { IconButton, Picture } from './icons';
+import { bring, forgetProblems, isComing, useBringing } from './bring';
 import { Connection } from './Connection';
 import { InKoofr, Wanted, useKoofr } from './Downloads';
-import { Koofr, packageOf, sendSoon, there, watchBoards, watchRequests } from './koofr';
+import { sendSoon, watchBoards, watchRequests } from './koofr';
 import { many, mb, number, tr, trn } from './lang';
 import { Field } from './Lists';
 import { isNoteStuck, isNoteWaiting } from './notes';
 import { MarkLink, holding } from './links';
 import { MANY, ORDERS, Order, arrange, progressOf, sizeOf } from './shelf';
+import { Pack, aboutPack, fresh, keepPack, packOf, refused, said } from './packs';
 import { Panel, State, Tiles, Which } from './Panels';
 import { Settings } from './Settings';
 import { useSync } from './sync';
 import { Conflicts, warnings } from './Zotero';
-import { Shelved, allBoards, allBooks, allChanges, allFigures, allKept, allRequests, allThere, allWritten, complete, dropFile, fileOf, forgetAnswered, forgetFigures, forgetKept, idOf, isOnlyHere, isStuck, isToSend, keepFile, kept, keptCodes, local, ours, putBook, removeBook, restore, safetyCopy, setSetting, setting, updateBook } from './store';
-
-export const said = (e: unknown) => (e instanceof DOMException && e.name === 'QuotaExceededError' ? tr`não há espaço no aparelho` : e instanceof Error ? e.message : String(e));
-
-interface Pack { file: File; title: string; authors: string; year: number; pages: number; epub: boolean; pdfSize: number; attachment?: string; made?: string; answered?: string[]; review?: Shelved['review']; adjusted?: Shelved['adjusted'] }
-
-/** Why a package cannot take the place of the one of a book that is here. */
-const refused = (old: Shelved | undefined, pack: Pack | null) =>
-  !pack || old?.attachment === undefined ? '' : pack.attachment === undefined ? tr`O pacote de “${pack.title}” é mais antigo que o que já está aqui. Gere-o de novo no computador.`
-    // Its highlights went to one library, and would seem to be lost in another.
-    : old.attachment && old.attachment !== pack.attachment ? tr`“${pack.title}” está ligado a outro ${pack.epub ? 'EPUB' : 'PDF'} do Zotero, talvez de outra biblioteca. Se quiser mesmo trocar, exclua o livro do aparelho antes.` : '';
-
-async function packOf(file: File): Promise<Pack> {
-  const book = await openBook(file);
-  return { file, title: book.work.title, authors: book.work.authors ?? '', year: book.work.year, pages: book.contents.length, epub: isEpub(book), pdfSize: book.file.size, attachment: book.file.attachment, made: book.made, answered: book.answered, review: reviewOf(book), adjusted: book.adjusted };
-}
-const aboutPack = (p: Pack) => ({ title: p.title, authors: p.authors, year: p.year, pages: p.pages, epub: p.epub, packSize: p.file.size, attachment: p.attachment, made: p.made, answered: p.answered ?? [], review: p.review, adjusted: p.adjusted });
-const fresh = (id: string, title: string, pdfSize: number): Shelved => ({ id, title, authors: '', year: 0, pages: 0, pdfSize, packSize: 0, added: new Date().toISOString(), opened: '', place: null, zoom: 1 });
-
-/** Puts a package in its place, and gives to what was done here before what this one has and the old one did not. */
-async function keepPack(id: string, pack: Pack) {
-  await keepFile(id, 'stacks', local(pack.file), () => {});
-  await forgetAnswered(id, pack.answered);
-  if (pack.review) await forgetKept(id, pack.review);
-  if (pack.adjusted) await forgetFigures(id, { adjusted: pack.adjusted });
-  sendSoon();
-  if (pack.attachment !== undefined) await complete(id, completed((await openBook(pack.file)).contents, (await kept(id)).changes));
-}
+import { Shelved, allBoards, allBooks, allChanges, allFigures, allKept, allRequests, allThere, allWritten, idOf, isOnlyHere, isStuck, isToSend, keepFile, keptCodes, local, ours, putBook, removeBook, restore, safetyCopy, setSetting, setting, updateBook } from './store';
 
 /** Puts files in the library, each package with its PDF: together, or a package alone for a book that is already there. */
 async function add(files: File[], say: (text: string) => void): Promise<string[]> {
@@ -106,33 +79,6 @@ async function add(files: File[], say: (text: string) => void): Promise<string[]
   return problems;
 }
 
-/** Brings books from Koofr. The package comes first: it is small, and says whether the book may be here. */
-async function download(from: Koofr, wanted: Wanted[], say: (text: string) => void): Promise<string[]> {
-  const problems: string[] = [];
-  const awake = await navigator.wakeLock?.request('screen').catch(() => null); // Android stops what is being downloaded when the screen goes off
-  for (const w of wanted) {
-    try {
-      say(tr`Baixando “${w.title}”…`);
-      const pack = await packOf(await packageOf(from, w));
-      const old = (await allBooks()).find((b) => b.id === w.id);
-      const why = refused(old, pack);
-      if (why) { problems.push(why); continue; }
-      const kind = pack.epub ? 'epub' : 'pdf';
-      if (!old) {
-        await keepFile(w.id, kind, there(from, w.pdf), (part) => say(tr`Baixando “${w.title}”… ${Math.round(part * 100)}%`));
-        if (await idOf(await fileOf(w.id, kind)) !== w.id) throw new Error(tr`o ${pack.epub ? 'EPUB' : 'PDF'} não chegou como saiu do computador. Tente de novo.`);
-      }
-      await keepPack(w.id, pack);
-      await putBook({ ...fresh(w.id, pack.title, w.pdf.size), ...(await allBooks()).find((b) => b.id === w.id), ...aboutPack(pack) });
-    } catch (e) {
-      problems.push(tr`Não consegui baixar “${w.title}”: ${said(e)}`);
-      if (!(await allBooks()).some((b) => b.id === w.id)) for (const kind of ['pdf', 'epub', 'stacks'] as const) await dropFile(w.id, kind); // nothing is left of half a book
-    }
-  }
-  await awake?.release().catch(() => {});
-  return problems;
-}
-
 /** What was done in a book and is only here. */
 interface Pending {
   /** Highlights made here that Zotero does not have, whether or not they may go there. */
@@ -153,7 +99,7 @@ const NOTHING: Pending = { made: 0, waiting: 0, stuck: 0, asked: 0, theirs: 0, t
 interface Shelf extends Omit<State, 'books'> { books: Shelved[]; pending: Map<string, Pending>; order: Order }
 
 async function look(): Promise<Shelf> {
-  const [books, changes, requests, kept, figures, written, boards, account, order, copied, edits = [], { usage = 0, quota = 0 }, safe] = await Promise.all([allBooks(), allChanges(), allRequests(), allKept(), allFigures(), allWritten(), allBoards(), setting('account'), setting('order'), setting('copied'), setting('edits'), navigator.storage.estimate(), navigator.storage.persisted()]);
+  const [books, changes, requests, kept, figures, written, boards, account, order, copied, edits = [], { usage = 0 }, safe] = await Promise.all([allBooks(), allChanges(), allRequests(), allKept(), allFigures(), allWritten(), allBoards(), setting('account'), setting('order'), setting('copied'), setting('edits'), navigator.storage.estimate(), navigator.storage.persisted()]);
   const pending = new Map(books.map((b) => [b.id, { ...NOTHING }]));
   const goes = new Set(books.filter((b) => b.attachment && account?.writes).map((b) => b.id));
   for (const c of changes) {
@@ -186,14 +132,14 @@ async function look(): Promise<Shelf> {
     stuck: changes.filter(isStuck).length + written.filter(isNoteStuck).length, sending: account.sending,
     waiting: account.writes ? changes.filter(isToSend).length + written.filter(isNoteWaiting).length + edits.length : 0,
   } : null;
-  return { books, pending, zotero, asked: ours(open).length, order: order ?? 'opened', copied: copied ?? '', since: done.filter((c) => c.at > (copied ?? '')).length, total: done.length, used: usage, free: quota - usage, safe };
+  return { books, pending, zotero, asked: ours(open).length, order: order ?? 'opened', copied: copied ?? '', since: done.filter((c) => c.at > (copied ?? '')).length, total: done.length, used: usage, safe };
 }
 
 /** Something of a book that waits. The sign says which way it goes. */
 const Badge = ({ name, sign, urgent, children }: { name: string; sign: string; urgent?: boolean; children: ReactNode }) =>
   <span data-badge={name} className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 text-xs leading-6 ${urgent ? 'border-[#7f2d2d] bg-[#2a1416] text-[#ffb4b4]' : 'border-line bg-raised'}`}><span aria-hidden className={urgent ? 'font-bold' : 'text-accent'}>{sign}</span>{children}</span>;
 
-function Card({ book: b, pending: { made, waiting, stuck, asked, theirs, todo }, news, busy, onOpen, onRemove }: { book: Shelved; pending: Pending; /** Koofr has a package that is newer than the one here. */ news: boolean; busy: boolean; onOpen: () => void; onRemove: () => void }) {
+function Card({ book: b, pending: { made, waiting, stuck, asked, theirs, todo }, news, coming, busy, onOpen, onRemove }: { book: Shelved; pending: Pending; /** Koofr has a package that is newer than the one here. */ news: boolean; /** That one is on its way. */ coming: boolean; busy: boolean; onOpen: () => void; onRemove: () => void }) {
   const read = progressOf(b);
   const percent = read === null ? null : Math.round(read * 100);
   return (
@@ -218,7 +164,7 @@ function Card({ book: b, pending: { made, waiting, stuck, asked, theirs, todo },
         )}
         {percent !== null && <span className="block h-1 mt-2.5 rounded-full bg-line overflow-hidden" data-read={percent}><span className="block h-full rounded-full bg-accent/70" style={{ width: `${percent}%` }} /></span>}
       </button>
-      <IconButton picture="trash" name={tr`Excluir ${b.title}`} className="w-11 h-11 !bg-transparent !border-0 !text-muted" disabled={busy} onClick={onRemove} />
+      <IconButton picture="trash" name={tr`Excluir ${b.title}`} className="w-11 h-11 !bg-transparent !border-0 !text-muted" disabled={busy || coming} onClick={onRemove} />
     </li>
   );
 }
@@ -227,8 +173,9 @@ function Card({ book: b, pending: { made, waiting, stuck, asked, theirs, todo },
 type Offer = Event & { prompt: () => Promise<unknown> };
 
 /** The highlight of a link from outside, as that of a card, whose book is not here: which one it is, if Koofr has it, and how to bring it. */
-function Sought({ link, koofr: { who, there, found, asking }, busy, onDownload, onSettings, onGiveUp }: { link: MarkLink; koofr: InKoofr; busy: boolean; onDownload: (from: Koofr, wanted: Wanted) => void; onSettings: () => void; onGiveUp: () => void }) {
+function Sought({ link, koofr: { who, there, found, asking }, busy, onDownload, onSettings, onGiveUp }: { link: MarkLink; koofr: InKoofr; busy: boolean; onDownload: (wanted: Wanted) => void; onSettings: () => void; onGiveUp: () => void }) {
   const book = found.find((w) => w.attachment === link.file);
+  const coming = isComing(useBringing(), book?.id);
   return (
     <section className="card p-3 space-y-3 text-sm" aria-label={tr`O livro do link`} data-sought={link.file}>
       <p>{book ? (book.whole ? tr`Este link leva a “${book.title}”, que não está neste aparelho.` : tr`Este link leva a “${book.title}”, que aqui está sem o pacote.`)
@@ -237,7 +184,7 @@ function Sought({ link, koofr: { who, there, found, asking }, busy, onDownload, 
         : who === undefined || asking ? tr`O livro deste link não está neste aparelho. Procurando no Koofr…`
         : tr`O livro deste link não está neste aparelho, e não consegui procurá-lo no Koofr.`}</p>
       <div className="flex flex-wrap gap-2">
-        {book && who && <button className="btn btn-primary" disabled={busy || asking} onClick={() => onDownload(who, book)}>{tr`Baixar e abrir`} · {mb(book.package.size + (book.whole ? book.pdf.size : 0))}</button>}
+        {book && who && <button className="btn btn-primary" disabled={busy || asking || coming} onClick={() => onDownload(book)}>{tr`Baixar e abrir`} · {mb(book.package.size + (book.whole ? book.pdf.size : 0))}</button>}
         {who === null && <button className="btn" onClick={onSettings}>{tr`Abrir as configurações`}</button>}
         <button className="btn" disabled={busy} onClick={onGiveUp}>{tr`Agora não`}</button>
       </div>
@@ -255,12 +202,15 @@ export function Library({ problem, update, wanted, onGiveUp, onOpen, onBoards }:
   /** The box where what is being done was asked for, which also says how it goes. */
   const [from, setFrom] = useState<Which | null>(null);
   const koofr = useKoofr(shelf?.books);
+  /** What comes from Koofr goes on without the library, which only shows it. */
+  const bringing = useBringing();
   /** What is searched. The turn empties the field. */
   const [asked, setAsked] = useState({ said: '', turn: 0 });
   const [box, confirm] = useConfirm();
   const refresh = () => look().then(setShelf, (e) => setSaid([tr`Não consegui abrir a biblioteca: ${said(e)}. Abra o leitor pelo endereço dele, no Chrome.`]));
   const { turn } = useSync();
-  useEffect(() => { refresh(); }, [turn]);
+  useEffect(() => { refresh(); }, [turn, bringing.turn]);
+  useEffect(() => forgetProblems, []); // they were seen, and something else was opened
   useEffect(() => watchRequests(() => { refresh(); }), []);
   useEffect(() => watchBoards(() => { refresh(); }), []);
   useEffect(() => {
@@ -301,7 +251,7 @@ export function Library({ problem, update, wanted, onGiveUp, onOpen, onBoards }:
     return [tr`A cópia foi para os downloads do aparelho: ${file.name}`];
   });
 
-  const bring = (from: Koofr, wanted: Wanted[]) => run(tr`Baixando…`, async () => { showAll(); await navigator.storage.persist(); return download(from, wanted, setBusy); });
+  const download = (wanted: Wanted[]) => { setSaid([]); setFrom(open); showAll(); navigator.storage.persist().catch(() => {}); bring(wanted); };
   // However the book came, it is opened at the highlight.
   useEffect(() => {
     const book = wanted && !busy && shelf && holding(shelf.books, wanted.file);
@@ -310,10 +260,12 @@ export function Library({ problem, update, wanted, onGiveUp, onOpen, onBoards }:
 
   const state = shelf && { ...shelf, books: shelf.books.length };
   const toSettings = (at: 'koofr' | 'zotero') => { setOpen(null); setSettings(at); };
-  const notices = (busy || said_.length > 0) && (
+  const { doing, behind, problems } = bringing;
+  const notices = (busy || doing || said_.length > 0 || problems.length > 0) && (
     <>
       {busy && <p className="card p-3 text-sm" role="status" data-working>{busy} {tr`Não feche o leitor.`}</p>}
-      {said_.map((s, i) => <p key={i} className="card p-3 text-sm break-words" role="alert">{s}</p>)}
+      {doing && <p className="card p-3 text-sm" role="status" data-bringing={behind ? 'behind' : 'here'}>{doing}{' '}<span className="block text-muted">{behind ? tr`Pode ler, sair do leitor ou desligar a tela.` : tr`Pode ler outro livro enquanto isso, sem sair do leitor.`}</span></p>}
+      {[...said_, ...problems].map((s, i) => <p key={i} className="card p-3 text-sm break-words" role="alert">{s}</p>)}
     </>
   );
 
@@ -336,10 +288,10 @@ export function Library({ problem, update, wanted, onGiveUp, onOpen, onBoards }:
         </div>
       </header>
       <Tiles state={state} koofr={koofr} offered={!!offer} onOpen={setOpen} />
-      {update && <p className="card p-3 flex items-center gap-3 text-sm"><span className="flex-1">{tr`Há uma versão nova do leitor. Seus livros e destaques ficam como estão.`}</span><button className="btn" disabled={!!busy} onClick={update}>{tr`Atualizar`}</button></p>}
+      {update && <p className="card p-3 flex items-center gap-3 text-sm"><span className="flex-1">{tr`Há uma versão nova do leitor. Seus livros e destaques ficam como estão.`}</span><button className="btn" disabled={!!busy || (!!doing && !behind)} onClick={update}>{tr`Atualizar`}</button></p>}
       {!(open && from === open) && notices}
-      {wanted && shelf && <Sought link={wanted} koofr={koofr} busy={!!busy} onDownload={(from, book) => bring(from, [book])} onSettings={() => toSettings('koofr')} onGiveUp={onGiveUp} />}
-      {shelf && !shelf.books.length && !busy && (
+      {wanted && shelf && <Sought link={wanted} koofr={koofr} busy={!!busy} onDownload={(book) => download([book])} onSettings={() => toSettings('koofr')} onGiveUp={onGiveUp} />}
+      {shelf && !shelf.books.length && !busy && !doing && (
         <div className="text-muted space-y-3">
           <p>{trn`Escolha o PDF ou EPUB de cada livro e o pacote ${<b>.stacks</b>} dele, vários de uma vez se quiser. Sem o pacote, um PDF abre sem as citações, e não há como destacar. Nada sai do aparelho.`}</p>
           {koofr.who === null && <p>{tr`Para baixar sem cabo os livros que o computador enviou, conecte o Koofr nas configurações.`} <button className="btn ml-1" onClick={() => toSettings('koofr')}>{tr`Abrir as configurações`}</button></p>}
@@ -354,9 +306,9 @@ export function Library({ problem, update, wanted, onGiveUp, onOpen, onBoards }:
       )}
       {crowded && !shown.length && <p className="text-muted" aria-live="polite">{tr`Nenhum livro com “${asked.said.trim()}” no título ou no autor.`}</p>}
       <ul className="space-y-2">
-        {shown.map((b) => { const pending = shelf!.pending.get(b.id)!; return <Card key={b.id} book={b} pending={pending} news={news.has(b.id)} busy={!!busy} onOpen={() => onOpen(b)} onRemove={() => remove(b, pending)} />; })}
+        {shown.map((b) => { const pending = shelf!.pending.get(b.id)!; return <Card key={b.id} book={b} pending={pending} news={news.has(b.id)} coming={isComing(bringing, b.id)} busy={!!busy} onOpen={() => onOpen(b)} onRemove={() => remove(b, pending)} />; })}
       </ul>
-      {state && open && <Panel which={open} state={state} koofr={koofr} busy={!!busy} notices={from === open && notices} install={offer ? () => { offer.prompt(); setOffer(null); } : undefined} onDownload={bring} onCopy={copy} onSettings={toSettings} onClose={() => setOpen(null)} />}
+      {state && open && <Panel which={open} state={state} koofr={koofr} busy={!!busy} notices={from === open && notices} install={offer ? () => { offer.prompt(); setOffer(null); } : undefined} onDownload={download} onCopy={copy} onSettings={toSettings} onClose={() => setOpen(null)} />}
       {settings && <Settings at={settings} koofr={koofr} busy={!!busy} onChanged={refresh} onClose={() => setSettings(null)} />}
       {box}
     </main>

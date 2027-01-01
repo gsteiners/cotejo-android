@@ -2,7 +2,7 @@ import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { IconButton, Picture } from '../icons';
 import { watchBoards } from '../koofr';
 import { LANG, mb, tr } from '../lang';
-import { said } from '../Library';
+import { said } from '../packs';
 import type { MarkLink } from '../links';
 import { useKeyboard } from '../phone';
 import { setSetting } from '../store';

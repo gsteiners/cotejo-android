@@ -8,7 +8,7 @@ import { EditorView } from 'prosemirror-view';
 import { useConfirm } from './Confirm';
 import { Picture } from './icons';
 import { when, tr, trn } from './lang';
-import { said } from './Library';
+import { said } from './packs';
 import { clean, same, titleOf } from './noteHtml';
 import { LONGEST, Written, isClash, isNoteStuck, readingNote, readingNotes } from './notes';
 import type { MarkLink } from './links';

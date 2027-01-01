@@ -4,7 +4,7 @@ import { useConfirm } from './Confirm';
 import type { InKoofr } from './Downloads';
 import { IconButton, Legend } from './icons';
 import { Interface, LANG, keepLanguage, mb, tr, trn } from './lang';
-import { said } from './Library';
+import { said } from './packs';
 import { setSetting, setting } from './store';
 import { forget, taken } from './translator';
 import { Box } from './View';

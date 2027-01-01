@@ -24,6 +24,8 @@ const nothing = () => ({
   /** The boards and the pictures that a device sent, in order. */
   sent: [] as string[],
   /** Does something in the middle: gives false for the answer to be lost, or a number to answer with that error. */
+  /** Whether it gives addresses that open without the password, which the browser needs to bring a file by itself. */
+  links: false,
   before: (() => {}) as (name: string, range?: string) => boolean | number | void | Promise<void>,
 });
 export const koofr = nothing();
@@ -71,6 +73,7 @@ export async function start() {
     if (url.pathname === '/api/v2.1/mounts/m-1/files/list' && url.searchParams.get('path') === FOLDER.slice(0, -1)) {
       return answer(200, JSON.stringify({ files: [...files, ...wrote].map(([name, bytes]) => ({ name, type: 'file', size: bytes.length, modified: 0, hash: createHash('md5').update(bytes).digest('hex') })) }));
     }
+    if (koofr.links && url.pathname === '/api/v2.1/mounts/m-1/files/download' && files.has(name)) return answer(200, JSON.stringify({ link: `https://app.koofr.net/content/files/get/${encodeURIComponent(name)}?base=token` }));
     const file = files.get(name) ?? wrote.get(name);
     if (url.pathname !== '/content/api/v2.1/mounts/m-1/files/get' || !file) return answer(404, '{"error":{"code":"NotFound"}}');
     const range = /^bytes=(\d+)-(\d+)$/.exec(headers.range ?? '');

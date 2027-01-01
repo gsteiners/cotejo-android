@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
+import { giveUp, go, isComing, useBringing } from './bring';
 import { useOnline } from './Connection';
 import { IconButton } from './icons';
 import { Koofr, Waiting, account, connect, exchange, tell, waiting } from './koofr';
 import { mb, tr } from './lang';
-import { said } from './Library';
+import { said } from './packs';
 import { Shelved, setSetting } from './store';
 
 /** What is there and not here: a book, or a newer package for one that is here. */
@@ -37,15 +38,17 @@ export function useKoofr(books: Shelved[] | undefined) {
     who, there, asking, problem, online,
     found: useMemo(() => newer(there ?? [], books ?? []), [there, books]),
     enter: (user: string, password: string) => run(async () => { const now = await connect(user, password); setWho(now); await look(now); }),
-    leave: () => run(async () => { await setSetting('koofr', undefined); await exchange(); setWho(null); setThere(null); }),
-    again: () => run(async () => { await look(who!); await tell(who!, books ?? [], true); }),
+    leave: () => run(async () => { await giveUp(); await setSetting('koofr', undefined); await exchange(); setWho(null); setThere(null); }),
+    again: () => run(async () => { go(); await look(who!); await tell(who!, books ?? [], true); }),
   };
 }
 export type InKoofr = ReturnType<typeof useKoofr>;
 
 /** The books that the computer left in Koofr. */
-export function Downloads({ koofr: { who, there, found, asking, problem, online, again }, busy, onDownload }: { koofr: InKoofr; busy: boolean; onDownload: (from: Koofr, wanted: Wanted[]) => void }) {
+export function Downloads({ koofr: { who, there, found, asking, problem, online, again }, busy, onDownload }: { koofr: InKoofr; busy: boolean; onDownload: (wanted: Wanted[]) => void }) {
+  const bringing = useBringing();
   if (!who) return null;
+  const rest = found.filter((w) => !isComing(bringing, w.id));
   const size = (w: Wanted) => w.package.size + (w.whole ? w.pdf.size : 0);
   return (
     <section className="space-y-3 text-sm" aria-label="Koofr">
@@ -58,12 +61,13 @@ export function Downloads({ koofr: { who, there, found, asking, problem, online,
           {found.map((w) => (
             <li key={w.id} className="flex items-center gap-3">
               <span className="flex-1 min-w-0 break-words"><b>{w.title}</b>{w.authors && `, ${w.authors}`}{!w.whole && <span className="block text-muted">{tr`O Cotejo tem dados mais novos deste livro.`}</span>}</span>
-              <button className="btn" aria-label={w.whole ? tr`Baixar ${w.title}` : tr`Atualizar ${w.title}`} disabled={busy || asking} onClick={() => onDownload(who, [w])}>{w.whole ? tr`Baixar` : tr`Atualizar`} · {mb(size(w))}</button>
+              {isComing(bringing, w.id) ? <span className="text-muted" data-coming>{tr`Pedido`}</span> : <button className="btn" aria-label={w.whole ? tr`Baixar ${w.title}` : tr`Atualizar ${w.title}`} disabled={busy || asking} onClick={() => onDownload([w])}>{w.whole ? tr`Baixar` : tr`Atualizar`} · {mb(size(w))}</button>}
             </li>
           ))}
         </ul>
       )}
-      {found.length > 1 && <button className="btn btn-primary" disabled={busy || asking} onClick={() => onDownload(who, found)}>{tr`Baixar tudo`} · {mb(found.reduce((n, w) => n + size(w), 0))}</button>}
+      {rest.length > 1 && <button className="btn btn-primary" disabled={busy || asking} onClick={() => onDownload(rest)}>{tr`Baixar tudo`} · {mb(rest.reduce((n, w) => n + size(w), 0))}</button>}
+      {bringing.coming.length > 0 && <button className="btn" onClick={() => { giveUp().catch(() => {}); }}>{tr`Cancelar o que foi pedido`}</button>}
       {!online ? <p className="text-muted" data-offline>{there ? tr`Sem internet. Para baixar, espere ela voltar.` : tr`Sem internet. A lista do Koofr aparece quando ela voltar.`}</p> : problem && <p className="error" role="alert">{problem}</p>}
     </section>
   );

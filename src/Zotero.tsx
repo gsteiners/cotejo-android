@@ -2,7 +2,7 @@ import { ReactNode, useEffect, useState } from 'react';
 import { useConfirm } from './Confirm';
 import { useOnline } from './Connection';
 import { many, number, tr, trn, when } from './lang';
-import { said } from './Library';
+import { said } from './packs';
 import { Written, isNoteStuck, isNoteWaiting } from './notes';
 import { UNITS, merge } from './states';
 import { Account, Change, Saved, Shelved, allBooks, allChanges, allWritten, decide, isStuck, isToSend, keptCodes, setSetting, setting } from './store';

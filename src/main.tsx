@@ -33,7 +33,9 @@ import { Coding, MarkCodes, Picker, Star } from './Picker';
 import { Remark, Remarked } from './Remarks';
 import { exchange, sendSoon, startAsking, watchRequests } from './koofr';
 import { Before, Cited as CitedWork, Making, Name, Passage, Renoted, Request, Said, Wish, backTo, changedSince, citedOf, doubtful, make, makingOf, namedBy, namesOf, noteOf, sameCited, wish, wishes, withRequests } from './requests';
-import { Library, said } from './Library';
+import { openIs, startBringing } from './bring';
+import { Library } from './Library';
+import { said } from './packs';
 import { MarkLink, holding, linkIn, nameOf as citationName, named } from './links';
 import { giveWay, takeOver } from './tabs';
 import { MOST, asCopied, cardOf, cardOfCited, draw as drawCards, pictureOf, saysSomething, withPicture } from './cards';
@@ -129,19 +131,21 @@ function App() {
   const phone = usePhone();
   const shown = useRef<Opened | null>(null);
   shown.current = opened;
-  const close = () => { shown.current?.doc?.loadingTask.destroy(); setOpened(null); };
+  const close = () => { shown.current?.doc?.loadingTask.destroy(); setOpened(null); openIs(''); };
   const open = async (book: Shelved, to: MarkLink | null = null) => {
     setWait(true);
     setProblem('');
     setWanted(null);
     setArriving(to);
     try {
+      await openIs(book.id);
       const o = await openShelved(book);
       setOpened(o);
       // Only a book that did open is opened again by itself, or a broken one would close the way to the others.
       await updateBook(book.id, { opened: new Date().toISOString(), pages: o.count, ...(o.book?.old && !book.review && { review: reviewOf(o.book) }), ...(o.book?.adjusted && !book.adjusted && { adjusted: o.book.adjusted }) }); // the package may have come before the reader kept this
       await Promise.all([setSetting('reading', book.id), setSetting('tries', 0)]);
     } catch (e) {
+      openIs('');
       await setSetting('reading', '').catch(() => {});
       setProblem(tr`Não consegui abrir “${book.title}”: ${said(e)}`);
     }
@@ -197,6 +201,7 @@ function App() {
     watchVersions((apply) => setUpdate(() => apply));
     startSync();
     startAsking();
+    startBringing();
     const asked = () => { follow().catch(() => setWait(false)); };
     setting('share').then((kept) => { if (kept) setShare(kept); }, () => {});
     addEventListener('hashchange', asked);

@@ -1,10 +1,11 @@
 // What the library has besides the books: Koofr, Zotero, the safety copy and the device. A line of four says how each is, over the books, and each opens in its box.
 import type { ReactNode } from 'react';
+import { useBringing } from './bring';
 import { useOnline } from './Connection';
 import { Asked } from './Correct';
 import { Downloads, InKoofr, Wanted } from './Downloads';
 import { IconButton, Picture } from './icons';
-import { Koofr, useAsking } from './koofr';
+import { useAsking } from './koofr';
 import { many, mb, number, tr, when } from './lang';
 import { useSync } from './sync';
 import { Box } from './View';
@@ -21,7 +22,8 @@ export interface State {
   asked: number;
   /** When the last safety copy was made, how much was done since then, and how much there is in all. */
   copied: string; since: number; total: number;
-  used: number; free: number; safe: boolean; books: number;
+  /** What is kept takes this much. How much is left is not known: browsers give a number of their own, to tell nobody what the device is (Brave, always 2 GB in all), and let more than that be kept. */
+  used: number; safe: boolean; books: number;
 }
 
 /** In a few words, as they stand under a name in a quarter of a phone. */
@@ -29,17 +31,18 @@ function useSaid(state: State | null, { who, there, found, asking, problem }: In
   const online = useOnline();
   const { trouble } = useSync();
   const asked = useAsking();
+  const { doing } = useBringing();
   if (!state) return { koofr: [''], zotero: [''], copy: [''], device: [''] };
-  const { zotero, since, total, free } = state;
+  const { zotero, since, total, used } = state;
   const unsent = state.asked > 0 && asked.state !== 'sent' && tr`${number(state.asked)} a enviar`;
   return {
-    koofr: who === undefined ? [''] : unsent && !who ? [unsent, 'todo'] : !who ? [tr`Conectar`]
+    koofr: doing ? [tr`Baixando…`] : who === undefined ? [''] : unsent && !who ? [unsent, 'todo'] : !who ? [tr`Conectar`]
       : online && problem ? [tr`Com problema`, 'bad'] : found.length ? [tr`${number(found.length)} a baixar`, 'todo'] : unsent ? [unsent, 'todo']
       : there ? [tr`Em dia`] : asking ? [tr`Procurando…`] : [tr`Sem internet`],
     zotero: !zotero ? [tr`Conectar`] : zotero.stuck ? [many(zotero.stuck, tr`conflito`, tr`conflitos`), 'bad'] : online && trouble ? [tr`Com problema`, 'bad']
       : zotero.warned ? [tr`Ver aviso`, 'todo'] : zotero.waiting ? [tr`${number(zotero.waiting)} a enviar`, 'todo'] : [tr`Em dia`],
     copy: !total ? [tr`Nada a copiar`] : since ? [tr`${number(since)} sem cópia`, 'todo'] : [tr`Em dia`],
-    device: offered ? [tr`Instalar##aplicativo`, 'todo'] : [tr`${mb(free)} livres`],
+    device: offered ? [tr`Instalar##aplicativo`, 'todo'] : [tr`${mb(used)} usados`],
   };
 }
 
@@ -73,10 +76,10 @@ export function Panel({ which, state, koofr, busy, notices, install, onDownload,
   which: Which; state: State; koofr: InKoofr; busy: boolean;
   /** What is being done, and how it went, when it was asked for here. */ notices: ReactNode;
   /** Missing where the browser does not offer it. */ install?: () => void;
-  onDownload: (from: Koofr, wanted: Wanted[]) => void; onCopy: () => void; onSettings: (at: 'koofr' | 'zotero') => void; onClose: () => void;
+  onDownload: (wanted: Wanted[]) => void; onCopy: () => void; onSettings: (at: 'koofr' | 'zotero') => void; onClose: () => void;
 }) {
   const name = { koofr: tr`Livros no Koofr`, zotero: 'Zotero', copy: tr`Cópia de segurança`, device: tr`Este aparelho` }[which];
-  const { zotero, copied, since, total, used, free, safe, books, asked } = state;
+  const { zotero, copied, since, total, used, safe, books, asked } = state;
   return (
     <Box name={name} className="inset-x-0 mx-auto w-[560px]" onClose={onClose}>
       <div className="flex items-center gap-2">
@@ -111,7 +114,7 @@ export function Panel({ which, state, koofr, busy, notices, install, onDownload,
         )}
         {which === 'device' && (
           <>
-            <p>{tr`${mb(used)} usados, ${mb(free)} livres`}</p>
+            <p>{tr`Os livros, os destaques e o próprio leitor ocupam ${mb(used)} neste aparelho.`}</p>
             <p>{navigator.serviceWorker?.controller ? tr`Pronto para abrir sem internet` : tr`Ainda não abre sem internet: espere um pouco, com internet`}</p>
             {books > 0 && !safe && <p>{tr`O Android pode apagar os livros e os destaques se faltar espaço. Instale o leitor no aparelho para que isso não aconteça.`}</p>}
             {install && <button className="btn btn-primary" onClick={install}>{tr`Instalar o leitor`}</button>}

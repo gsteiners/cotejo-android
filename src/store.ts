@@ -4,7 +4,7 @@ import { Clock, Lean, Picture, Scene as Drawing, Version, drawn, heard, join, le
 import type { Codebook } from './codes';
 import { FigureMark, Framed, PackedFigures, framing, joinedFigures } from './figures';
 import { Edit, Move, NewEdit, hasUnder, movedChange, movedState, movesOf } from './edits';
-import type { Koofr } from './koofr';
+import type { Koofr, Waiting } from './koofr';
 import { tr } from './lang';
 import { KeptMark, Packed, joinedKept, keeping } from './old';
 import { Change, Saved, There, chosen, compared, isNothing, isUndone, merge, nextChange, settled } from './states';
@@ -550,10 +550,30 @@ export async function takeBoard(key: string, sides: Record<string, { as: string;
 export const boardArrived = (key: string, who: string, as: string, sent: Version) => changeBoard(key, (old) => old && { ...old, told: { ...old.told, [who]: { as, clock: sent.clock, said: saidOf(sent) } } });
 
 /** `reading` is the book that is open, `tries` how many times it began to be opened by itself and did not get there, `copied` when the last safety copy was made, `recent` the keys of the last codes used, `told` the last list of books that went to Koofr, `asked` the last requests, `device` which one of the user's devices this is, `theme` the paper that books are read on, `order` that of the books in the library, `edits` what was done to the codes and Zotero does not have, `awake` whether the screen stays on while a book is open, `share` how much of the screen the second view has, `hideEmpty` whether the tree of the codes shows only those the book has, and `remarks` whether the margin says where there are comments, which it does until the user says no. */
-interface Settings { reading: string; tries: number; copied: string; account: Account; codebook: Codebook; edits: Edit[]; hideEmpty: boolean; remarks: boolean; recent: string[]; koofr: Koofr; told: string; asked: string; device: Device; theme: Theme; awake: boolean; share: number; order: Order; translateInto: Language; /** The board that is open, to be opened again if Android closes the page, and how many times it began to be and did not get there. */ boardOpen: BoardOpen; boardTries: number; /** Where each board is looked at, by its key. */ seen: Record<string, Seen> }
+interface Settings { /** What was asked from Koofr and is not here yet. */ coming: Coming[]; reading: string; tries: number; copied: string; account: Account; codebook: Codebook; edits: Edit[]; hideEmpty: boolean; remarks: boolean; recent: string[]; koofr: Koofr; told: string; asked: string; device: Device; theme: Theme; awake: boolean; share: number; order: Order; translateInto: Language; /** The board that is open, to be opened again if Android closes the page, and how many times it began to be and did not get there. */ boardOpen: BoardOpen; boardTries: number; /** Where each board is looked at, by its key. */ seen: Record<string, Seen> }
 export interface BoardOpen { key: string; /** It has all of the screen. */ full: boolean }
 export const setting = <K extends keyof Settings>(name: K) => read<Settings[K] | undefined>('settings', (s) => s.get(name));
 export const setSetting = <K extends keyof Settings>(name: K, value: Settings[K] | undefined) => write('settings', (s) => { if (value === undefined) s.delete(name); else s.put(value, name); });
+
+/** A book, or only its package, on its way from Koofr (`bring.ts`). It is kept so that it goes on if Android closes the page. */
+export interface Coming {
+  id: string;
+  wanted: Waiting;
+  /** Its package is here, and it is this kind of file that is missing. */
+  kind?: 'pdf' | 'epub';
+  /** The browser was given that file to bring by itself. */
+  behind?: boolean;
+  /** The browser could not: this page brings it. */
+  here?: boolean;
+  /** The user gave it up in the notice of Android: `sw.js` writes this. */
+  off?: boolean;
+}
+export const allComing = async () => (await setting('coming')) ?? [];
+/** In one transaction, as another window or `sw.js` may be changing it. */
+export const changeComing = (work: (old: Coming[]) => Coming[]) => write('settings', (s) => {
+  const request = s.get('coming') as IDBRequest<Coming[] | undefined>;
+  request.onsuccess = () => { s.put(work(request.result ?? []), 'coming'); };
+});
 
 /** `moved` is that, before each device had files of its own in Koofr, this one wrote those that were for all. */
 export interface Device { id: string; moved: boolean }
@@ -600,6 +620,17 @@ export async function keepFile(id: string, kind: FileKind, from: Source, progres
     throw e;
   }
 }
+/** Keeps what the browser brought by itself, unless it is here already: `sw.js` does the same, under the same lock, as the page may be closed by then. */
+export const keepBrought = (id: string, kind: FileKind, body: ReadableStream<Uint8Array>) => navigator.locks.request(STORING, async () => {
+  if (await sizeHere(id, kind)) { await body.cancel(); return; }
+  const to = await (await (await folder()).getFileHandle(`${id}.${kind}`, { create: true })).createWritable();
+  await body.pipeTo(to); // it is whole or it is not there, as above
+});
+/** Waits until `sw.js` is not keeping anything. */
+export const brought = () => navigator.locks.request(STORING, () => {});
+const STORING = 'stacks-leitor-guardar';
+/** How much there is of a file: 0 if it is not here, or did not come whole. */
+export const sizeHere = (id: string, kind: FileKind) => fileOf(id, kind).then((f) => f.size, () => 0);
 /** Takes away a file that turned out not to be of the book. */
 export const dropFile = async (id: string, kind: FileKind) => (await folder()).removeEntry(`${id}.${kind}`).catch(() => {});
 

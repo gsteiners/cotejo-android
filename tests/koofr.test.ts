@@ -27,7 +27,7 @@ test('a book comes without a cable, in parts, also when the internet fails on th
   koofr.before = (name, range) => (name.endsWith('.pdf') && range?.startsWith('bytes=8388608-') && failures-- > 0 ? (failures ? false : 503) : undefined);
   await press('Baixar A Large Book');
   await still();
-  expect(koofr.asked.filter((a) => a.url.includes('.pdf')).map((a) => a.range)).toEqual(['bytes=0-8388607', ...Array(3).fill(`bytes=8388608-${large.length - 1}`)]);
+  expect(koofr.asked.filter((a) => a.url.includes('/files/get?') && a.url.includes('.pdf')).map((a) => a.range)).toEqual(['bytes=0-8388607', ...Array(3).fill(`bytes=8388608-${large.length - 1}`)]);
   expect(await text()).toContain('Tudo o que está no Koofr já está neste aparelho.');
   expect(koofr.asked.filter((a) => /senha|leitora|exemplo/.test(decodeURIComponent(a.url)))).toEqual([]);
   await b.until('the news', () => koofr.told.books.length === 2);

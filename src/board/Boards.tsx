@@ -3,7 +3,7 @@ import { useConfirm } from '../Confirm';
 import { IconButton } from '../icons';
 import { account, watchBoards } from '../koofr';
 import { many, tr, when } from '../lang';
-import { said } from '../Library';
+import { said } from '../packs';
 import { Board, isOnlyHere } from '../store';
 import { Box } from '../View';
 import { cardsIn } from './elements';

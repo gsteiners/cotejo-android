@@ -44,7 +44,7 @@ test('they are over the books, however many there are, and nothing is left under
 test('who has no account is told what each is for, and is led to where it is connected', async () => {
   await add('book.stacks'); // so that something is said over the books
   expect([await how('koofr'), await how('zotero'), await how('copy')]).toEqual(['Conectar', 'Conectar', 'Nada a copiar']);
-  expect(await how('device')).toMatch(/^[\d.,]+ [MG]B livres$/);
+  expect(await how('device')).toMatch(/^[\d.,]+ [MG]B usados$/);
   expect([await tone('koofr'), await tone('zotero'), await tone('copy'), await tone('device')]).toEqual(['', '', '', '']);
   await screen({ width: 640, height: 340 });
   for (const [name, part] of [['Koofr', 'Conta do Koofr'], ['Zotero', 'Zotero']]) {
@@ -128,7 +128,7 @@ test('the reader is installed from the box of the device, when the browser offer
   await press('Instalar o leitor');
   expect(await b.run('window.installed')).toBe(true);
   await closeSettings();
-  expect(await how('device')).toContain('livres');
+  expect(await how('device')).toContain('usados');
   fine();
 });
 

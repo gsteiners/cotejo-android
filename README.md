@@ -48,7 +48,7 @@ somewhere\cotejo-android
    ```
 
 3. In Cotejo, choose the works and send them to the tablet.
-4. On the device, tap the gear in the library and, in *Settings*, sign in to Koofr. In the library, *Koofr*, in the line over the books, then says how many there are to get: tap it and download them.
+4. On the device, tap the gear in the library and, in *Settings*, sign in to Koofr. In the library, *Koofr*, in the line over the books, then says how many there are to get: tap it and download them. You can read another book meanwhile. Where the browser and Koofr allow it, they also keep coming with the screen off or the reader closed, and the reader says so.
 
 What you say of the citations goes back the same way: in Cotejo, click *Synchronise with the tablet*.
 

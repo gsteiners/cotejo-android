@@ -1,6 +1,7 @@
 // A link from outside, as that of a card, always opens a tab: Android gives it to the browser, and the browser to no tab that is there. This one
 // cannot give it to the reader that was open and close, as the browser then shows the tab beside it, whatever that is. So the new one stays, and
 // the old ones close, or there would be one for each link that was followed.
+import { handOver } from './bring';
 import { flushed } from './store';
 
 const CHANNEL = 'stacks-leitor-abas'; // other programs at the same address may have theirs
@@ -24,6 +25,7 @@ export function giveWay() {
     // Never by a timer: the browser holds back those of a tab that is hidden, and lets them go just before the user sees it again, when it still says
     // that it is hidden. For the same reason, what was said some time ago is not obeyed.
     const may = () => document.hidden && Date.now() - said < FRESH && !document.querySelector('form, [data-working]');
+    if (document.hidden && Date.now() - said < FRESH) handOver(); // the other brings from Koofr what this one was bringing
     if (!may()) return;
     await flushed().catch(() => {});
     if (may()) window.close();

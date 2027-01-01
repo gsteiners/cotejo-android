@@ -103,6 +103,20 @@ export function there(k: Koofr, { name, size }: Sent) {
   };
 }
 
+/** Whether it may come if it is tried again later. */
+export const isPassing = (e: unknown) => e instanceof Refused && e.again;
+
+/**
+ * An address that gives a file for some time without the password. What the browser brings by itself cannot carry the password, as it does not do
+ * the asking before (the preflight) that `Authorization` needs. It opens the file to who has it, so it is never kept nor shown.
+ */
+export async function linkOf(k: Koofr, { name }: Sent): Promise<string> {
+  const { link } = json(await ask(k, `/api/v2.1/mounts/${encodeURIComponent(k.mount)}/files/download?path=${encodeURIComponent(`${FOLDER}/${name}`)}`)) as { link: string };
+  const to = new URL(link, API);
+  if (to.origin !== API) throw new Error(to.origin); // the page may reach no other
+  return to.href;
+}
+
 /** The package of a book, whole and as it was sent. */
 export async function packageOf(k: Koofr, book: Waiting): Promise<File> {
   const from = there(k, book.package);
