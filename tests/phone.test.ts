@@ -34,7 +34,7 @@ async function twice(p: Point) {
 }
 /** The buttons of the bar are in one line, all of them on the screen, and high enough for a finger. */
 async function oneLine(width: number) {
-  const all = await b.run<{ top: number; left: number; right: number; height: number }[]>('[...document.querySelectorAll("header button")].map((e) => { const { top, left, right, height } = e.getBoundingClientRect(); return { top, left, right, height }; })');
+  const all = await b.run<{ top: number; left: number; right: number; height: number }[]>('[...document.querySelectorAll("header button")].filter((e) => e.getClientRects().length).map((e) => { const { top, left, right, height } = e.getBoundingClientRect(); return { top, left, right, height }; })');
   expect(new Set(all.map((r) => r.top)).size).toBe(1);
   expect(Math.min(...all.map((r) => r.left))).toBeGreaterThanOrEqual(0);
   expect(Math.max(...all.map((r) => r.right))).toBeLessThanOrEqual(width);
@@ -55,6 +55,10 @@ test('the book opens with only its pages, and the bar is one line, with all that
   // A highlight, to undo, and a page gone to, to come back.
   await b.drag(await at(6, 1), [await at(6, 4)], { hold: 600 });
   await press('Destacar em');
+  // Another one, undone, to be done again.
+  await b.drag(await at(8, 1), [await at(8, 4)], { hold: 600 });
+  await press('Destacar em');
+  await press('Desfazer a última');
   await press('Buscar no livro');
   await b.run('document.querySelector("aside input").focus()');
   await b.send('Input.insertText', { text: 'Line 9' });
@@ -62,18 +66,23 @@ test('the book opens with only its pages, and the bar is one line, with all that
   await b.run('document.querySelector("aside mark").closest("button").click()');
   await b.until('the way back', () => b.run('document.querySelector("header").textContent.includes("Voltar")'));
   await press('Buscar no livro');
-  expect(await oneLine(780)).toBe(8);
+  expect(await oneLine(780)).toBe(9);
   await b.shot('phone-lying-all');
   await size({ width: 640, height: 340 });
   await wait(300);
   await oneLine(640);
   await size(STANDING);
   await wait(300);
-  expect(await oneLine(393)).toBe(8);
+  expect(await oneLine(393)).toBe(8); // that of the appearance gives its place
   await b.shot('phone-standing-all');
   await size({ width: 360, height: 640 });
   await wait(300);
   await oneLine(360);
+  await b.shot('phone-narrow-all');
+  // Once one is back there is room for it again.
+  await press('Voltar');
+  expect(await oneLine(360)).toBe(8);
+  expect(await b.run('!!document.querySelector("[aria-label=Aparência]").getClientRects().length')).toBe(true);
   fine();
 });
 

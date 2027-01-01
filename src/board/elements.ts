@@ -33,6 +33,8 @@ export const strange = (scene: Scene) => [...new Set(scene.elements.filter((e) =
 export interface Put { board: string; ids: string[]; said: string }
 const wordsIn = (elements: readonly Element[]) => elements.filter((e) => e.type === 'text').map((e) => `${e.id} ${e.originalText ?? e.text}`).sort().join('\n');
 export const putIn = (board: string, elements: readonly Element[]): Put => ({ board, ids: elements.map((e) => e.id), said: wordsIn(elements) });
+/** Cards that were taken off, as they were, with their pictures: what puts them back. */
+export interface Taken { elements: Element[]; files: Record<string, { mimeType: string; dataURL: string }> }
 /** What is left of those cards. If the user wrote in them since, or tied an arrow to them, they are not only what was put there. */
 export function leftOf({ ids, said }: Put, elements: readonly Element[]): { left: Set<string>; changed: boolean } {
   const own = new Set(ids);

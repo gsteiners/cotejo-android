@@ -3,6 +3,7 @@ import { beforeEach, expect, test } from 'bun:test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FILE, PICTURE } from '../src/boards';
+import type { Board } from '../src/store';
 import { pack, pdf } from './book';
 import { wait } from './browser';
 import { BOARD, boxOf, boxes, canvas, kept, newBoard, openBoard, opened, put, shown, tapOn, until } from './drawn';
@@ -42,6 +43,12 @@ test('a passage is highlighted and put there in one step, which one touch takes 
   await press('Desfazer no livro');
   await until('the card to go', async () => await boxes() === 0);
   expect(await marks()).toBe(0);
+  await press('Refazer no livro');
+  await until('the card to be back', async () => await boxes() === 3);
+  expect(await marks()).toBe(1);
+  await press('Desfazer no livro');
+  await until('the card to go again', async () => await boxes() === 0);
+  expect(await marks()).toBe(0);
   // The undoing of the board does not bring back the card of a highlight that is gone.
   await tapOn(`${BOARD} [data-testid="button-undo"], ${BOARD} button[aria-label="Desfazer"]`).catch(() => {});
   await wait(1500);
@@ -59,6 +66,47 @@ test('a passage is highlighted and put there in one step, which one touch takes 
   await until('to be told', async () => (await text()).includes('O cartão mudou depois, e continua no quadro'));
   expect(await boxes()).toBe(3);
   expect(await marks()).toBe(0);
+  fine();
+});
+
+test('what was taken off a board that is closed goes back to it, where it was', async () => {
+  await openBoard();
+  await put();
+  const was = (await kept())!.elements;
+  await press('Fechar o quadro');
+  await b.until('it to close', async () => !(await shown()));
+  await press('Desfazer a última');
+  await until('the card to go', async () => await boxes() === 0);
+  await press('Refazer o que você desfez');
+  await until('the card to be back', async () => await boxes() === 3);
+  const plain = (all: typeof was) => all.map(({ id, x, y, link, type, customData, version }) => ({ id, x, y, link, type, customData, newer: version > was.find((e) => e.id === id)!.version + 1 }));
+  expect(plain((await kept())!.elements)).toEqual(plain(was).map((e) => ({ ...e, newer: true })));
+  expect(await marks()).toBe(1);
+  fine();
+});
+
+test('the card of a crop goes back with its picture, also when the board was opened again without it', async () => {
+  await openBoard();
+  await press('Recortar');
+  const [from, to] = [await at(10, 0), await at(14, 6)];
+  await b.drag(from, [to]);
+  await b.until('the crop', async () => await marks() === 1);
+  await b.tap({ x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 });
+  await press('Pôr no quadro');
+  const pictures = async () => {
+    const [board] = await stored('boards') as unknown as Board[];
+    const { elements, files } = board.versions[0].scene;
+    return elements.filter((e) => e.type === 'image' && files[e.fileId]).length;
+  };
+  await until('the card', async () => await pictures() === 1);
+  await press('Desfazer no livro');
+  await until('it to go', async () => await pictures() === 0);
+  await press('Fechar o quadro');
+  await b.until('it to close', async () => !(await shown()));
+  await openBoard();
+  await press('Refazer no livro');
+  await until('it to be back', async () => await pictures() === 1);
+  await b.shot('board-crop-back');
   fine();
 });
 

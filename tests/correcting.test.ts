@@ -55,6 +55,10 @@ test('the doubtful ones are checked one after the other, and what was said stays
   // The last one, taken back, is doubtful again; and all is there when the book opens again.
   await press('Desfazer a última');
   await has('Conferir a duvidosa');
+  await press('Refazer o que você desfez');
+  await b.until('it to be checked again', async () => !(await panel()).includes('Conferir a duvidosa'));
+  await press('Desfazer a última');
+  await has('Conferir a duvidosa');
   await press('Fechar');
   await library();
   expect(await inTile('Koofr', text)).toContain('2 correções feitas aqui.');
@@ -136,6 +140,14 @@ test('the passage of a citation has handles, and changes apart from the work', a
   await press('Desfazer a última');
   await b.until('only the passage', async () => !(await panel()).includes('Você confirmou'));
   expect(await quote()).toContain('Line 5 is');
+  await press('Refazer o que você desfez');
+  await has('Você confirmou esta citação');
+  await press('Refazer o que você desfez');
+  await quoted('split between lines. Here a sentence has the number of its note. Line 5 is');
+  await press('Desfazer a última');
+  await b.until('the passage before', async () => (await quote()).startsWith('Here a sentence has'));
+  await press('Desfazer a última');
+  await b.until('only the passage', async () => !(await panel()).includes('Você confirmou'));
   await press('Fechar');
   await library();
   await enter();
@@ -251,6 +263,10 @@ test('a note is corrected by its ends, which are dragged on the page, and goes t
   await b.until('the note without its number', async () => (await panel()).includes('Someone, A Cited Work, 1901, p. 12. 2 Another note,') && !(await panel()).includes('1 Someone'));
   await press('Desfazer a última');
   await has('1 Someone, A Cited Work, 1901, p. 12. 2 Another note,');
+  await press('Refazer o que você desfez');
+  await b.until('the note without its number again', async () => !(await panel()).includes('1 Someone'));
+  await press('Desfazer a última');
+  await has('1 Someone, A Cited Work, 1901, p. 12. 2 Another note,');
   // The number is typed, and leaves the ends where they are.
   await type('numero-nota', '7');
   await press('Salvar');
@@ -337,6 +353,10 @@ test('a passage becomes a citation, which changes and goes away like the others'
   await press('Corrigir…');
   await type('titulo', 'O sal');
   await press('Salvar');
+  await has('O sal, 2001');
+  await press('Desfazer a última');
+  await has('A terra e a luz, 2001');
+  await press('Refazer o que você desfez');
   await has('O sal, 2001');
   await press('Desfazer a última');
   await has('A terra e a luz, 2001');

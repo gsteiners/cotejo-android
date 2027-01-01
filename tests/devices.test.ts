@@ -107,6 +107,24 @@ test('what comes while the book is open is seen at once, and undoing here does n
   fine();
 });
 
+test('what was undone is not done again over what was said since in another device', async () => {
+  await take(PHONE);
+  await b.tap(await at(4, 1));
+  await press('Confirmar');
+  await b.until('it to leave', () => own(0).length === 1);
+  const [first] = own(0);
+  await press('Desfazer a última');
+  await b.until('it to be taken back', () => own(0).every((r) => r.withdrawn));
+  koofr.written['pedidos-0000000f.json'] = { format: 1, requests: [{ ...first, id: 'OTHERS01', what: 'reject', at: '2099-01-01T00:00:00.000Z' }] } as never;
+  await looked();
+  await has('Você disse que não é citação');
+  await press('Refazer o que você desfez');
+  await b.until('why not', async () => (await text()).includes('não dá para refazer aqui'));
+  expect(await panel()).toContain('Você disse que não é citação');
+  expect(await b.run('!!document.querySelector("[aria-label^=Refazer]")')).toBe(false);
+  fine();
+});
+
 test('what comes while the book is being opened is seen in it', async () => {
   await take(PHONE);
   await b.tap(await at(4, 1));

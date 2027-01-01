@@ -73,6 +73,19 @@ test('a passage goes to the note with its reference and its link, highlighted fi
   await wait(700);
   await press('Desfazer a última mudança');
   await wait(700);
+  // Both go back to it, one after the other, and are taken back again.
+  const quotes = async () => (await written()).split('<blockquote').length - 1;
+  await b.tap(await at(12, 9)); // lets go of the highlight
+  await show();
+  expect(await quotes()).toBe(0);
+  await press('Refazer o que você desfez');
+  expect(await quotes()).toBe(1);
+  expect(await written()).toContain('Line 8 is here');
+  await press('Refazer o que você desfez');
+  expect(await quotes()).toBe(2);
+  for (let i = 0; i < 2; i++) await press('Desfazer a última mudança');
+  expect(await quotes()).toBe(0);
+  await wait(700);
   await panel();
   await syncNow();
   expect(mine()[0].note).not.toContain('blockquote');

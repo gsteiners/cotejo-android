@@ -75,6 +75,10 @@ test('a new name is undone before it goes, and after', async () => {
   await has(['lente 1', 'luz 1', 'luz/ponto 1', 'terra 1', 'vazio 0']);
   await press('Desfazer a última');
   await has(before);
+  await press('Refazer o que você desfez');
+  await has(['lente 1', 'luz 1', 'luz/ponto 1', 'terra 1', 'vazio 0']);
+  await press('Desfazer a última');
+  await has(before);
   await panel();
   await syncNow();
   expect(zotero.posts()).toHaveLength(0);
@@ -99,6 +103,11 @@ test('a new name is undone before it goes, and after', async () => {
   expect(note().meta['luz/lente']).toMatchObject({ color: '#30a46c', memo: 'Só os de vela.' });
   await tree();
   await has(before);
+  await press('Refazer o que você desfez');
+  await panel();
+  await syncNow();
+  expect(tagsOf('MARK0005')).toEqual(['cod: terra/lua']);
+  expect(note().meta['terra/lua']).toMatchObject({ color: '#30a46c', memo: 'Só os de vela.' });
   fine();
 });
 

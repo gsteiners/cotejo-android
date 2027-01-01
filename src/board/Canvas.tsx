@@ -7,7 +7,7 @@ import { PointerEvent as ReactPointerEvent, useEffect, useRef } from 'react';
 import type { Element } from '../boards';
 import type { Drawn } from '../cards';
 import { MarkLink, ofLink } from '../links';
-import { Put, bare, cardsIn, leftOf, markOf, putIn } from './elements';
+import { Put, Taken, bare, cardsIn, leftOf, markOf, putIn } from './elements';
 import { paces } from './pace';
 
 const BETWEEN = 24;
@@ -42,8 +42,10 @@ export interface Drawing {
   show: (pictures: Pictures) => void;
   /** Puts cards in a free place of what is on the screen. A single one is chosen, to be moved at once. */
   put: (board: string, cards: Drawn, many: boolean) => Put;
-  /** Takes off cards that were put there, or says that they changed since and stay. */
-  takeOff: (put: Put) => boolean;
+  /** Takes off cards that were put there, and gives them for `putBack`. Null is that they changed since, and stay. */
+  takeOff: (put: Put) => Taken | null;
+  /** Puts back what was taken off, where it was. False is that it is only to be seen. */
+  putBack: (taken: Taken) => boolean;
   has: (key: string) => boolean;
   /** Goes to the card of a highlight. */
   find: (key: string) => void;
@@ -78,6 +80,8 @@ const ofScreen = (elements: Element[]) => elements as unknown as ExcalidrawEleme
 const filesOf = (pictures: Pictures) => Object.entries(pictures).map(([id, p]) => ({ id, mimeType: p.mimeType, dataURL: p.dataURL, created: Date.now() }) as BinaryFileData);
 /** Deleted, as Excalidraw says it. */
 const dropped = (e: ExcalidrawElement): ExcalidrawElement => ({ ...e, isDeleted: true, version: e.version + 1, versionNonce: crypto.getRandomValues(new Uint32Array(1))[0] >>> 1, updated: Date.now() });
+/** Back again, over how it is there now. */
+const alive = (e: ExcalidrawElement, over: ExcalidrawElement = e): ExcalidrawElement => ({ ...e, index: over.index, isDeleted: false, version: Math.max(e.version, over.version) + 1, versionNonce: crypto.getRandomValues(new Uint32Array(1))[0] >>> 1, updated: Date.now() });
 
 export function Canvas({ elements: first, paper, seen, pictures, locked, lang, onReady, onChange, onMark, isHere, onUnmark, onAddress }: Props) {
   const api = useRef<ExcalidrawImperativeAPI>(null);
@@ -150,9 +154,23 @@ export function Canvas({ elements: first, paper, seen, pictures, locked, lang, o
     takeOff: (put) => {
       const all = api.current!.getSceneElementsIncludingDeleted();
       const { left, changed } = leftOf(put, all);
+      if (changed) return null;
+      const elements = structuredClone(all.filter((e) => left.has(e.id))) as unknown as Element[];
+      const files = Object.fromEntries(elements.flatMap((e) => { const f = e.fileId && now.current!.files[e.fileId]; return f ? [[e.fileId, { mimeType: f.mimeType, dataURL: f.dataURL }]] : []; }));
       // Not a step of the undoing of here either, which would bring back a card whose highlight is gone.
-      if (left.size && !changed) update({ elements: all.map((e) => (left.has(e.id) ? dropped(e) : e)), captureUpdate: CaptureUpdateAction.NEVER });
-      return !changed;
+      if (left.size) update({ elements: all.map((e) => (left.has(e.id) ? dropped(e) : e)), captureUpdate: CaptureUpdateAction.NEVER });
+      return { elements, files };
+    },
+    putBack: ({ elements, files }) => {
+      if (locked) return false;
+      const all = api.current!.getSceneElementsIncludingDeleted();
+      const old = new Map(all.map((e) => [e.id, e]));
+      // Newer than the same one deleted, or the other devices would keep it so.
+      const back = restoreElements(ofScreen(elements.map(bare)), null).filter((e) => old.get(e.id)?.isDeleted !== false).map((e) => alive(e, old.get(e.id)));
+      const these = new Map(back.map((e) => [e.id, e]));
+      api.current!.addFiles(filesOf(files));
+      update({ elements: [...all.map((e) => these.get(e.id) ?? e), ...back.filter((e) => !old.has(e.id))], captureUpdate: CaptureUpdateAction.NEVER });
+      return true;
     },
     has: (key) => cardsIn(now.current!.elements).has(key),
     find: (key) => {

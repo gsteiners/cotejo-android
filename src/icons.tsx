@@ -26,6 +26,7 @@ export const PICTURES = {
   crop: <path d="M6.5 2v15.5H22M2 6.5h15.5V22" />,
   figure: <><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="8.5" cy="9.5" r="1.6" /><path d="M3.5 18l5-4.5 3 2.5 4.5-5 5 5" /></>,
   undo: <path d="M8.5 4.5L4 9l4.5 4.5M4 9h10.5a5.5 5.5 0 0 1 0 11H10" />,
+  redo: <path d="M15.5 4.5L20 9l-4.5 4.5M20 9H9.5a5.5 5.5 0 0 0 0 11H14" />,
   back: <path d="M20 12H4.5M11 5.5L4.5 12l6.5 6.5" />,
   up: <path d="M12 20V4.5M5.5 11L12 4.5l6.5 6.5" />,
   down: <path d="M12 4v15.5M5.5 13l6.5 6.5 6.5-6.5" />,
@@ -82,7 +83,7 @@ export const Clear = ({ onClick }: { onClick: () => void }) => (
 const LEGEND: [string, [PictureName, string][]][] = [
   [tr`Na biblioteca`, [['cloud', tr`Koofr: os livros que o computador enviou`], ['safety', tr`Cópia de segurança do que só está neste aparelho`], ['device', tr`Este aparelho: espaço, internet e versão`]]],
   [tr`Na barra de cima`, [
-    ['back', tr`Voltar ao lugar de antes`], ['undo', tr`Desfazer a última mudança`], ['search', tr`Buscar no livro`], ['crop', tr`Recortar um pedaço da página`], ['panel', tr`Painel: citações, destaques, notas e sumário`],
+    ['back', tr`Voltar ao lugar de antes`], ['undo', tr`Desfazer a última mudança`], ['redo', tr`Refazer o que você desfez`], ['search', tr`Buscar no livro`], ['crop', tr`Recortar um pedaço da página`], ['panel', tr`Painel: citações, destaques, notas e sumário`],
     ['zotero', tr`O que falta enviar ao Zotero, e sincronizar`], ['settings', tr`Configurações, na biblioteca`], ['offline', tr`Sem internet`],
   ]],
   [tr`Num trecho ou destaque`, [

@@ -49,6 +49,13 @@ export async function press(name: string) {
   if (!p) throw new Error(`There is no button “${name}” ${await b.run('[document.querySelectorAll("[data-chosen]").length, document.querySelector("[data-page]")?.closest(".overflow-auto").scrollTop, document.body.innerText.slice(0,300)].join(" # ")')}`);
   await b.tap(p);
 }
+/** A key with Ctrl, and with Shift, as of a keyboard tied to the tablet. */
+export async function control(letter: string, shift = false) {
+  const key = { key: shift ? letter.toUpperCase() : letter, code: `Key${letter.toUpperCase()}`, windowsVirtualKeyCode: letter.toUpperCase().charCodeAt(0), modifiers: shift ? 10 : 2 };
+  await b.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...key });
+  await b.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
+  await wait(100);
+}
 /** A finger on a book that has just opened. It leaves without waiting for the page to answer: that takes long while the page is busy, and would be a finger that holds still, which selects. */
 export async function touch(p: Point) {
   const down = b.touch('touchStart', [p]);

@@ -104,7 +104,17 @@ test('undoing brings back the one that it was about, and what is opened meanwhil
   await press('Desfazer');
   await on(1);
   expect(await left()).toBe(4);
+  // Done again, it goes on to the next one, as when it was done.
+  await press('Refazer');
+  await on(2);
+  expect(await left()).toBe(3);
+  await press('Desfazer');
+  await on(1);
   await act('Manter');
+  await on(2);
+  await press('Desfazer');
+  await on(1);
+  await press('Refazer');
   await on(2);
   await press('Desfazer');
   await on(1);
@@ -153,6 +163,10 @@ test('the lists ask for the old and the new, and many are dealt with and undone 
   await agree();
   expect(await keys()).toBe('');
   expect(await text()).toContain('3 destaques excluídos');
+  await press('Desfazer');
+  expect(await keys()).toBe('235');
+  await press('Refazer');
+  expect(await keys()).toBe('');
   await press('Desfazer');
   expect(await keys()).toBe('235');
   fine();

@@ -19,13 +19,13 @@ import { useAwake } from './awake';
 import { Board, Halves, Place, Trouble, measured } from './board/Board';
 import { Boards } from './board/Boards';
 import type { Drawing } from './board/Canvas';
-import { Put, piled } from './board/elements';
-import { takeOff } from './board/keep';
+import { Put, Taken, piled } from './board/elements';
+import { putBack, takeOff } from './board/keep';
 import { Book, Mark, Page, Touched, hasBoth, isEpub, linkAt, markIn, openBook, touch, turned } from './book';
 import { Catalogue, CodeBox, OnEdit, Opened as OpenedCode, reveal } from './Catalogue';
 import { codesOf, isCode, isEssential, keyOf, nameOf, otherTags, pathOf, withCode, withEssential, withoutCode } from './codes';
 import { Connection } from './Connection';
-import { Move, NO_CODES, applied, hasUnder, movedKey, movedState, movesOf } from './edits';
+import { Move, NewEdit, NO_CODES, applied, hasUnder, movedKey, movedState, movesOf } from './edits';
 import { Correct, CorrectNote, Create, NoteWish } from './Correct';
 import { LONGEST_NOTE, corrected, endsOf, partsBetween, sameEnds, stretched, withNotes } from './ends';
 import { Corners, CropBar, Cropping, FrameBar } from './Crop';
@@ -272,9 +272,10 @@ const MAX_PASSAGE = 6000; // characters: that of a citation in Cotejo
 /**
  * What was done, to be undone: to a highlight, or to some of them at once, to what was wanted of some citations, to one that was made here (`was` is how it was, or null if it
  * was not there), or to the codes themselves. Of the citations it also says how it was left, as another device may have changed it since. Of this last, `back` is what does
- * the contrary when Zotero already has it, and `past` the steps before it, with the codes as they were called then.
+ * the contrary when Zotero already has it, `again` what does it again, and `past` the steps before it, with the codes as they were called then.
+ * Once undone, a step waits to be done again. What could not be undone of it, as a card that was written in since, is then no longer of it.
  */
-type Step = { marks: { key: string; before: Saved | null; after: Saved | null }[]; what: string; /** The reading note after the highlight that was made went to it. */ brought?: Doc; /** Its card, if it went to a board. */ carded?: Put } | { of: Before; after: Before } | { made: number; was: Making | null; now: Making | null } | { edits: string[]; back: Parameters<OnEdit>[2]; past: Step[] }
+type Step = { marks: { key: string; before: Saved | null; after: Saved | null }[]; what: string; /** The reading note after the highlight that was made went to it. */ brought?: Doc; /** Its card, if it went to a board. */ carded?: Put; /** That card, once it was taken off. */ off?: Taken } | { of: Before; after: Before } | { made: number; was: Making | null; now: Making | null } | { edits: string[]; back: Parameters<OnEdit>[2]; again: NewEdit[]; past: Step[] }
   /** Some old highlights that stay as they are, or no longer. */
   | { kept: string[]; on: boolean }
   /** Where the figure of a caption is: how it was said to be, and how it was left. */
@@ -282,7 +283,12 @@ type Step = { marks: { key: string; before: Saved | null; after: Saved | null }[
   /** A highlight that was there already went to the reading note, which is as it was left. */
   | { noted: Doc }
   /** Highlights that were there already went to a board. */
-  | { carded: Put };
+  | { carded: Put; off?: Taken };
+/** Steps with the codes as they are called after some moves. */
+const renamedSteps = (steps: Step[], moves: Move[]) => steps.map((s) => ('marks' in s ? { ...s, marks: s.marks.map((m) => ({ ...m, before: movedState(m.before, moves), after: movedState(m.after, moves) })) } : s));
+const movesIn = (edits: NewEdit[]) => edits.filter((e): e is Move => e.what === 'move');
+/** The codes that some edits make, or give another place, to be seen in the list. */
+const madeBy = (edits: NewEdit[]) => edits.flatMap((e) => (e.what === 'create' ? keyOf(e.tag) : e.what === 'move' && e.to !== null ? movedKey(e.from, [e]) : []));
 /** What the panel shows: the lists of the book, each in its tab, or something else that a button of the bar opens. What is touched goes over any of them. */
 type Side = 'lists' | 'search' | 'zotero' | 'measures' | null;
 type Tab = 'cited' | 'marks' | 'notes' | /** Those same highlights, by their codes: it has no tab of its own. */ 'codes' | 'outline';
@@ -352,6 +358,15 @@ function Reader({ opened, arriving, share, onShare, boarding, board, boardKey, d
   const [hideEmpty, setHideEmpty] = useState(opened.hideEmpty);
   /** How each highlight was before and after it was changed, since the book was opened. */
   const [past, setPast] = useState<Step[]>([]);
+  /** What was undone, the last one at the end. It can be done again until something else is done. */
+  const [future, setFuture] = useState<Step[]>([]);
+  /** How many steps were made, and whether one is being undone or done again, which may take a moment. */
+  const turn = useRef({ made: 0, busy: false });
+  const did = (step: Step, before = (past: Step[]) => past) => {
+    turn.current.made++;
+    setFuture([]);
+    setPast((past) => [...before(past), step]);
+  };
   /** What the foot of the pages says of a step, and the highlight that was made in it. Only while it is the last one, or its *Desfazer* would undo something else. */
   const [told, setTold] = useState<{ step: Step; said: string; made?: string; noted?: boolean } | null>(null);
   const toast = told && past.at(-1) === told.step ? told : null;
@@ -608,8 +623,8 @@ function Reader({ opened, arriving, share, onShare, boarding, board, boardKey, d
   const change = (key: string, now: Saved | null, what: string, brought?: Doc, carded?: Put) => {
     const last = past.at(-1);
     const step: Step = { marks: [{ key, before: states.get(key) ?? null, after: now }], what, brought, carded };
-    if (what === 'comment' && last && 'marks' in last && last.what === what && last.marks[0].key === key) setPast([...past.slice(0, -1), { ...last, marks: [{ ...last.marks[0], after: now }] }]);
-    else setPast([...past, step]);
+    if (what === 'comment' && last && 'marks' in last && last.what === what && last.marks[0].key === key) did({ ...last, marks: [{ ...last.marks[0], after: now }] }, (past) => past.slice(0, -1));
+    else did(step);
     put(new Map([[key, now]]));
     if (what === 'add' || !now) setTold(carded ? { step, said: tr`Destacado e posto no quadro`, made: key } : brought ? { step, said: tr`Destacado e levado para a nota`, noted: true } : { step, said: saidOf(now, states.get(key)), made: now ? key : undefined });
   };
@@ -622,7 +637,7 @@ function Reader({ opened, arriving, share, onShare, boarding, board, boardKey, d
     });
     if (!marks.length) return;
     const step: Step = { marks, what: 'code' };
-    setPast([...past, step]);
+    did(step);
     put(new Map(marks.map((m) => [m.key, m.after])));
     if (keys.length > 1) {
       const [name, where] = [nameOf(pathOf(tag)), many(marks.length, tr`destaque`, tr`destaques`)];
@@ -648,7 +663,7 @@ function Reader({ opened, arriving, share, onShare, boarding, board, boardKey, d
   };
   const changeMany = (marks: { key: string; before: Saved; after: Saved | null }[], what: string, said: string) => {
     const step: Step = { marks, what };
-    setPast([...past, step]);
+    did(step);
     put(new Map(marks.map((m) => [m.key, m.after])));
     setTold({ step, said });
   };
@@ -667,19 +682,19 @@ function Reader({ opened, arriving, share, onShare, boarding, board, boardKey, d
   const keep = async (keys: string[], on = true) => {
     if (!keys.length || !await sayKept(keys, on)) return false;
     const step: Step = { kept: keys, on };
-    setPast((past) => [...past, step]);
+    did(step);
     setTold({ step, said: on ? many(keys.length, tr`destaque fica como está`, tr`destaques ficam como estão`) : tr`De novo a rever` });
     return true;
   };
   /** Changes the codes themselves. It is of all the library: what each highlight had goes with it. */
   const editCodes: OnEdit = async (edits, said, back) => {
-    const moves = edits.filter((e): e is Move => e.what === 'move');
+    const moves = movesIn(edits);
     try {
       const made = await addEdits(edits);
-      const step: Step = { edits: made.map((e) => e.id), back, past };
-      setPast([...past.map((s) => ('marks' in s ? { ...s, marks: s.marks.map((m) => ({ ...m, before: movedState(m.before, moves), after: movedState(m.after, moves) })) } : s)), step]);
+      const step: Step = { edits: made.map((e) => e.id), back, again: edits, past };
+      did(step, () => renamedSteps(past, moves));
       setTold({ step, said });
-      await follow(moves, edits.flatMap((e) => (e.what === 'create' ? keyOf(e.tag) : e.what === 'move' && e.to !== null ? movedKey(e.from, [e]) : [])));
+      await follow(moves, madeBy(edits));
       return true;
     } catch (e) {
       setTrouble(tr`Não consegui guardar a mudança nos códigos: ${reason(e)}. Tente de novo.`);
@@ -699,6 +714,13 @@ function Reader({ opened, arriving, share, onShare, boarding, board, boardKey, d
     setTrouble('');
     syncSoon(moves.length ? LONGER : undefined);
   };
+  /** Only one at a time, or two touches would do the same step twice. */
+  const inTurnOnly = async (work: () => Promise<void>) => {
+    if (turn.current.busy) return;
+    turn.current.busy = true;
+    try { await work(); } finally { turn.current.busy = false; }
+  };
+  /** True is that it can be done again. */
   const undoCodes = async ({ edits, back, past: before }: Extract<Step, { edits: string[] }>) => {
     try {
       const moves = library.edits.filter((e) => edits.includes(e.id) && e.what === 'move') as Move[];
@@ -706,60 +728,77 @@ function Reader({ opened, arriving, share, onShare, boarding, board, boardKey, d
       else if (back) { await addEdits(back); setPast(before); } else {
         setPast((past) => past.slice(0, -1));
         setNotice(tr`Isto já foi ao Zotero, e não dá para desfazer aqui`);
-        return;
+        return false;
       }
       // Two that became one do not come apart in what was asked: that one is asked no more.
       lists.current.marks.codes = lists.current.marks.codes.filter((code) => code === NO_CODE || !moves.some((m) => m.to === null || hasUnder([`cod:${code}`], m.to.toLowerCase())));
-      await follow(back?.filter((e): e is Move => e.what === 'move') ?? []);
+      await follow(back ? movesIn(back) : []);
+      return true;
     } catch (e) {
       setTrouble(tr`Não consegui desfazer: ${reason(e)}. Tente de novo.`);
+      return false;
     }
   };
-  /** What was written in a card since stays, as in the reading note, and so does what is tied to it. */
-  const uncard = (put: Put) => { takeOff(put).then((done) => { if (!done) setNotice(tr`O cartão mudou depois, e continua no quadro`); }, (e) => setTrouble(tr`Não consegui tirar o cartão do quadro: ${said(e)}.`)); };
+  /** What was written in a card since stays, as in the reading note, and so does what is tied to it. Gives what was taken off, if anything was. */
+  const uncard = async (put: Put) => {
+    try {
+      const off = await takeOff(put);
+      if (!off) setNotice(tr`O cartão mudou depois, e continua no quadro`);
+      return off?.elements.length ? off : undefined;
+    } catch (e) {
+      setTrouble(tr`Não consegui tirar o cartão do quadro: ${said(e)}.`);
+    }
+  };
+  const recard = async (put: Put, off: Taken) => {
+    const done = await putBack(put.board, off).catch(() => false);
+    if (!done) setNotice(tr`O quadro não aceita mais o cartão`);
+    return done;
+  };
   /** Takes back what a change did, and only that: what came later from Zotero to the same highlight stays. */
-  const undo = () => {
-    const last = past.at(-1)!;
+  const undo = () => inTurnOnly(async () => {
+    const last = past.at(-1);
+    if (!last) return;
+    const { made } = turn.current;
+    const leaves = () => setPast((past) => past.filter((s) => s !== last));
+    /** It can be done again, unless something else was done while it was being undone. */
+    const waits = (as: Step = last) => { if (turn.current.made === made) setFuture((future) => [...future, as]); };
+    const undone = () => { leaves(); waits(); };
+    const late = () => { leaves(); setNotice(tr`Isto mudou depois em outro aparelho, e não dá para desfazer aqui`); };
     setTold(null);
     if ('framed' in last) {
       const { caption, alone, areas } = last.left;
-      const now = { ...framedNow(book!, caption, !!alone), text: last.left.text };
-      if (JSON.stringify(now.areas) === JSON.stringify(areas)) keepFigure(last.framed).then((done) => { if (done) setPast((past) => past.filter((s) => s !== last)); });
-      else {
-        setPast((past) => past.filter((s) => s !== last));
-        setNotice(tr`Isto mudou depois em outro aparelho, e não dá para desfazer aqui`);
-      }
+      const now = framedNow(book!, caption, !!alone);
+      if (JSON.stringify(now.areas) !== JSON.stringify(areas)) late();
+      else if (await keepFigure(last.framed)) undone();
       return;
     }
-    if ('edits' in last) { undoCodes(last); return; }
+    if ('edits' in last) { if (await undoCodes(last)) waits(); return; }
     const noted = 'noted' in last ? last.noted : 'marks' in last ? last.brought : undefined;
     // What was written since stays, and then so does the passage.
-    if (noted && !readingNote.takeBack(noted)) setNotice(tr`A nota mudou depois, e o trecho continua nela`);
-    if ('noted' in last) { setPast(past.slice(0, -1)); return; }
-    if ('carded' in last && last.carded) uncard(last.carded);
-    if (!('marks' in last) && 'carded' in last) { setPast(past.slice(0, -1)); return; }
-    if ('kept' in last) {
-      if (last.kept.some((key) => old!.kept.has(key) !== last.on)) {
-        setPast((past) => past.filter((s) => s !== last));
-        setNotice(tr`Isto mudou depois em outro aparelho, e não dá para desfazer aqui`);
-      } else sayKept(last.kept, !last.on).then((done) => {
-        if (!done) return;
-        setPast((past) => past.filter((s) => s !== last));
-        if (review && last.kept.length === 1) setReturning(last.kept[0]);
-      });
+    const unnoted = !!noted && readingNote.takeBack(noted);
+    if (noted && !unnoted) setNotice(tr`A nota mudou depois, e o trecho continua nela`);
+    if ('noted' in last) { leaves(); if (unnoted) waits(); return; }
+    if (!('marks' in last) && 'carded' in last) {
+      leaves();
+      const off = await uncard(last.carded);
+      if (off) waits({ ...last, off });
       return;
     }
-    if ('of' in last ? changedSince(requests, last.after) : 'made' in last && JSON.stringify(makingOf(requests, last.made)) !== JSON.stringify(last.now)) {
-      setPast((past) => past.filter((s) => s !== last));
-      setNotice(tr`Isto mudou depois em outro aparelho, e não dá para desfazer aqui`);
+    if ('kept' in last) {
+      if (last.kept.some((key) => old!.kept.has(key) !== last.on)) { late(); return; }
+      if (!await sayKept(last.kept, !last.on)) return;
+      undone();
+      if (review && last.kept.length === 1) setReturning(last.kept[0]);
       return;
     }
     if ('of' in last) {
-      ask((old) => backTo(old, about, last.of, newKey)).then((done) => { if (done) setPast((past) => past.filter((s) => s !== last)); });
+      if (changedSince(requests, last.after)) late();
+      else if (await ask((old) => backTo(old, about, last.of, newKey))) undone();
       return;
     }
     if ('made' in last) {
-      ask((old) => make(old, about, last.made, last.was, newKey)).then((done) => { if (done) setPast((past) => past.filter((s) => s !== last)); });
+      if (JSON.stringify(makingOf(requests, last.made)) !== JSON.stringify(last.now)) late();
+      else if (await ask((old) => make(old, about, last.made, last.was, newKey))) undone();
       return;
     }
     put(new Map(last.marks.flatMap(({ key, before, after }): [string, Saved | null][] => {
@@ -767,9 +806,88 @@ function Reader({ opened, arriving, share, onShare, boarding, board, boardKey, d
       if (before && after && !now && last.marks.length > 1) return []; // deleted meanwhile in Zotero: a code taken off many is no reason to bring one back
       return [[key, before && after && now ? merge(after, before, now)[0] : before]];
     })));
-    setPast(past.slice(0, -1));
+    leaves();
     if (review && last.marks.length === 1) setReturning(last.marks[0].key);
-  };
+    const off = last.carded && await uncard(last.carded);
+    waits({ ...last, brought: unnoted ? noted : undefined, carded: off && last.carded, off });
+  });
+  /** Does again the last thing that was undone, and only that, as `undo`. */
+  const redo = () => inTurnOnly(async () => {
+    const next = future.at(-1);
+    if (!next) return;
+    const leaves = () => setFuture((future) => future.filter((s) => s !== next));
+    const redone = (as: Step = next) => { leaves(); setPast((past) => [...past, as]); };
+    const late = () => { leaves(); setNotice(tr`Isto mudou depois em outro aparelho, e não dá para refazer aqui`); };
+    /** Going over the old ones, it is seen to, as when it was done. */
+    const goesOn = (keys: string[]) => { if (review && keys.length === 1 && keys[0] === review.at) onward(true); };
+    setTold(null);
+    if ('framed' in next) {
+      const { caption, alone, areas } = next.framed;
+      if (JSON.stringify(framedNow(book!, caption, !!alone).areas) !== JSON.stringify(areas)) late();
+      else if (await keepFigure(next.left)) redone();
+      return;
+    }
+    if ('edits' in next) {
+      try {
+        const moves = movesIn(next.again);
+        const edits = (await addEdits(next.again)).map((e) => e.id);
+        leaves();
+        setPast((past) => [...renamedSteps(past, moves), { ...next, edits, past }]);
+        await follow(moves, madeBy(next.again));
+      } catch (e) {
+        setTrouble(tr`Não consegui refazer: ${reason(e)}. Tente de novo.`);
+      }
+      return;
+    }
+    if ('kept' in next) {
+      if (next.kept.some((key) => old!.kept.has(key) === next.on)) late();
+      else if (await sayKept(next.kept, next.on)) { redone(); if (next.on) goesOn(next.kept); }
+      return;
+    }
+    if ('of' in next) {
+      if (changedSince(requests, next.of)) late();
+      else if (await ask((old) => backTo(old, about, next.after, newKey))) redone();
+      return;
+    }
+    if ('made' in next) {
+      if (JSON.stringify(makingOf(requests, next.made)) !== JSON.stringify(next.was)) late();
+      else if (await ask((old) => make(old, about, next.made, next.now, newKey))) redone();
+      return;
+    }
+    if (!('marks' in next) && 'carded' in next) { if (await recard(next.carded, next.off!)) redone(); else leaves(); return; }
+    let again: [string, Saved | null][] = [];
+    if ('marks' in next) {
+      again = next.marks.flatMap(({ key, before, after }): [string, Saved | null][] => {
+        const now = states.get(key);
+        if (before && !now) return []; // deleted meanwhile, which a colour or a code is no reason to take back
+        return [[key, before && after && now ? merge(before, after, now)[0] : after]];
+      });
+      if (!again.length) { leaves(); setNotice(tr`O destaque foi excluído depois, e não dá para refazer aqui`); return; }
+    }
+    const noted = 'noted' in next ? next.noted : next.brought;
+    const renoted = !!noted && readingNote.putBack(noted);
+    if (noted && !renoted) setNotice(tr`A nota mudou depois, e o trecho não volta para ela`);
+    if ('noted' in next) { if (renoted) redone(); else leaves(); return; }
+    put(new Map(again));
+    leaves();
+    goesOn(again.flatMap(([key, now]) => (now ? [] : [key])));
+    const carded = next.carded && await recard(next.carded, next.off!) ? next.carded : undefined;
+    redone({ ...next, brought: renoted ? noted : undefined, carded, off: undefined });
+  });
+  const turns = useRef({ undo, redo });
+  turns.current = { undo, redo };
+  // The fields, the note and the board have an undoing of their own.
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const letter = e.key.toLowerCase();
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.defaultPrevented || !(letter === 'z' || (letter === 'y' && !e.shiftKey))) return;
+      if ((e.target as Element).closest?.('input, textarea, select, [contenteditable=true], .excalidraw') || document.querySelector('dialog[open]')) return;
+      e.preventDefault();
+      if (letter === 'y' || e.shiftKey) turns.current.redo(); else turns.current.undo();
+    };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  }, []);
   const about = { book: shelved.id, about: { title: opened.book?.work.title ?? shelved.title, attachment: opened.book?.file.attachment ?? '', size: shelved.pdfSize } };
   /** The figure of a caption is this from now on. What is seen comes from what was kept. */
   const keepFigure = async (now: Framed) => {
@@ -811,7 +929,7 @@ function Reader({ opened, arriving, share, onShare, boarding, board, boardKey, d
     const now = await ask((all) => make(all, about, made, want, newKey));
     if (!now) return;
     const step: Step = { made, was: old, now: makingOf(now, made) };
-    setPast((past) => [...past, step]);
+    did(step);
     if (!old || !want) { setTouched(null); setTold({ step, said: want ? tr`Citação criada` : tr`Citação excluída` }); }
   };
   /** Asks which work a passage cites. The panel stays with that until it is said or given up. */
@@ -830,7 +948,7 @@ function Reader({ opened, arriving, share, onShare, boarding, board, boardKey, d
     const now = await ask((old) => wish(old, about, of, want, newKey));
     if (!now) return;
     const step: Step = { of: before, after: wishes(now, of) };
-    setPast((past) => [...past, step]);
+    did(step);
     if (want?.what === 'reject') setTold({ step, said: tr`Não é citação` });
     if (!want || !queue) return;
     const next = queue.ids.findIndex((id, i) => i > queue.at && !these.some((o) => o.id === id) && citations.some((o) => o.id === id && doubtful(o)));
@@ -853,7 +971,7 @@ function Reader({ opened, arriving, share, onShare, boarding, board, boardKey, d
     const want: Wish | null = passage && { what: 'resize', passage };
     const before = wishes(requests, [own], 'passage');
     const now = await ask((old) => wish(old, about, [own], want, newKey, 'passage'));
-    if (now) setPast((past) => [...past, { of: before, after: wishes(now, [own], 'passage') }]);
+    if (now) did({ of: before, after: wishes(now, [own], 'passage') });
   };
   /** Corrects the note of a citation, which goes for the others it has; null is as it was in the package. It says nothing of the work, as `resize`. */
   const renote = async (c: Said, note: Omit<Renoted, 'was'> | null) => {
@@ -863,7 +981,7 @@ function Reader({ opened, arriving, share, onShare, boarding, board, boardKey, d
     const was = c.renoted?.note!.was ?? opened.book!.citations.find((o) => o.id === c.id)!.note_text;
     const before = wishes(requests, of, 'note');
     const now = await ask((old) => wish(old, about, of, note && { what: 'note', note: { ...note, was } }, newKey, 'note'));
-    if (now) setPast((past) => [...past, { of: before, after: wishes(now, of, 'note') }]);
+    if (now) did({ of: before, after: wishes(now, of, 'note') });
   };
   /** A note as the package has it, from which each correction of it begins, as in Cotejo. */
   const asRead = (note: Note) => opened.book!.notes.find((n) => n.id === note.id)!;
@@ -952,7 +1070,7 @@ function Reader({ opened, arriving, share, onShare, boarding, board, boardKey, d
     if (!mark) return;
     const [page, offset] = rangeOfMark(pages, what)?.[0] ?? [cropOf(pages, what)?.page ?? pages.find((p) => p.highlights.includes(mark))!.page_num, 0];
     const step: Step = { noted: readingNote.bring(broughtAs(what, mark, page, printedAt(pages[page - 1], offset))) };
-    setPast([...past, step]);
+    did(step);
     setTold({ step, said: tr`Trecho levado para a nota`, noted: true });
     if (mark.embedded) setNotice(tr`Quando as anotações do PDF forem importadas no Zotero, o link passa a abrir só a página`);
   };
@@ -1107,7 +1225,7 @@ function Reader({ opened, arriving, share, onShare, boarding, board, boardKey, d
     if (!made || boardNow.current !== on || !mayBoard()) return; // another one may be there by now
     seeBoard();
     const step: Step = { carded: drawing.current!.put(on, made.cards, news.length > 1) };
-    setPast((past) => [...past, step]);
+    did(step);
     setTold({ step, said: news.length === 1 ? tr`Posto no quadro` : tr`${news.length} cartões postos no quadro` });
     setNotice([
       made.without > 0 && (news.length === 1 ? tr`Posto no quadro sem a imagem, que não pôde ser desenhada` : tr`Alguns recortes foram sem a imagem, que não pôde ser desenhada`),
@@ -1120,7 +1238,7 @@ function Reader({ opened, arriving, share, onShare, boarding, board, boardKey, d
     if (!made) return;
     seeBoard();
     const step: Step = { carded: drawing.current!.put(boardKey, made, false) };
-    setPast((past) => [...past, step]);
+    did(step);
     setTold({ step, said: tr`Posto no quadro` });
   };
   const boardNow = useRef(boardKey);
@@ -1195,7 +1313,7 @@ function Reader({ opened, arriving, share, onShare, boarding, board, boardKey, d
     const now: Framed = { ...was, areas: change(parts.map(({ crop }) => ({ page: crop!.page, box: crop!.box })), framed ? parts.indexOf(framed) : parts.length) };
     const all = await keepFigure(now);
     if (!all || gone.current) return;
-    setPast((past) => [...past, { framed: was, left: now }]);
+    did({ framed: was, left: now });
     return captionedBy({ contents: pages, figures: withFigures(opened.book!, all) }, captioned!.passage, captioned!.cited).shown;
   };
   const drawFigure = async (num: number, box: Box | null) => {
@@ -1439,15 +1557,17 @@ function Reader({ opened, arriving, share, onShare, boarding, board, boardKey, d
         {back.length > 0 && <button className="btn btn-primary inline-flex items-center gap-1.5" onClick={comeBack}><Picture name="back" /><span className="small:sr-only">{tr`Voltar`}</span></button>}
         {/* The board has an undoing of its own, on its side: with both there, this one says of what it is. */}
         {past.length > 0 && (boarding ? <IconButton picture="undo" name={tr`Desfazer no livro`} onClick={undo}><span className="small:sr-only">{tr`Livro`}</span></IconButton> : <IconButton picture="undo" name={tr`Desfazer a última mudança`} onClick={undo} />)}
+        {future.length > 0 && <IconButton picture="redo" name={boarding ? tr`Refazer no livro` : tr`Refazer o que você desfez`} onClick={redo} />}
         {/* On a phone that stands there is no room for the name of the book beside these two. */}
-        <p className={`flex-1 min-w-24 small:min-w-0 truncate text-sm text-muted ${back.length || past.length ? 'small:portrait:invisible' : ''}`} role="status">{(!phone && notice.length <= LONG && notice) || (book?.work.title ?? shelved.title)}</p>
+        <p className={`flex-1 min-w-24 small:min-w-0 truncate text-sm text-muted ${back.length || past.length || future.length ? 'small:portrait:invisible' : ''}`} role="status">{(!phone && notice.length <= LONG && notice) || (book?.work.title ?? shelved.title)}</p>
         <button className="btn tabular-nums" onClick={() => { left.current = false; setBox('goto'); }}>{label ? <>{tr`p. ${label}`}<span className="small:portrait:hidden"> · {page}/{count}</span></> : <><span className="small:portrait:hidden">{epub ? tr`Parte` : 'PDF'} · </span>{page}/{count}</>}</button>
         {book && <IconButton picture="search" name={tr`Buscar no livro`} pressed={side === 'search'} onClick={showSearch} />}
         {mayCrop && <IconButton picture="crop" name={tr`Recortar`} pressed={cropping} className="small:portrait:!hidden" onClick={turnCropping} />}
         {book && !phone && <IconButton picture="board" name={tr`Quadros`} pressed={boarding} aria-haspopup="dialog" onClick={onBoards} />}
         {book && <button className="btn inline-flex items-center gap-1.5" aria-pressed={side === 'lists'} onClick={() => show('lists')}><Picture name="panel" /><span className="small:sr-only">{tr`Painel`}</span></button>}
         {book && <button className="btn relative inline-flex items-center gap-1.5" aria-pressed={side === 'zotero'} onClick={() => show('zotero')}><Picture name="zotero" /><span><span className="small:sr-only">Zotero</span>{waiting > 0 && <><span className="small:sr-only"> · </span>{waiting}</>}{stuck > 0 && <span className="text-bad"> · {stuck}<span className="small:sr-only"> {tr`para escolher`}</span></span>}</span><Connection small /></button>}
-        <button className="btn" aria-label={tr`Aparência`} aria-haspopup="dialog" onClick={() => setBox('view')}>Aa</button>
+        {/* A phone that stands has no room for all nine: what is seldom changed waits until one is back, or something else is done. */}
+        <button className={`btn ${back.length && past.length && future.length ? 'small:portrait:!hidden' : ''}`} aria-label={tr`Aparência`} aria-haspopup="dialog" onClick={() => setBox('view')}>Aa</button>
       </header>}
       {opened.warning && <p className="error !my-0 !rounded-none">{opened.warning}</p>}
       {trouble && <p className="error !my-0 !rounded-none" role="alert">{trouble}</p>}

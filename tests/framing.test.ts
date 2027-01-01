@@ -103,6 +103,10 @@ test('the figure is drawn again, its corners move, and what has the same caption
   await b.until('the figure of Cotejo', async () => (await shown())[0] === first);
   expect(await shown()).toEqual([first]);
   expect(await b.run('!!document.querySelector("[aria-label^=Desfazer]")')).toBe(false);
+  for (const drawn of [before, adjusted]) {
+    await press('Refazer o que você desfez');
+    await b.until('the stroke again', async () => (await shown())[0] === drawn);
+  }
   fine();
 });
 

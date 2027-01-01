@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { wait } from './browser';
-import { at, b, bar, began, chosen, copied, fine, handle, press, quote, scrolled, text } from './setup';
+import { at, b, bar, began, chosen, control, copied, fine, handle, press, quote, scrolled, text } from './setup';
 
 test('highlights are made, changed, deleted and undone', async () => {
   const covers = (style: string) => b.run<number>(`[...document.querySelectorAll('[data-page="1"] > .cover')].filter((e) => ${style}).length`);
@@ -32,6 +32,61 @@ test('highlights are made, changed, deleted and undone', async () => {
   for (let i = 0; i < 3; i++) await press('Desfazer');
   expect(await covers('e.style.borderBottom.startsWith("2px solid")')).toBe(0);
   expect(await text()).not.toContain('Desfazer');
+  fine();
+});
+
+test('what was undone is done again, by the button and by the keys, until something else is done', async () => {
+  const [red, blue] = ['rgb(255, 102, 102)', 'rgb(46, 168, 229)'];
+  const colours = () => b.run<string>(`[...document.querySelectorAll('[data-page="1"] > .cover')].map((e) => e.style.background).filter((c) => c === red || c === blue).join()`.replace('red', JSON.stringify(red)).replace('blue', JSON.stringify(blue)));
+  const may = () => b.run<string>(`['Desfazer a última mudança', 'Refazer o que você desfez'].map((n) => Number(!!document.querySelector('header [aria-label="' + n + '"]'))).join('')`);
+  const comment = () => b.run<string>('document.querySelector("aside textarea").value');
+  await b.drag(await at(6, 0), [await at(6, 3)], { hold: 600 });
+  await press('Destacar em vermelho');
+  expect([await colours(), await may()]).toEqual([red, '10']);
+  await b.tap(await at(6, 1));
+  await press('Mudar para azul');
+  await b.run('document.querySelector("aside textarea").focus()');
+  for (const letter of 'ab') await b.send('Input.insertText', { text: letter });
+  // In a field the keys are of what is written there.
+  await control('z');
+  expect([await colours(), await may()]).toEqual([blue, '10']);
+  await b.run('document.activeElement.blur()');
+  expect(await comment()).toBe('a');
+  await control('z');
+  expect([await comment(), await colours(), await may()]).toEqual(['', blue, '11']);
+  await control('z');
+  expect([await colours(), await may()]).toEqual([red, '11']);
+  await control('z');
+  expect([await colours(), await may()]).toEqual(['', '01']);
+  await control('z'); // there is nothing else
+  expect([await colours(), await may()]).toEqual(['', '01']);
+  await b.shot('redo');
+  await control('z', true);
+  expect([await colours(), await may()]).toEqual([red, '11']);
+  await control('y');
+  expect([await colours(), await may()]).toEqual([blue, '11']);
+  await press('Refazer o que você desfez');
+  expect(await may()).toBe('10');
+  await b.tap(await at(6, 1));
+  expect(await comment()).toBe('a');
+  // What was deleted goes again, with a box open the keys do nothing, and another change ends it.
+  await press('Excluir');
+  await control('z');
+  expect(await colours()).toBe(blue);
+  await control('z', true);
+  expect(await colours()).toBe('');
+  await press('Aparência');
+  await control('z');
+  expect(await colours()).toBe('');
+  await press('Fechar');
+  await wait(200);
+  await control('z');
+  expect([await colours(), await may()]).toEqual([blue, '11']);
+  await b.drag(await at(8, 0), [await at(8, 3)], { hold: 600 });
+  await press('Destacar em vermelho');
+  expect(await may()).toBe('10');
+  await control('z', true);
+  expect([await colours(), await may()]).toEqual([`${blue},${red}`, '10']);
   fine();
 });
 

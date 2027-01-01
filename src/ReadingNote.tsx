@@ -1,6 +1,6 @@
 import { MouseEvent, ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { lift, toggleMark, wrapIn } from 'prosemirror-commands';
-import { closeHistory, undo, undoDepth } from 'prosemirror-history';
+import { closeHistory, redo, redoDepth, undo, undoDepth } from 'prosemirror-history';
 import type { Node as Doc } from 'prosemirror-model';
 import { liftListItem, wrapInList } from 'prosemirror-schema-list';
 import { Command, EditorState, Transaction } from 'prosemirror-state';
@@ -173,6 +173,15 @@ export class ReadingNote {
   /** Takes back what was brought, unless something was written since. */
   takeBack(after: Doc): boolean {
     if (!this.state?.doc.eq(after) || !undo(this.state, (t) => this.apply(t))) return false;
+    this.doc++;
+    this.changed();
+    return true;
+  }
+  /** Brings it again after `takeBack`, unless something was written since. */
+  putBack(after: Doc): boolean {
+    let back: Transaction | undefined;
+    if (!this.state || !redo(this.state, (t) => { back = t; }) || !back?.doc.eq(after)) return false;
+    this.apply(back);
     this.doc++;
     this.changed();
     return true;
@@ -394,6 +403,7 @@ function Editor({ note, onFollow }: { note: ReadingNote; onFollow: (address: str
           {button(tr`Citação em bloco`, <Picture name="quotes" />, isInside(state, 'blockquote'), () => run(isInside(state, 'blockquote') ? lift : wrapIn(schema.nodes.blockquote)))}
           {button(tr`Link`, <Picture name="link" />, link !== null || hasMark(state, 'link'), () => (link === null ? openLink() : closeLink()))}
           {button(tr`Desfazer na nota`, <Picture name="undo" />, undefined, () => run(undo), !undoDepth(state))}
+          {button(tr`Refazer na nota`, <Picture name="redo" />, undefined, () => run(redo), !redoDepth(state))}
         </div>
         {link !== null && (
           <form className="flex gap-1.5 mt-2 [&_.btn]:min-h-10 [&_.btn]:!text-sm" onSubmit={(e) => { e.preventDefault(); keepLink(); }}>

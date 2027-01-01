@@ -5,7 +5,7 @@ import type { Element } from '../boards';
 import { boardsChanged, sendSoon } from '../koofr';
 import { Board, allBoards, boardOf, keepLean, pictureOf, setSetting, setting } from '../store';
 import type { Drawing, Paper, Pictures } from './Canvas';
-import { Put, bare, dressed, leftOf, strange } from './elements';
+import { Put, Taken, bare, dressed, leftOf, strange } from './elements';
 
 const PAUSE = 800; // ms: what is lost, at most, if the page is lost
 const LONGEST = 5000; // ms: the same, while a finger draws or something is written
@@ -169,8 +169,13 @@ export class Keeper {
     this.seen = said;
   }
   /** Takes cards off, unless they changed since. */
-  takeOff(put: Put): boolean {
-    const done = this.drawing!.takeOff(put);
+  takeOff(put: Put): Taken | null {
+    const taken = this.drawing!.takeOff(put);
+    this.changed();
+    return taken;
+  }
+  putBack(taken: Taken): boolean {
+    const done = this.drawing!.putBack(taken);
     this.changed();
     return done;
   }
@@ -207,16 +212,34 @@ export async function newBoard(name: string): Promise<string> {
 /** Those there are, the last one that changed first. */
 export const boardsHere = async () => (await allBoards()).filter((b) => !b.versions[0].gone).sort((a, b) => (a.versions[0].at < b.versions[0].at ? 1 : -1));
 
-/** Takes back cards that were put on a board, which may not be the one that is open. False is that they changed since, and stay. */
-export async function takeOff(put: Put): Promise<boolean> {
+/** Takes back cards that were put on a board, which may not be the one that is open, and gives them for `putBack`. Null is that they changed since, and stay. */
+export async function takeOff(put: Put): Promise<Taken | null> {
   if (current?.key === put.board) return current.takeOff(put);
-  let done = true;
+  let taken: Taken | null = { elements: [], files: {} };
   await change(put.board, async (head) => {
     const { left, changed } = leftOf(put, head.scene.elements);
-    done = !changed;
+    if (changed) taken = null;
     if (!left.size || changed || head.gone) return;
+    const elements = copyOf(head.scene.elements.filter((e) => left.has(e.id)));
+    const files = Object.fromEntries(Object.entries(head.scene.files).filter(([id]) => elements.some((e) => e.fileId === id)));
+    taken = { elements, files: await picturesOf({ ...head.scene, files }) };
     const { scene } = await lean({ ...head.scene, files: {}, elements: head.scene.elements.filter((e) => !left.has(e.id)) }, head.scene);
     await keepLean(put.board, head, head.name, scene);
+  });
+  return taken;
+}
+/** Puts back on a board what `takeOff` gave. False is that it is not there any more, or is only to be seen. */
+export async function putBack(key: string, taken: Taken): Promise<boolean> {
+  if (current?.key === key) return current.putBack(taken);
+  let done = false;
+  await change(key, async (head) => {
+    if (head.gone || strange(head.scene).length) return;
+    const there = new Set(head.scene.elements.map((e) => e.id));
+    // Newer than when they were taken off, which a device may have heard of.
+    const back = taken.elements.filter((e) => !there.has(e.id)).map((e) => ({ ...dressed(copyOf(e)), version: e.version + 2, updated: Date.now() }));
+    const { scene, pictures } = await lean({ ...head.scene, files: taken.files, elements: [...head.scene.elements, ...back] }, head.scene);
+    await keepLean(key, head, head.name, scene, pictures);
+    done = true;
   });
   return done;
 }
