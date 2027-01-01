@@ -373,7 +373,7 @@ function Editor({ note, onFollow }: { note: ReadingNote; onFollow: (address: str
   };
   const button = (name: string, picture: ReactNode, pressed: boolean | undefined, onClick: () => void, disabled = false) => (
     // The editor must not lose what is selected in it, nor the keyboard close.
-    <button className="btn grow min-w-9 h-10 !px-1 !text-base flex items-center justify-center aria-pressed:!border-accent aria-pressed:!text-white" aria-label={name} title={name} aria-pressed={pressed} disabled={disabled} onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>{picture}</button>
+    <button className="btn grow min-w-9 h-10 !px-1 !text-base flex items-center justify-center aria-pressed:!border-accent aria-pressed:!text-strong" aria-label={name} title={name} aria-pressed={pressed} disabled={disabled} onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>{picture}</button>
   );
   const block = blockAt(state);
   return (

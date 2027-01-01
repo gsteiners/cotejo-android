@@ -76,6 +76,21 @@ const boardApart: Plugin = {
   },
 }
 
+/**
+ * The letters go inside the page, and so only those for the languages of the books: the others are left to the device. What is left out here is never
+ * asked for. Without the signs of `extra`, a dash or a small number in the middle of a line would come from another font.
+ */
+const ourLetters: Plugin = {
+  name: 'our-letters',
+  enforce: 'pre',
+  transform(code, id) {
+    if (!/@fontsource-variable\/.+\.css$/.test(id.replaceAll('\\', '/'))) return
+    const kept = (code.match(/@font-face\s*\{[^}]*\}/g) ?? []).filter((face) => /-(latin|latin-ext|extra)-(opsz|wght)-(normal|italic)\.woff2/.test(face))
+    if (kept.length !== 3) this.error(`The letters changed: see what became of ${id}`)
+    return { code: kept.join('\n'), map: null }
+  },
+}
+
 /** Puts the script and the styles inside the page, so that the program is one file, and marks it and its service worker with a version made from what they are. */
 const oneFile: Plugin = {
   name: 'one-file',
@@ -128,7 +143,7 @@ const wholeScans: Plugin = {
 
 export default defineConfig({
   base: './',
-  plugins: [boardApart, react(), tailwindcss(), oneFile],
+  plugins: [boardApart, ourLetters, react(), tailwindcss(), oneFile],
   build: { assetsInlineLimit: () => true, cssCodeSplit: false, modulePreload: false, chunkSizeWarningLimit: 10000, target: 'es2022' },
   worker: { format: 'iife', plugins: () => [wholeScans] },
 })

@@ -16,6 +16,9 @@
   },
   "dependencies": {
     "@excalidraw/excalidraw": "0.18.1",
+    "@fontsource-variable/bricolage-grotesque": "^6.0.2",
+    "@fontsource-variable/geist": "^6.0.1",
+    "@fontsource-variable/source-serif-4": "^6.0.2",
     "fzstd": "0.1.1",
     "pdfjs-dist": "^6.5.438",
     "prosemirror-commands": "^1.7.3",

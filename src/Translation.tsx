@@ -93,7 +93,7 @@ export function Translation({ pages, range, epub, onCopy, onClose }: { pages: Pa
       </div>
       <div className="min-h-0 overflow-y-auto space-y-2 px-1.5" data-translation={step}>
         {said && <p className={`quote ${sentence.length ? 'font-semibold' : ''}`}>{said}</p>}
-        {sentence.length > 0 && <p className="quote border-t border-line pt-2">{sentence.map((s, i) => (s.on ? <b key={i} className="text-white">{s.text}</b> : s.text))}</p>}
+        {sentence.length > 0 && <p className="quote border-t border-line pt-2">{sentence.map((s, i) => (s.on ? <b key={i} className="text-strong">{s.text}</b> : s.text))}</p>}
         {step === 'waiting' && <p className="text-sm text-muted">{tr`Traduzindo…`}</p>}
         {step === 'bringing' && <p className="text-sm text-muted tabular-nums">{tr`Baixando os idiomas… ${Math.floor(part * 100)}%. Pode fechar esta caixa e continuar a ler.`}</p>}
         {step === 'ask' && <p className="text-sm">{tr`Para traduzir de ${nameOf(from!)} para ${nameOf(into!)}, é preciso baixar ${mb}, do tradutor do Firefox. É só uma vez: depois funciona sem internet, e o texto não sai do aparelho.`}{!navigator.onLine && ` ${tr`Agora este aparelho está sem internet.`}`}</p>}

@@ -68,7 +68,7 @@ export function Field({ name, value, onSay, fresh }: { name: string; value: stri
 }
 
 export const Chip = ({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) =>
-  <button className={`btn !text-sm min-h-10 !px-3 ${on ? '!border-accent !text-white' : ''}`} aria-pressed={on} onClick={onClick}>{children}</button>;
+  <button className={`btn !text-sm min-h-10 !px-3 ${on ? '!border-accent !text-strong' : ''}`} aria-pressed={on} onClick={onClick}>{children}</button>;
 export const Count = ({ className = 'my-3', children }: { className?: string; children: ReactNode }) => <p className={`text-xs text-muted ${className}`} data-count aria-live="polite">{children}</p>;
 
 /** The two ways of seeing the highlights, one after the other or by the codes they have, with what else each one puts in the same line. */
@@ -115,7 +115,7 @@ export function Search({ book, finder, kept, current, onGo }: { book: Book; find
         return (
           <button key={`${hit.page}-${hit.start}`} data-hit className={`${ROW} ${on ? 'bg-raised' : ''}`} aria-current={on || undefined} onClick={() => onGo(rangeOf(hit))}>
             <span className="block text-xs text-muted">{label}</span>
-            <span className="block text-sm break-words">{before}<mark className="bg-accent/30 text-white rounded-sm">{found}</mark>{after}</span>
+            <span className="block text-sm break-words">{before}<mark className="bg-accent/30 text-strong rounded-sm">{found}</mark>{after}</span>
           </button>
         );
       })}
@@ -171,7 +171,7 @@ export function MarkList({ views, book, file, crops, codes, coding, kept, onChoo
   return (
     <section aria-label={tr`Destaques do livro`} data-said={asked.said}>
       {views(
-        <button className={`btn !text-sm min-h-10 !px-3 inline-flex items-center gap-1.5 ${on ? '!border-accent !text-white' : ''}`} aria-expanded={asked.filters} onClick={() => ask({ filters: !asked.filters, shown: asked.shown })}>
+        <button className={`btn !text-sm min-h-10 !px-3 inline-flex items-center gap-1.5 ${on ? '!border-accent !text-strong' : ''}`} aria-expanded={asked.filters} onClick={() => ask({ filters: !asked.filters, shown: asked.shown })}>
           <Picture name="filter" />{tr`Filtrar`}{on > 0 && ` · ${on}`}
         </button>,
       )}
@@ -182,7 +182,7 @@ export function MarkList({ views, book, file, crops, codes, coding, kept, onChoo
             <div className="flex flex-wrap mt-2" role="group" aria-label={tr`Filtrar por cor`}>
               {colors.map(([c, name]) => {
                 const on = filter.colors.includes(c);
-                return <button key={c} className="w-10 h-10 flex items-center justify-center" aria-label={tr`Só ${name}`} aria-pressed={on} onClick={() => ask({ colors: on ? filter.colors.filter((o) => o !== c) : [...filter.colors, c] })}><span className={`w-6 h-6 rounded-full ${on ? 'outline-2 outline-offset-2 outline-white' : filter.colors.length ? 'opacity-40' : ''}`} style={{ background: c }} /></button>;
+                return <button key={c} className="w-10 h-10 flex items-center justify-center" aria-label={tr`Só ${name}`} aria-pressed={on} onClick={() => ask({ colors: on ? filter.colors.filter((o) => o !== c) : [...filter.colors, c] })}><span className={`w-6 h-6 rounded-full ${on ? 'outline-2 outline-offset-2 outline-strong' : filter.colors.length ? 'opacity-40' : ''}`} style={{ background: c }} /></button>;
               })}
             </div>
           )}

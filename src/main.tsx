@@ -2,8 +2,14 @@ import { CSSProperties, ComponentProps, ReactNode, RefObject, useCallback, useEf
 import type { Node as Doc } from 'prosemirror-model';
 import { createPortal } from 'react-dom';
 import { createRoot } from 'react-dom/client';
+import '@fontsource-variable/bricolage-grotesque/opsz.css';
+import '@fontsource-variable/geist';
+import '@fontsource-variable/geist/wght-italic.css';
+import '@fontsource-variable/source-serif-4/opsz.css';
+import '@fontsource-variable/source-serif-4/opsz-italic.css';
 import './index.css';
 import { LANG, LOCALE, many, mb, tr } from './lang';
+import { tellAndroid } from './theme';
 import { Note, noteLabel, pageLabel } from './types';
 import { useConfirm } from './Confirm';
 import { NotesPanel, ReadingNote, markOf } from './ReadingNote';
@@ -1440,7 +1446,7 @@ function Reader({ opened, arriving, share, onShare, boarding, board, boardKey, d
         {mayCrop && <IconButton picture="crop" name={tr`Recortar`} pressed={cropping} className="small:portrait:!hidden" onClick={turnCropping} />}
         {book && !phone && <IconButton picture="board" name={tr`Quadros`} pressed={boarding} aria-haspopup="dialog" onClick={onBoards} />}
         {book && <button className="btn inline-flex items-center gap-1.5" aria-pressed={side === 'lists'} onClick={() => show('lists')}><Picture name="panel" /><span className="small:sr-only">{tr`Painel`}</span></button>}
-        {book && <button className="btn relative inline-flex items-center gap-1.5" aria-pressed={side === 'zotero'} onClick={() => show('zotero')}><Picture name="zotero" /><span><span className="small:sr-only">Zotero</span>{waiting > 0 && <><span className="small:sr-only"> · </span>{waiting}</>}{stuck > 0 && <span className="text-[#ffb4b4]"> · {stuck}<span className="small:sr-only"> {tr`para escolher`}</span></span>}</span><Connection small /></button>}
+        {book && <button className="btn relative inline-flex items-center gap-1.5" aria-pressed={side === 'zotero'} onClick={() => show('zotero')}><Picture name="zotero" /><span><span className="small:sr-only">Zotero</span>{waiting > 0 && <><span className="small:sr-only"> · </span>{waiting}</>}{stuck > 0 && <span className="text-bad"> · {stuck}<span className="small:sr-only"> {tr`para escolher`}</span></span>}</span><Connection small /></button>}
         <button className="btn" aria-label={tr`Aparência`} aria-haspopup="dialog" onClick={() => setBox('view')}>Aa</button>
       </header>}
       {opened.warning && <p className="error !my-0 !rounded-none">{opened.warning}</p>}
@@ -1455,7 +1461,7 @@ function Reader({ opened, arriving, share, onShare, boarding, board, boardKey, d
             onDrawn={(n, ms) => { drawn.current.push({ page: n, ms }); }}
             onTouch={touchedAt} over={over} onRemark={remarks ? onRemark : undefined} />}
           {/* Neither is inside what scrolls, so a touch on them begins no selection. */}
-          {alone && <button className="absolute left-0 top-0 z-20 w-11 h-11 flex items-center justify-center" aria-label={tr`Mostrar a barra`} onClick={turnAlone}><span className="w-8 h-8 rounded-full bg-raised border border-muted text-white text-sm leading-[30px] text-center opacity-60">▾</span></button>}
+          {alone && <button className="absolute left-0 top-0 z-20 w-11 h-11 flex items-center justify-center" aria-label={tr`Mostrar a barra`} onClick={turnAlone}><span className="w-8 h-8 rounded-full bg-raised border border-muted text-strong text-sm leading-[30px] text-center opacity-60">▾</span></button>}
           <div className="absolute inset-x-2 bottom-4 z-20 flex flex-col items-center gap-2 pointer-events-none">
             {(alone || phone > 0 || notice.length > LONG) && notice && <p className="card px-4 py-2 text-sm shadow-xl" role="status">{notice}</p>}
             {cropping && <CropBar onCancel={() => setCropping(false)} />}
@@ -1480,7 +1486,7 @@ function Reader({ opened, arriving, share, onShare, boarding, board, boardKey, d
               onCited={(note) => { tapped.current = null; setTouched({ citations: citations.filter((c) => c.note_id === note.id && !c.gone), note, mark: null }); }} />}
             {panel === 'lists' && (
               <div className="relative z-10 bg-card flex gap-1 p-2 border-b border-line shrink-0" role="group" aria-label={tr`Listas do livro`}>
-                {TABS.filter(([t]) => t !== 'outline' || book!.outline.length).map(([t, name]) => <button key={t} className={`tab grow min-h-10 !px-1.5 text-sm ${(tab === 'codes' ? 'marks' : tab) === t ? 'bg-raised !text-white' : ''}`} aria-pressed={(tab === 'codes' ? 'marks' : tab) === t} onClick={() => setTab(t)}>{name}</button>)}
+                {TABS.filter(([t]) => t !== 'outline' || book!.outline.length).map(([t, name]) => <button key={t} className={`tab grow min-h-10 !px-1.5 text-sm ${(tab === 'codes' ? 'marks' : tab) === t ? 'bg-raised !text-strong' : ''}`} aria-pressed={(tab === 'codes' ? 'marks' : tab) === t} onClick={() => setTab(t)}>{name}</button>)}
               </div>
             )}
             {panel && <div key={listed} ref={list} data-panel className="relative z-10 bg-card flex-1 min-h-0 overflow-y-auto p-4" onScroll={(e) => { if (panel !== 'detail') lists.current.scrolled[listed!] = e.currentTarget.scrollTop; }}>
@@ -1562,7 +1568,7 @@ function MarkState({ mark, standing, onChange }: { mark: Mark; standing: Stands;
   return (
     <div className="flex-1 min-w-0 flex items-center gap-2">
       <p className="flex-1 min-w-0 break-words text-xs text-muted">{said.filter(Boolean).join(' · ')}</p>
-      {!mark.embedded && <button className={`btn !text-sm min-h-10 !px-3 shrink-0 inline-flex items-center gap-1.5 ${essential ? '!border-accent !text-white' : ''}`} aria-pressed={essential} onClick={() => onChange({ tags: withEssential(mark.tags, !essential) })}><Star full={essential} />{tr`Essencial`}</button>}
+      {!mark.embedded && <button className={`btn !text-sm min-h-10 !px-3 shrink-0 inline-flex items-center gap-1.5 ${essential ? '!border-accent !text-strong' : ''}`} aria-pressed={essential} onClick={() => onChange({ tags: withEssential(mark.tags, !essential) })}><Star full={essential} />{tr`Essencial`}</button>}
     </div>
   );
 }
@@ -1600,7 +1606,7 @@ function MarkForm({ mark, picture, figures, figure, stuck, coding, writing, stan
       <div className="flex flex-wrap" role="group" aria-label={tr`Cor`}>
         {COLORS.map(([c, name]) => (
           <button key={c} className="w-1/8 h-10 flex items-center justify-center" aria-label={tr`Mudar para ${name}`} aria-pressed={mark.color === c} onClick={() => mark.color !== c && onChange({ color: c })}>
-            <span className={`w-6 h-6 rounded-full ${mark.color === c ? 'outline-2 outline-offset-2 outline-white' : ''}`} style={{ background: c }} />
+            <span className={`w-6 h-6 rounded-full ${mark.color === c ? 'outline-2 outline-offset-2 outline-strong' : ''}`} style={{ background: c }} />
           </button>
         ))}
       </div>
@@ -1655,7 +1661,7 @@ function Detail({ book, file, crops, figure, touched, changes, coding, writing, 
         {both && (
           <div className="flex-1 min-w-0 flex gap-1" role="group" aria-label={tr`O que há neste lugar`}>
             {[false, true].map((under) => (
-              <button key={String(under)} className={`tab flex-1 min-w-0 min-h-10 !px-2 text-sm flex items-center justify-center gap-2 border border-line ${under === marked ? '' : 'bg-raised !text-white !border-accent'}`} aria-pressed={under !== marked} onClick={() => onTurn(under)}>
+              <button key={String(under)} className={`tab flex-1 min-w-0 min-h-10 !px-2 text-sm flex items-center justify-center gap-2 border border-line ${under === marked ? '' : 'bg-raised !text-strong !border-accent'}`} aria-pressed={under !== marked} onClick={() => onTurn(under)}>
                 <span aria-hidden className={`w-3 shrink-0 ${under ? 'border-b-2 border-[#338ced]' : 'h-3 rounded-full'}`} style={under ? undefined : { background: mark?.color }} />
                 <span className="truncate">{!under ? (mark && isCrop(mark) ? tr`Recorte` : tr`Destaque`) : !citations.length ? tr`Nota` : citations.length === 1 ? tr`Citação` : tr`${citations.length} citações`}</span>
               </button>
@@ -1757,4 +1763,6 @@ document.documentElement.lang = LANG === 'pt' ? 'pt-BR' : 'en';
 document.title = tr`Leitor do Cotejo`;
 // What Android calls it when it is installed.
 if (LANG === 'en') document.querySelector<HTMLLinkElement>('link[rel=manifest]')!.href = './manifest.en.webmanifest';
-createRoot(document.getElementById('root')!).render(<App />);
+tellAndroid();
+// The letters are in the page, but the browser reads them only when asked. The text of an EPUB is measured once (paper.ts): with the letters coming after that, every place in it would be wrong.
+Promise.allSettled([...document.fonts].map((f) => f.load())).then(() => createRoot(document.getElementById('root')!).render(<App />));

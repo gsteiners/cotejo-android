@@ -635,6 +635,8 @@ export const EN: Record<string, string> = {
   'Traduzir': 'Translate',
 
   // Settings.tsx
+  'Tema': 'Theme',
+  'O fundo das páginas se escolhe com um livro aberto, em Aparência.': 'The background of the pages is chosen with a book open, in Appearance.',
   'Sair do Koofr?': 'Sign out of Koofr?',
   'A senha é apagada deste aparelho. Os livros ficam.': 'The password is erased from this device. The books stay.',
   'Sair do Koofr': 'Sign out of Koofr',
@@ -654,6 +656,9 @@ export const EN: Record<string, string> = {
   // shelf.ts
   'Últimos abertos': 'Last opened',
   'Tamanho ocupado': 'Space taken',
+
+  // theme.ts
+  'Azul': 'Blue',
 
   // states.ts
   'o trecho': 'the passage',

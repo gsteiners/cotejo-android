@@ -5,24 +5,82 @@
   @media (max-width: 599px), (max-height: 479px) { @slot; }
 }
 
-@theme {
-  --color-page: #0e1014;
-  --color-card: #11141a;
-  --color-raised: #1a1f2b;
-  --color-line: #272d3b;
-  --color-muted: #98a2b5;
-  --color-accent: #7ab3ff;
-  --font-sans: system-ui, sans-serif;
+/* The names of the colours. What each one is comes from the theme. */
+@theme inline reference {
+  --color-page: var(--color-page);
+  --color-card: var(--color-card);
+  --color-raised: var(--color-raised);
+  --color-line: var(--color-line);
+  --color-edge: var(--color-edge);
+  --color-ink: var(--color-ink);
+  --color-strong: var(--color-strong);
+  --color-muted: var(--color-muted);
+  --color-accent: var(--color-accent);
+  --color-main: var(--color-main);
+  --color-main-hover: var(--color-main-hover);
+  --color-on-main: var(--color-on-main);
+  --color-bad: var(--color-bad);
+  --color-bad-back: var(--color-bad-back);
+  --color-good: var(--color-good);
+  --color-warn: var(--color-warn);
+  --color-mark: var(--color-mark);
+}
+@theme static {
+  --font-sans: 'Geist Variable', 'Segoe UI', sans-serif;
+  --font-title: 'Bricolage Grotesque Variable', 'Geist Variable', 'Segoe UI', sans-serif;
+  --font-serif: 'Source Serif 4 Variable', Georgia, serif;
+}
+
+/*
+ * The themes of the program, and its letters, are those of Cotejo (`frontend/src/index.css`): change them there first. See `theme.ts`. Only the
+ * colours of its charts are not here. The paper that a book is read on is another choice, and is below.
+ */
+:root, [data-theme='azul'] {
+  color-scheme: dark;
+  --color-page: #0e1014; --color-card: #11141a; --color-raised: #1a1f2b; --color-line: #272d3b; --color-edge: #56627a;
+  --color-ink: #e8ecf3; --color-strong: #ffffff; --color-muted: #98a2b5; --color-accent: #7ab3ff;
+  --color-main: #1d5fb8; --color-main-hover: #2370cd; --color-on-main: #ffffff;
+  --color-bad: #ffb4b4; --color-bad-back: #2a1416; --color-good: #8fdcb4; --color-warn: #ecd283; --color-mark: #5b3a1a;
+}
+[data-theme='branco'] {
+  color-scheme: light;
+  --color-page: #f6f7f9; --color-card: #ffffff; --color-raised: #eceff4; --color-line: #d5dae3; --color-edge: #9aa5b8;
+  --color-ink: #1b212d; --color-strong: #000000; --color-muted: #556074; --color-accent: #1a5cb8;
+  --color-main: #1d5fb8; --color-main-hover: #174d97; --color-on-main: #ffffff;
+  --color-bad: #b42318; --color-bad-back: #fdeceb; --color-good: #1f6f4a; --color-warn: #7f5a00; --color-mark: #ffdf9e;
+}
+/* From the Monokai of VS Code (microsoft/vscode, extensions/theme-monokai). */
+[data-theme='monokai'] {
+  color-scheme: dark;
+  --color-page: #1e1f1c; --color-card: #272822; --color-raised: #3e3d32; --color-line: #49483e; --color-edge: #75715e;
+  --color-ink: #f8f8f2; --color-strong: #ffffff; --color-muted: #b3b3a8; --color-accent: #66d9ef;
+  --color-main: #a6e22e; --color-main-hover: #b9ec52; --color-on-main: #272822;
+  --color-bad: #ff8fb3; --color-bad-back: #4a1f30; --color-good: #a6e22e; --color-warn: #e6db74; --color-mark: #5f4a14;
+}
+/* From the Darcula of JetBrains (JetBrains/intellij-community, darcula.theme.json): the panels and the editor. Its greys and its blue are a little lighter here, to be read in small letters. */
+[data-theme='darcula'] {
+  color-scheme: dark;
+  --color-page: #3c3f41; --color-card: #2b2b2b; --color-raised: #45494a; --color-line: #5e6060; --color-edge: #777b7d;
+  --color-ink: #d6d6d6; --color-strong: #ffffff; --color-muted: #b4babd; --color-accent: #8dbfff;
+  --color-main: #365880; --color-main-hover: #43688c; --color-on-main: #ffffff;
+  --color-bad: #ffa39e; --color-bad-back: #4b2b2b; --color-good: #9fce8f; --color-warn: #ffc66d; --color-mark: #665632;
+}
+/* From Gruvbox, dark (morhetz/gruvbox, colors/gruvbox.vim). */
+[data-theme='gruvbox'] {
+  color-scheme: dark;
+  --color-page: #1d2021; --color-card: #282828; --color-raised: #3c3836; --color-line: #504945; --color-edge: #7c6f64;
+  --color-ink: #ebdbb2; --color-strong: #fbf1c7; --color-muted: #bdae93; --color-accent: #8ec07c;
+  --color-main: #d79921; --color-main-hover: #fabd2f; --color-on-main: #1d2021;
+  --color-bad: #fb9a8a; --color-bad-back: #442020; --color-good: #b8bb26; --color-warn: #fabd2f; --color-mark: #5a4313;
 }
 
 @keyframes late { from { opacity: 0; } }
 
 @layer base {
-  :root { color-scheme: dark; }
   /* Pulling down must not open the page again, as Android does. The browsers of before take this from the body. Whatever scrolls inside must not have
      `overscroll-behavior: contain`: what it keeps from the page does not find this either, and the pull opens the page again. */
   :root, body { overscroll-behavior: none; }
-  body { @apply bg-page text-[#e8ecf3] font-sans text-sm; }
+  body { @apply bg-page text-ink font-sans text-sm; }
   :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
   button:not(:disabled), summary { cursor: pointer; }
   dialog::backdrop { background: rgb(0 0 0 / 0.6); }
@@ -34,19 +92,19 @@
 
 @layer components {
   .card { @apply bg-card border border-line rounded-lg; }
-  .title { font-family: Georgia, serif; @apply text-lg font-semibold leading-snug; }
+  .title { @apply font-title text-lg font-semibold leading-snug tracking-tight; }
   .btn { @apply bg-raised border border-line rounded px-2.5 py-1 text-xs whitespace-nowrap hover:border-muted disabled:opacity-50; }
-  .btn-primary { @apply bg-[#1d5fb8] border-[#1d5fb8] text-white hover:bg-[#2370cd]; }
-  .btn-danger { @apply text-[#ff9c9c]; }
-  .input { @apply bg-raised border border-line rounded px-2 py-1 text-xs text-[#e8ecf3]; }
+  .btn-primary { @apply bg-main border-main text-on-main hover:bg-main-hover; }
+  .btn-danger { @apply text-bad; }
+  .input { @apply bg-raised border border-line rounded px-2 py-1 text-xs text-ink; }
   .field { @apply bg-raised border border-line rounded px-2.5 py-1.5 w-full text-sm; }
-  .tab { @apply rounded px-3 py-1.5 text-muted hover:text-white; }
-  .tab[aria-selected='true'] { @apply bg-raised text-white; }
+  .tab { @apply rounded px-3 py-1.5 text-muted hover:text-strong; }
+  .tab[aria-selected='true'] { @apply bg-raised text-strong; }
   .row { @apply rounded hover:bg-raised; }
   .link { @apply text-accent hover:underline text-left; }
   .label { @apply block text-xs text-muted mb-1; }
-  .quote { font-family: Georgia, serif; @apply text-[15px] leading-relaxed; }
-  .error { @apply border border-[#7f2d2d] bg-[#2a1416] text-[#ffb4b4] rounded px-3 py-2 text-sm my-2; }
+  .quote { @apply font-serif text-[15px] leading-relaxed; }
+  .error { @apply border border-bad/40 bg-bad-back text-bad rounded px-3 py-2 text-sm my-2; }
   .tag { @apply inline-block border border-line rounded px-1.5 text-xs leading-5 whitespace-nowrap; }
   /* What usually ends before it would be read is not shown. */
   .late { animation: late 1ms 700ms backwards; }
@@ -58,7 +116,7 @@
   .slider { @apply w-full h-11 block touch-none; appearance: none; background: linear-gradient(var(--color-line), var(--color-line)) center / 100% 6px no-repeat; }
   .slider::-webkit-slider-thumb { appearance: none; width: 30px; height: 30px; border-radius: 50%; background: var(--color-accent); }
   /* The text of an EPUB. Its boxes are measured apart (paper.ts), so all that gives it its shape is here and in the size of its letters. */
-  .paper-text { display: flow-root; font-family: Georgia, 'Noto Serif', serif; line-height: 1.6; overflow-wrap: anywhere; padding-inline: min(1.5em, 2.2rem); }
+  .paper-text { display: flow-root; font-family: var(--font-serif); line-height: 1.6; overflow-wrap: anywhere; padding-inline: min(1.5em, 2.2rem); }
   .paper-text p { padding-bottom: 0.7em; }
   .paper-text h2 { font-size: 1.25em; font-weight: 600; line-height: 1.35; padding-block: 0.8em 0.7em; }
   .paper-text .quoted { font-size: 0.95em; margin-left: 1.5em; }
@@ -81,13 +139,13 @@
   .picture[data-missing] { background: var(--blank); }
   .paper-text .my-picture { margin: 0 auto 0.9em; }
   .paper-text .inline-picture { display: inline-block; vertical-align: text-bottom; margin-inline: 0.2em; }
-  .paper-text .printed::before { content: 'p. ' attr(data-label); font: 0.65em system-ui, sans-serif; color: var(--pale); border: 1px solid var(--frame); border-radius: 3px; padding: 0 0.3em; margin-inline: 0.3em; }
+  .paper-text .printed::before { content: 'p. ' attr(data-label); font: 0.65em var(--font-sans); color: var(--pale); border: 1px solid var(--frame); border-radius: 3px; padding: 0 0.3em; margin-inline: 0.3em; }
   /* A note of Zotero, and the one that is written here, as in Cotejo. */
   .note { @apply space-y-2.5 leading-relaxed break-words; }
   .note h1 { @apply text-lg font-semibold leading-snug; }
   .note h2 { @apply text-base font-semibold; }
   .note :is(h3, h4, h5, h6) { @apply font-semibold; }
-  .note blockquote { font-family: Georgia, serif; @apply border-l-2 border-line pl-3 space-y-2; }
+  .note blockquote { @apply font-serif border-l-2 border-line pl-3 space-y-2; }
   .note :is(ul, ol) { @apply pl-5; }
   .note ul { @apply list-disc; }
   .note ol { @apply list-decimal; }

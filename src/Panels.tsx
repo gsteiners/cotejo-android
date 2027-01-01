@@ -59,10 +59,10 @@ export function Tiles({ state, koofr, offered, onOpen }: { state: State | null; 
           <button key={which} type="button" aria-haspopup="dialog" disabled={!state} data-tile={which} data-tone={tone} data-looking={(which === 'koofr' && koofr.asking) || undefined} onClick={() => onOpen(which)}
             className="row min-w-0 min-h-12 px-2 py-1 flex items-center gap-3 text-left small:portrait:flex-col small:portrait:justify-center small:portrait:gap-1 small:portrait:px-0 small:portrait:py-2 small:portrait:text-center">
             <span className="relative text-muted"><Picture name={({ koofr: 'cloud', zotero: 'zotero', copy: 'safety', device: 'device' } as const)[which]} className="w-6 h-6" />
-              {tone && <span aria-hidden className={`absolute -top-1 -right-1 w-3 h-3 rounded-full border-2 border-card ${tone === 'bad' ? 'bg-[#ff8f8f]' : 'bg-accent'}`} />}</span>
+              {tone && <span aria-hidden className={`absolute -top-1 -right-1 w-3 h-3 rounded-full border-2 border-card ${tone === 'bad' ? 'bg-bad' : 'bg-accent'}`} />}</span>
             <span className="min-w-0 max-w-full leading-tight">
               <span className="block text-sm small:portrait:text-xs">{name}</span>{' '}
-              <span className={`block min-h-[1.25em] text-xs small:portrait:text-[11px] truncate ${tone === 'bad' ? 'text-[#ffb4b4]' : tone ? 'text-accent' : 'text-muted'}`}>{how}</span>
+              <span className={`block min-h-[1.25em] text-xs small:portrait:text-[11px] truncate ${tone === 'bad' ? 'text-bad' : tone ? 'text-accent' : 'text-muted'}`}>{how}</span>
             </span>
           </button>
         );

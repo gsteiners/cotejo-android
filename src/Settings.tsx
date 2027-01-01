@@ -6,6 +6,7 @@ import { IconButton, Legend } from './icons';
 import { Interface, LANG, keepLanguage, mb, tr, trn } from './lang';
 import { said } from './packs';
 import { setSetting, setting } from './store';
+import { PROGRAM_THEMES, ProgramTheme, keepTheme, useTheme } from './theme';
 import { forget, taken } from './translator';
 import { Box } from './View';
 import { Zotero } from './Zotero';
@@ -30,6 +31,7 @@ export function Settings({ at, koofr, busy, onChanged, onClose }: { /** The part
           <option value="en" lang="en">English</option>
         </select>
       </label>
+      <Themes />
       <Awake />
       <Account koofr={koofr} busy={busy} seen={at === 'koofr' ? seen : undefined} />
       <div className="border-t border-line pt-4"><Zotero seen={at === 'zotero' ? seen : undefined} /></div>
@@ -39,6 +41,25 @@ export function Settings({ at, koofr, busy, onChanged, onClose }: { /** The part
         <div className="space-y-3 pt-2"><Legend /></div>
       </details>
     </Box>
+  );
+}
+
+/** The colours of the program, which change at once. Each button is in its own. */
+function Themes() {
+  const theme = useTheme();
+  return (
+    <section className="border-t border-line pt-4" aria-label={tr`Tema`}>
+      <h2 className="title mb-2">{tr`Tema`}</h2>
+      <div className="grid grid-cols-5 small:portrait:grid-cols-3 gap-2">
+        {(Object.keys(PROGRAM_THEMES) as ProgramTheme[]).map((t) => (
+          <button key={t} type="button" data-theme={t} aria-pressed={theme === t} className={`h-14 rounded border border-line bg-card text-ink text-sm ${theme === t ? 'outline-2 outline-offset-2 outline-accent font-semibold' : ''}`} onClick={() => keepTheme(t)}>
+            {PROGRAM_THEMES[t]}
+            <span className="flex justify-center gap-1 mt-1" aria-hidden>{['bg-accent', 'bg-main', 'bg-warn', 'bg-bad'].map((c) => <span key={c} className={`w-2.5 h-2.5 rounded-full ${c}`} />)}</span>
+          </button>
+        ))}
+      </div>
+      <p className="text-xs text-muted mt-2">{tr`O fundo das páginas se escolhe com um livro aberto, em Aparência.`}</p>
+    </section>
   );
 }
 

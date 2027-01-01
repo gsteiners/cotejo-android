@@ -15,7 +15,7 @@ export function Enlarged({ name = '', picture, children, onClose }: { name?: str
   const tops = useMemo(() => [Math.max(EDGE, (view.height - height) / 2)], [view.height, height]);
   const change = (to: number) => setZoom(Math.min(4, Math.max(1, to)));
   return (
-    <dialog ref={dialog} aria-label={name || tr`Figura`} onClose={onClose} className="m-0 p-0 w-full h-dvh max-w-none max-h-none bg-page text-white">
+    <dialog ref={dialog} aria-label={name || tr`Figura`} onClose={onClose} className="m-0 p-0 w-full h-dvh max-w-none max-h-none bg-page text-strong">
       <div className="h-full flex flex-col">
         <header className="flex items-center gap-2 p-2 border-b border-line bg-card [&_.btn]:!py-2 [&_.btn]:!px-3 [&_.btn]:!text-sm">
           <button className="btn" onClick={() => dialog.current!.close()}>{tr`Fechar a figura`}</button>

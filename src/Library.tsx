@@ -137,7 +137,7 @@ async function look(): Promise<Shelf> {
 
 /** Something of a book that waits. The sign says which way it goes. */
 const Badge = ({ name, sign, urgent, children }: { name: string; sign: string; urgent?: boolean; children: ReactNode }) =>
-  <span data-badge={name} className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 text-xs leading-6 ${urgent ? 'border-[#7f2d2d] bg-[#2a1416] text-[#ffb4b4]' : 'border-line bg-raised'}`}><span aria-hidden className={urgent ? 'font-bold' : 'text-accent'}>{sign}</span>{children}</span>;
+  <span data-badge={name} className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 text-xs leading-6 ${urgent ? 'border-bad/40 bg-bad-back text-bad' : 'border-line bg-raised'}`}><span aria-hidden className={urgent ? 'font-bold' : 'text-accent'}>{sign}</span>{children}</span>;
 
 function Card({ book: b, pending: { made, waiting, stuck, asked, theirs, todo }, news, coming, busy, onOpen, onRemove }: { book: Shelved; pending: Pending; /** Koofr has a package that is newer than the one here. */ news: boolean; /** That one is on its way. */ coming: boolean; busy: boolean; onOpen: () => void; onRemove: () => void }) {
   const read = progressOf(b);

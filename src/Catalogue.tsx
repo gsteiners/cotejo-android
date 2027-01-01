@@ -47,9 +47,9 @@ export function Catalogue({ views, book, codes, kept, hide, blocked, waiting, on
     if (!row) return;
     kept.current.codes.look = '';
     row.scrollIntoView({ block: 'nearest' });
-    row.animate([{ backgroundColor: '#1d5fb8a0' }, { backgroundColor: 'transparent' }], { duration: 2500, easing: 'ease-in' });
+    row.animate([{ backgroundColor: 'color-mix(in srgb, var(--color-main) 63%, transparent)' }, { backgroundColor: 'transparent' }], { duration: 2500, easing: 'ease-in' });
   });
-  const tick = (on: boolean, faded = false) => <span className={`w-5 h-5 shrink-0 rounded border text-sm leading-[18px] text-center ${on ? 'bg-[#1d5fb8] border-[#1d5fb8] text-white' : 'border-muted'} ${faded ? 'opacity-50' : ''}`} aria-hidden>{on ? '✓' : ''}</span>;
+  const tick = (on: boolean, faded = false) => <span className={`w-5 h-5 shrink-0 rounded border text-sm leading-[18px] text-center ${on ? 'bg-main border-main text-on-main' : 'border-muted'} ${faded ? 'opacity-50' : ''}`} aria-hidden>{on ? '✓' : ''}</span>;
   return (
     <section ref={root} aria-label={tr`Códigos`} data-said={said}>
       {views(!picking && <button className="btn btn-primary !text-sm min-h-10 !px-3" disabled={!!blocked} onClick={() => onOpen({ under: '' })}>+ {tr`Novo##código`}</button>)}
@@ -119,7 +119,7 @@ function Colors({ value, onPick }: { value: string; onPick: (color: string) => v
     <div className="flex flex-wrap" role="group" aria-label={tr`Cor do código`}>
       {[['', tr`sem cor`], ...CODE_COLORS, ...others].map(([c, name]) => (
         <button key={c} type="button" className={`${others.length ? 'w-1/7' : 'w-1/12 small:portrait:w-1/6'} h-10 flex items-center justify-center`} aria-label={name[0].toUpperCase() + name.slice(1)} aria-pressed={value === c} onClick={() => onPick(c)}>
-          <span className={`w-7 h-7 rounded-full leading-[26px] text-center text-muted ${c ? '' : 'border border-muted'} ${value === c ? 'outline-2 outline-offset-2 outline-white' : ''}`} style={{ background: c || 'transparent' }}>{c ? '' : '×'}</span>
+          <span className={`w-7 h-7 rounded-full leading-[26px] text-center text-muted ${c ? '' : 'border border-muted'} ${value === c ? 'outline-2 outline-offset-2 outline-strong' : ''}`} style={{ background: c || 'transparent' }}>{c ? '' : '×'}</span>
         </button>
       ))}
     </div>

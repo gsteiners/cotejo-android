@@ -126,7 +126,7 @@ export function Picker({ marks, coding: { codes, recent, hidden, onCode: put }, 
 
   return (
     <dialog ref={dialog} aria-label={tr`Códigos`} onClose={onClose} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
-      className="card m-0 fixed top-2 right-2 left-auto p-0 w-[460px] max-w-[calc(100vw-16px)] flex flex-col text-[#e8ecf3] text-base shadow-xl backdrop:bg-black/35" style={{ height: Math.min(room - 16, 760), maxHeight: 'none' }}>
+      className="card m-0 fixed top-2 right-2 left-auto p-0 w-[460px] max-w-[calc(100vw-16px)] flex flex-col text-ink text-base shadow-xl backdrop:bg-black/35" style={{ height: Math.min(room - 16, 760), maxHeight: 'none' }}>
       <div className="p-2 pl-4 flex items-center gap-3 shrink-0">
         <h2 className="title shrink-0">{tr`Códigos`}</h2>
         <p className="flex-1 min-w-0 truncate text-sm text-muted" role="status">{several ? tr`em ${marks.length} destaques` : own.length ? own.map((t) => nameOf(pathOf(t))).join(', ') : tr`Nenhum neste destaque`}</p>

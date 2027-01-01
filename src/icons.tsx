@@ -69,7 +69,7 @@ export const IconButton = ({ picture, name, full, pressed, className = '', child
 
 /** A picture with its name under it; what goes inside is drawn over the picture. Those of a line share its width, so all of them fit in that of a phone. */
 export const Act = ({ picture, name, label = name, danger, on, full, pressed, className = '', children, ...button }: Pressed & { picture: PictureName; /** The word under it. */ name: string; /** All that it does, for who does not see the picture. */ label?: string; danger?: boolean; on?: boolean }) => (
-  <button type="button" className={`grow basis-0 min-w-12 small:portrait:min-w-0 h-14 small:landscape:h-12 px-1 small:portrait:px-0 rounded flex flex-col items-center justify-center gap-0.5 text-[11px] leading-tight whitespace-nowrap hover:bg-raised disabled:opacity-50 ${danger ? 'text-[#ffb4b4]' : ''} ${on ? 'text-accent' : ''} ${className}`}
+  <button type="button" className={`grow basis-0 min-w-12 small:portrait:min-w-0 h-14 small:landscape:h-12 px-1 small:portrait:px-0 rounded flex flex-col items-center justify-center gap-0.5 text-[11px] leading-tight whitespace-nowrap hover:bg-raised disabled:opacity-50 ${danger ? 'text-bad' : ''} ${on ? 'text-accent' : ''} ${className}`}
     aria-label={label} title={label} aria-pressed={pressed} {...button}><Picture name={picture} full={full} className="w-6 h-6">{children}</Picture>{name}</button>
 );
 

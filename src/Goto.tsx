@@ -93,7 +93,7 @@ export function Goto({ book, epub, count, from: start, counting, zoom, onCountin
         <input className="field !text-base h-11" inputMode={by === 'file' || printed.every((p) => /^\d+$/.test(p.label)) ? 'numeric' : 'text'} enterKeyHint="go" autoComplete="off" autoCapitalize="none" aria-label={what} placeholder={tr`${what}: ${from} a ${to}`} value={typed} onChange={(e) => { setTyped(e.target.value); setProblem(''); }} />
         <button className="btn btn-primary shrink-0 !px-6">{tr`Ir`}</button>
       </form>
-      {problem && <p className="text-sm text-[#ffb4b4]" role="alert">{problem}</p>}
+      {problem && <p className="text-sm text-bad" role="alert">{problem}</p>}
     </Box>
   );
 }

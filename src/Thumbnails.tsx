@@ -83,7 +83,7 @@ export function Thumbnails({ thumbs, sizes, colors, page: current, only, onOnly,
   const first = rowAt(top - view.height / 2) * across;
   const last = (rowAt(top + 2 * view.height) + 1) * across;
   return (
-    <dialog ref={dialog} tabIndex={-1} aria-label={tr`Miniaturas das páginas`} onClose={onClose} className="m-0 p-0 w-full h-dvh max-w-none max-h-none bg-page text-[#e8ecf3] text-base outline-none">
+    <dialog ref={dialog} tabIndex={-1} aria-label={tr`Miniaturas das páginas`} onClose={onClose} className="m-0 p-0 w-full h-dvh max-w-none max-h-none bg-page text-ink text-base outline-none">
       <div className="h-full flex flex-col">
         <header className="flex items-center gap-2 p-2 small:p-1 border-b border-line bg-card [&_.btn]:min-h-10 [&_.btn]:!text-sm [&_.btn]:!px-3">
           <h2 className="title flex-1 min-w-0 truncate pl-1">{tr`Páginas`}</h2>
@@ -129,7 +129,7 @@ function Thumb({ thumbs, page, size, colors, current, left, top, width, turn, on
         {src && <img src={src} alt="" draggable={false} className="w-full h-full object-contain" />}
         {failed && <span className="h-full flex items-center justify-center" aria-hidden>?</span>}
       </span>
-      <span className={`flex items-center justify-center gap-1 text-xs tabular-nums ${current ? 'text-white font-semibold' : 'text-muted'}`} style={{ height: LABEL }}>
+      <span className={`flex items-center justify-center gap-1 text-xs tabular-nums ${current ? 'text-strong font-semibold' : 'text-muted'}`} style={{ height: LABEL }}>
         <span className="truncate">{size.label || page}</span>
         {colors?.slice(0, DOTS).map((c) => <span key={c} data-dot className="w-2 h-2 rounded-full shrink-0" style={{ background: c }} />)}
       </span>

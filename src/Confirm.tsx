@@ -16,7 +16,7 @@ export function useConfirm(): [box: ReactNode, confirm: (question: Question) => 
       {asked.said.map((s) => <p key={s} className="text-sm leading-relaxed break-words">{s}</p>)}
       <div className="flex flex-wrap justify-end gap-2">
         <button className="btn !px-5" onClick={() => done(false)}>{tr`Cancelar`}</button>
-        <button className={`btn !px-5 ${asked.danger ? 'btn-danger !border-[#7f2d2d]' : 'btn-primary'}`} data-yes onClick={() => done(true)}>{asked.yes}</button>
+        <button className={`btn !px-5 ${asked.danger ? 'btn-danger !border-bad/40' : 'btn-primary'}`} data-yes onClick={() => done(true)}>{asked.yes}</button>
       </div>
     </Box>, document.body);
   return [box, (question) => new Promise((answer) => setAsked({ ...question, answer }))];
